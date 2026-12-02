@@ -1,26 +1,28 @@
 # Project Status
 
-### NEW 2026-12-02 -- architecture-deepening campaign (PLANNED, HELD needs_human)
+### NEW 2026-12-02 -- architecture-deepening campaign (RE-BASELINING, cycle 2)
 
-Nine deepening candidates from the 2 Dec architecture review are now one
-campaign. Plan: `specs/arch-deepening-2026-12/CAMPAIGN.md`. Tasks: `tasks.md`.
-Machine state: `.crew-handoff.json`. All three are in that dir.
+Nine deepening candidates from the 2 Dec architecture review are one campaign.
+Plan: `specs/arch-deepening-2026-12/CAMPAIGN.md`. Tasks: `tasks.md`. Machine
+state: `.crew-handoff.json`. All three are in that dir.
 
-- Three lanes, each in its own worktree:
-  - A, execution.py: 1a, 1b, 3, 2b
-  - B, api/server: 2a, 7, 8, 9
-  - C, parse stack: 4, 5, 6
-- Global waves and file leases keep agents from clobbering each other.
-- Live gates (`FLEXLIBS_REQUIRE_LIVE=1`) run one at a time.
-- Confirmed in cycle 1: validate_only has a **false pass** on 3 hard blocks
-  that run_module enforces (nested UoW, hvo literals, raw AddCustomField) and
-  omits the getall advisory. The real run still blocks the three, so no write
-  gets through. Item 1a fixes this.
-- **Blocker D0:** the user is choosing which skills fill the crew's slots
-  (design / interrogation / implementation / review).
-- **Next pickup:** Wave 0 read-only scoping (T001-T005). It does not depend
-  on D0 and can be dispatched now. Wave 1 (**1a, 2a, 4** in parallel) waits
-  for D0.
+- **Baseline moved.** The review and cycle-1 plan were made at `c1c751f`, 92
+  commits behind origin. `main` is now `cdf1c83`. Cycle-1 line numbers are
+  stale; Wave 0 (T001-T006c) re-verifies every candidate (still real / fixed by
+  #NNN / scope changed) and refreshes anchors as `symbol @ file:line`.
+- Spot checks at cdf1c83: #1's validate_only false pass is still present;
+  #2a's private api.py builder is gone (2a likely shrinks to a conformance
+  test, or retires).
+- D0-D7 decided. Skills: `/grill-with-docs` (main session with the user, one
+  candidate at a time), `/codebase-design` design-it-twice for 1b/5/6/8,
+  lex-programmer driving `/tdd`, lex-qc plus `/code-review`, `/to-spec` +
+  `/to-tickets` -> `ready-for-agent` issues. `/implement-spec` is not used.
+- **Entry gate:** no implementation dispatch for an item until CAMPAIGN.md's
+  Gate log shows it grilled, design-it-twice'd where required, and ticketed.
+- Lanes (A execution.py: 1a, 1b, 3, 2b; B api/server: 2a, 7, 8, 9; C parse:
+  4, 5, 6) and serialized live gates are unchanged.
+- **Next pickup:** cycle-3 synthesis of the Wave 0 reports, then grill **1a
+  first** (if T001 confirms the false pass).
 
 ---
 

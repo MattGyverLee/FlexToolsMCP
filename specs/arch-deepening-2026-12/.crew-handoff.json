@@ -1,13 +1,11 @@
 {
   "feature": "arch-deepening-2026-12",
-  "status": "needs_human",
-  "last_cycle": 1,
+  "status": "in_progress",
+  "last_cycle": 2,
   "spurts_completed": 1,
-  "tasks_done": [
-    "T000"
-  ],
-  "next_checkpoint": "Wave 0 scoping complete (T001-T005)",
-  "next_entry": "Wave 0 read-only scoping T001-T005 does NOT depend on D0: re-invoking lex-lead dispatches it immediately. Wave 1 (1a, 2a, 4 in worktrees .claude/worktrees/arch-<id>) waits for D0 to be recorded in CAMPAIGN.md 'Skill slots'.",
-  "blocker": "D0: user to choose which skills (grilling / codebase-design / tdd / code-review / ...) fill each crew slot",
+  "tasks_done": ["T000", "T000b"],
+  "next_checkpoint": "Wave 0 re-baseline scoping complete (T001-T006c) and synthesized (cycle 3)",
+  "next_entry": "Collect reviews/cycle2-T00*-*.md, re-invoke lex-lead for cycle-3 synthesis: rewrite scope/leases, fill Gate log Wave 0 column, confirm grill order (1a first if T001 confirms the false pass). No implementation until an item clears the D0 entry gate.",
+  "baseline": {"stale": "c1c751f", "current": "cdf1c83", "delta": "c1c751f..9b0ecd2 (92 commits)"},
   "updated": "2026-12-02"
 }

@@ -5,28 +5,40 @@ See `CAMPAIGN.md` for lanes, leases, gates, and decisions. Each task id is
 implement -> verify -> review -> merge. They are expanded into concrete tasks
 when the item's wave opens, not before.
 
-## Wave 0 -- read-only scoping (skill-independent)
+## Wave 0 -- read-only re-baseline scoping (cycle 2)
 
-- [ ] T001 [A] Build a two-direction gate inventory, run_module (execution.py:3866-5300)
-      vs validate_only (:2524-3131). For each gate record: detector function,
-      file:line in both paths, the `write_enabled` gating, and the severity
-      (reject / warn). Also give `detect_getall_unsafe_idiom` (:5170) its
-      gating. Mark each difference as drift or by-design.
-- [ ] T002 [C] Trace wordform whitespace. Can a padded form reach record.py:825,
-      sandbox/classify.py:168, sandbox/store.py:497, or
-      handlers/parse/sandbox_checks.py:472? Which of these keys are persisted
-      (sandbox corpora, run records)? Is a migration needed? (feeds D2)
-- [ ] T003 [B] Verify #7's unconfirmed claims. Does nav-graph / reverse-mapping
-      always load the latest file regardless of the detected version? Can
-      parallel loaders start overlapping refreshes? List every site that
-      re-derives a library prefix or the version choice.
-- [ ] T004 [all] Inventory the live gates. Confirm that
-      `tests/test_issue92_write_path_e2e.py` covers a run_module write, name the
-      live test that covers a filing WRITE and a scan run, and list the gaps.
-      Each gap becomes a prerequisite task in the owning lane.
-- [ ] T005 [B] Take an envelope baseline. For every tool in tool_definitions.py,
-      check whether its real `call_tool` output carries `_contract` and `status`
-      today. List the non-conforming tools (feeds 2a and 2b).
+Every task works on current `main` (cdf1c83), attributes changes in the
+pre-sync delta `c1c751f..9b0ecd2` to PR numbers, and reports per candidate:
+STILL REAL / ALREADY FIXED (by #NNN) / SCOPE CHANGED, with symbol anchors
+`symbol @ file:line (as of cdf1c83)`. Reports go to
+`reviews/cycle2-T00N-<agent>.md`.
+
+- [ ] T001 [A] #1: enumerate EVERY gate in `handle_run_module` from scratch
+      (not just the cycle-1 3+1 list; #380 added reuse-path gates) and diff
+      against `_build_validate_only_checks`. Two-direction table: detector,
+      anchors in both paths, `write_enabled` gating, severity, drift vs
+      by-design. Verdict on 1a and on 1b's shape.
+- [ ] T002 [C] #4: re-find all NFC "same word" sites (was 11), trace
+      whitespace into the persisted ones (corpora, run records). Confirms or
+      reopens D2. Refresh lane-C anchors in worker_filing / worker_real_backend /
+      sandbox_checks.
+- [ ] T003 [B] #7 (+ #9 startup half): re-verify nav-graph / reverse-mapping
+      version choice and overlapping refreshes (now also via the
+      `flextools_refresh_indexes` tool, #375); list every site that re-derives
+      a library prefix or version; what #373 changed in server.py startup.
+- [ ] T004 [all] Live-gate inventory: does test_issue92 still drive a real
+      run_module write; which live test covers a filing WRITE and a scan run;
+      gaps become prerequisite tasks.
+- [ ] T005 [B] #2a/#2b: envelope baseline for every tool via real `call_tool`
+      output (`_contract`, `status`, nested `error`, structured output from
+      #373). Verdict on 2a (retire / test-only / still real).
+- [ ] T006a [A] Scope delta for #2b (envelope-single) and #3 (runner
+      module: runner + scan templates, project-open in the four runners).
+- [ ] T006b [B] Scope delta for #8 (recipe catalogue; recipes.py +243, #380)
+      and #9 (tool registry; dispatch.py +342, #375; what #373's registry
+      manifest / structured output already did).
+- [ ] T006c [C] Scope delta for #5 (parse-worker seam) and #6 (filing
+      orchestration, `_SandboxPlan`).
 
 ## Wave 1
 
@@ -55,6 +67,15 @@ when the item's wave opens, not before.
 
 - [ ] T120 [A] 2b envelope-single
 
+## Gate rule (D0)
+
+No implementation task below (T010+) is dispatched until its item's row in
+CAMPAIGN.md "Gate log" shows: grilled (`/grill-with-docs`, main session with
+user), design-it-twice where required (1b, 5, 6, 8), and `ready-for-agent`
+ticket number(s) from `/to-spec` + `/to-tickets`. Wave 1+ task text is
+PRE-SYNC and is rewritten in cycle 3.
+
 ## Done
 
 - [x] T000 Campaign plan: lanes, leases, gates, per-item scope (cycle 1, lex-lead)
+- [x] T000b Re-baseline plan after sync to cdf1c83; D0-D7 recorded; entry gate added (cycle 2, lex-lead)

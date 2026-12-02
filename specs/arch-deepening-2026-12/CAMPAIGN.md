@@ -6,9 +6,22 @@ file as `architecture-review-20261202.html`. Everything load-bearing from it
 is restated below, and where the two disagree this file wins: cycle 1
 corrected some of the review's claims.
 
-Status: **PLANNED, HELD (`needs_human`)**. No implementation has started.
-Blocker: the user is choosing which design and implementation skills the crew
-uses (see "Decisions" D0).
+Status: **RE-BASELINING (cycle 2, Wave 0 dispatched)**. No implementation has
+started. D0-D7 are decided (see "Decisions"). Next: Wave 0 scoping re-verifies
+every candidate against current `main`, then the per-item grill gate opens.
+
+**Baseline moved (cycle 2).** The review and the cycle-1 plan were made against
+a local `main` at `c1c751f`, 92 commits behind origin. `main` is now
+`cdf1c83` (on top of `9b0ecd2`). The incoming range `c1c751f..9b0ecd2` carries
+envelope fixes (#381-#404), dual-mode ImportError chaining (#405-#465), recipe
+gates (#377, #380), the pyflexicon 4.13.0 index regen (#374), mcp 2.x
+modernization with structured output and a registry manifest (#373), and the
+`flextools_refresh_indexes` tool (#375). **Every claim and line number below
+that is not marked "(as of cdf1c83)" is pre-sync and unverified** until its
+Wave 0 task refreshes it.
+
+**Anchor convention.** Write anchors as `symbol @ file:line (as of <sha>)`.
+The symbol is the durable part; the line rots on every lane-A merge.
 
 Tasks: `tasks.md` (this dir). Machine state: `.crew-handoff.json` (this dir).
 Crew reviews go to `reviews/cycle<N>-<agent>.md` (this dir).
@@ -32,9 +45,37 @@ Crew reviews go to `reviews/cycle<N>-<agent>.md` (this dir).
 Splits from the review: #1 is split into 1a/1b, and #2 into 2a/2b. Each "a" item is
 small, lands a fix by itself, and gives its "b" item a safety net to work against.
 
-## Verified facts (cycle 1, read by lex-lead)
+## Cycle-2 spot checks (as of cdf1c83, read by lex-lead)
 
-These correct or sharpen the review:
+- **#1 drift still present.** `_build_validate_only_checks` @ handlers/execution.py:2605;
+  `handle_run_module` @ :3986. The four detectors appear only at their imports
+  and their run_module sites: `detect_nested_unit_of_work` :4464,
+  `detect_hvo_literal_args` :4592, `detect_raw_addcustomfield_risk` :4593,
+  `detect_getall_unsafe_idiom` :5319. `_compute_casting_decision` @ :2544.
+  validators.py grew ~119 lines in the delta and #380 added gates on the
+  `source=existing` reuse path, so T001 re-enumerates from scratch.
+- **#2a private builder is gone.** handlers/api.py no longer defines
+  `build_response_with_context`; it imports it from `response_utils` in three
+  tiers (:24, :64, :103-109). The real builder is
+  `build_response_with_context` @ src/flextoolsmcp/response_utils.py:153.
+  2a likely shrinks to "conformance test on real handler output" or retires
+  (T005 decides).
+- **Paths.** `server.py` is `src/flextoolsmcp/server.py` (1,646 lines):
+  `_library_key_for_prefix` :339, `class APIIndex` :561, `call_tool` :1015,
+  `main` :1460. The runner is `server/parse/runner.py` (1,382).
+  `initialize_kernel` @ server/kernel.py:808. `API_MODE_CONFIG` @ api.py:174,
+  `handle_search_by_capability` @ api.py:1421.
+- **Large deltas on candidate files** (changed lines, `git diff --stat c1c751f 9b0ecd2`):
+  execution.py 475, server.py 416 (#373, #410), dispatch.py 342 (#375, #406),
+  recipes.py 243 (#380, #408, #447), api.py 206, validators.py 119.
+  #9 (dispatch / registry) and #2b (envelope) may be partly overtaken by #373.
+- **File sizes (as of cdf1c83).** execution.py 7,683, validators.py 9,714,
+  parse/runner.py 1,382, api.py 2,263, server.py 1,646,
+  handlers/parse/filing.py 880, dispatch.py 541, kernel.py 959.
+
+## Verified facts (cycle 1, PRE-SYNC at c1c751f -- line numbers stale)
+
+These corrected or sharpened the review. Wave 0 re-verifies each one:
 
 - **#1. validate_only already receives `write_enabled`**
   (`_build_validate_only_checks` signature, execution.py:2531). The fix needs
@@ -87,7 +128,7 @@ parallel because their file sets are disjoint.
 
 | wave | lane A | lane B | lane C | why this grouping |
 |---|---|---|---|---|
-| 0 | T001 scoping | T003, T005 scoping | T002 scoping | read-only, skill-independent |
+| 0 | T001 scoping | T003, T005 scoping | T002 scoping | read-only; T004 (live gates) spans lanes; T006a/b/c re-scope #2b+#3 / #8+#9 / #5+#6 |
 | 1 | **1a** | **2a** | **4** | cheap, and closes the confirmed bugs first |
 | 2 | **1b** | **7** | **5** | disjoint: execution+validators / server+refresh+api modes / parse runner+clients |
 | 3 | (design 3) | **8** | **6** | 6 needs 5's declared seam |
@@ -95,14 +136,16 @@ parallel because their file sets are disjoint.
 | 5 | **2b** | -- | -- | touches every handler + call_tool, so it goes last, after 3 and 9 |
 
 **File leases.** A shared file is edited by one item at a time, in this order.
+Line anchors in this list are PRE-SYNC; Wave 0 (T001-T006c) refreshes them as
+symbol anchors.
 The next item rebases onto `main` only after the previous one merges.
 
 - `handlers/execution.py`: 1a, 1b, 3, 2b
-- `handlers/api.py`: 2a, 7 (API_MODE_CONFIG ~:159), 8 (search_by_capability ~:1597)
-- `server.py`: 7 (APIIndex.load ~:380-526), 9 (main ~:1165), 2b (call_tool ~:903)
+- `handlers/api.py`: 2a, 7 (`API_MODE_CONFIG` :174), 8 (`handle_search_by_capability` :1421) (as of cdf1c83)
+- `src/flextoolsmcp/server.py`: 7 (`APIIndex` :561), 9 (`main` :1460), 2b (`call_tool` :1015) (as of cdf1c83)
 - `filing/worker_filing.py`: 4 (:510/:513), 6, 3
 - `parse/worker_real_backend.py`: 4 (:604/:665), 5, 3
-- `parse/runner.py`: 5 only
+- `server/parse/runner.py`: 5 only
 - `handlers/parse/sandbox_checks.py`: 4 (:472), 6
 - Test infrastructure (`tests/conftest.py`, server-startup fixtures,
   `tests/filing_fakes.py`, the ~26 files that fake RESULT_JSON): 5
@@ -111,13 +154,13 @@ The next item rebases onto `main` only after the previous one merges.
   after 3 has merged. 9's non-test work (dispatch.py, tool_definitions) can
   proceed earlier.
 
-**Merge.** One PR per item into `main`. If D4 is accepted, the PR uses
-`closes #N`. Items merge one at a time. Each merge is followed by a full mock
+**Merge.** One PR per item into `main`. The PR uses `closes #N` for the
+item's `ready-for-agent` ticket(s) (D4). Items merge one at a time. Each merge is followed by a full mock
 suite run on `main`.
 
-**Working-tree hygiene.** The primary checkout holds unrelated uncommitted index
-JSON changes under `src/flextoolsmcp/index/`. Worktrees are cut from `main`
-HEAD, so they do not carry those changes. No agent may `git add -A`,
+**Working-tree hygiene.** The primary checkout was clean at cdf1c83 (the
+uncommitted index JSON noted in cycle 1 is gone). The rules stay anyway, because
+the checkout is shared with the user: no agent may `git add -A`,
 `git add .`, `git stash`, or `git checkout -- src/flextoolsmcp/index`. Stage
 by explicit path only.
 
@@ -127,10 +170,47 @@ closes a confirmed bug.
 
 ## Gates
 
+**Per-item entry gate (D0) -- no implementation dispatch without it.** lex-lead
+emits NO lex-programmer dispatch for an item until its row in the "Gate log"
+below shows all of:
+
+1. Wave 0 report for the item exists (still real / scope as re-baselined).
+2. `/grill-with-docs` run by the main session WITH the user, one candidate at a
+   time (subagents cannot grill). The grill also agrees the `/tdd` seams for the
+   item. Domain terms it settles go to `GLOSSARY.md` / `docs/adr/` (created
+   lazily).
+3. For #1 (1b), #5, #6, #8: a `/codebase-design` design-it-twice pass, run after
+   the grill and before tickets.
+4. `/to-spec` + `/to-tickets` published as GitHub issue(s) labelled
+   `ready-for-agent`. The issue number(s) are recorded in the Gate log; PRs
+   `closes #N`.
+
+Grilling is serial (one user session per candidate), so it, not the lanes, is
+the campaign's throughput limit. Lanes still run implementation in parallel
+once two or more items have cleared the gate.
+
+### Gate log
+
+| item | Wave 0 report | grilled | design-it-twice | tickets (ready-for-agent) |
+|---|---|---|---|---|
+| 1a | T001 | -- | n/a | -- |
+| 1b | T001 | -- | required | -- |
+| 2a | T005 | -- | n/a | -- |
+| 2b | T005, T006a | -- | n/a | -- |
+| 3 | T006a | -- | see Q1 | -- |
+| 4 | T002 | -- | n/a | -- |
+| 5 | T006c | -- | required | -- |
+| 6 | T006c | -- | required | -- |
+| 7 | T003 | -- | n/a | -- |
+| 8 | T006b | -- | required | -- |
+| 9 | T003, T006b | -- | n/a | -- |
+
+### Per-step gates (after the entry gate)
+
 **Off write path (2a, 7, 8, 9, and 4 under D7(a)).** The steps run in this order:
 
-1. lex-programmer writes the tests first, then the change.
-2. lex-verification and lex-qc run in parallel. Verification runs the full mock
+1. lex-programmer drives `/tdd` at the agreed seams: red test first, then the change.
+2. lex-verification and lex-qc (+ `/code-review`) run in parallel. Verification runs the full mock
    suite: `.venv\Scripts\python -m pytest -q -m "not requires_flex"`, plus
    `python scripts/validate_integrity.py server` for 9 and any item that
    touches tool definitions.
@@ -138,11 +218,12 @@ closes a confirmed bug.
 
 **Write path (1a, 1b, 3, 5, 6, 2b, and 4 only under D7(b)).** The steps run in this order:
 
-1. lex-programmer writes the tests first, then the change.
+1. lex-programmer drives `/tdd` at the agreed seams: red test first, then the change.
 2. lex-verification runs the mock suite AND the live gate with
    `FLEXLIBS_REQUIRE_LIVE=1`, against Target, Sena 3, or a tempdir sandbox
    (constitution Principle II, unattended).
-3. lex-qc, lex-domain, and (for 1b, 3, 5, 6) lex-author review in parallel.
+3. lex-qc (+ `/code-review`), lex-domain, and (for 1b, 3, 5, 6) lex-author review in parallel.
+   A failing live gate is diagnosed `/tdd` red-test-first before any fix.
 4. lex-synthesis runs for 1b, 3, and 6.
 5. lex-lead approves.
 
@@ -162,6 +243,9 @@ RESULT_JSON from each of the four runners.
 
 ## Per-candidate scope
 
+PRE-SYNC (cycle 1). Cycle 3 rewrites each paragraph from its Wave 0 report;
+the grill then finalises it into the item's ticket.
+
 **1a preflight-parity.** First, write a parity test: for each gate run_module
 enforces, the same code plus `write_enabled` gives validate_only a failing
 `checks[]` entry. Today the test fails on the three hard blocks above. The
@@ -180,11 +264,11 @@ the same findings to `checks[]`. validators.py splits along the gate seams.
 labels shared with `tests/evals/preflight_runner.py`, and the side-effect-free
 guarantee of validate_only (issue #49).
 
-**2a envelope-dedupe.** Delete `handlers/api.py:392`. Route api.py through
-`response_utils.build_response_with_context`. Add a test that calls each
-doc-lookup tool through `call_tool` and validates the real output against
-TOOL-CONTRACT (`_contract`, `status`). Doc tools gain a `_contract` field,
-which is additive.
+**2a envelope-dedupe.** The deletion of api.py's private builder landed
+upstream (cycle-2 spot check). Remaining candidate scope, pending T005: a test
+that calls each doc-lookup tool through `call_tool` and validates the real
+output against TOOL-CONTRACT (`_contract`, `status`). If T005 finds every tool
+already conforms and such a test exists, 2a retires.
 
 **2b envelope-single.** Handlers return data or a typed failure. call_tool
 stamps the envelope once and stops re-parsing JSON. Migrate the ~25
@@ -242,50 +326,62 @@ is deleted. Tests start the server through the same path as `main()`, and
 `kernel.initialize_kernel` either becomes that path or is deleted.
 `validate_integrity.py server` must stay green, and USAGE.md stays the tool list.
 
-## Skill slots (pending D0)
+## Skill slots (D0, decided 2026-12-02)
 
-The crew's agents are fixed. The open question is which skills each slot
-loads. The installed candidates are below. lex-lead records the user's choice
-here and threads it into every dispatch prompt.
+The crew's agents are fixed. lex-lead threads these into every dispatch prompt.
 
-| slot | applies to | installed candidates |
-|---|---|---|
-| decision interrogation | D1-D6, plus the interface of 1b / 3 / 5 / 6 | `grilling`, `grill-me`, `grill-with-docs` |
-| interface design | 1b, 3, 5, 6, 8 (deep-module interfaces) | `codebase-design` (design-it-twice), `improve-codebase-architecture`, `domain-modeling` |
-| implementation | every item | `tdd`, `implement` |
-| review | alongside lex-qc on every item | `code-review` |
-| issue filing | D4 | `to-issues` |
-| bug diagnosis | if a live gate fails | `diagnosing-bugs` |
+| slot | skill | who runs it | applies to |
+|---|---|---|---|
+| interview / decision interrogation | `/grill-with-docs` (mattpocock-skills) | main session WITH the user, one candidate at a time | every item, before tickets |
+| interface design | `/codebase-design` design-it-twice | main session (or lex-programmer, read-only, if the user delegates) | #1 (1b), #5, #6, #8 |
+| implementation | `/tdd`, driven by lex-programmer | lex-programmer | every item, at seams agreed with the user in the grill |
+| review | lex-qc plus `/code-review` | lex-qc / main session | every item |
+| tickets | `/to-spec` + `/to-tickets`, GitHub issues labelled `ready-for-agent` | main session | every item (replaces cycle-1 `to-issues`) |
+| bugs | `/tdd` red test first | lex-programmer | any bug found, incl. live-gate failures |
+
+`/implement-spec` is NOT used. lex-lead remains the only dispatcher.
+
+**Q1 (open, non-blocking).** D0 lists design-it-twice for #1, #5, #6, #8 but
+not #3, which cycle 1 called the highest-risk item needing a design pass.
+lex-lead recommends adding #3. Settle it at #3's grill; nothing before wave 3
+depends on it.
+
+**Q2 (open, ask at the start of 1a's grill).** lex-lead reads D0's "#1" as
+1b: 1a is a parity fix that adds no new interface, so the Gate log marks 1a's
+design-it-twice `n/a`. If the user meant 1a too, 1a gains that step before
+its tickets.
 
 ## Decisions
 
-- **D0 (BLOCKER).** Which skill fills each slot above.
-- **D1.** Ship 1a, the minimal parity fix, ahead of 1b? Recommended: yes. 1a
-  closes the false pass cheaply, and its test is 1b's safety net.
-- **D2.** #4 whitespace rule at the persisted sites. Recommended: decide after
-  T002. If stored corpora or run records can hold padded forms, strip at
-  comparison time and do not rewrite stored data (no migration).
-- **D3.** #9 is marked "Speculative" in the review. Keep it in wave 4, or drop
-  it? Recommended: keep. It is cheap, and it puts tests on the real startup path.
-- **D4.** Open one GitHub issue per item (via `to-issues` or by hand), so each
-  PR can `closes #N`? Recommended: yes.
-- **D5.** Accept the three-lane parallelism, or run strictly one item at a
-  time? Recommended: three lanes, with live gates serialized.
-- **D7.** Keep #4 off the write path? The two filing-worker sites
-  (`filing/worker_filing.py:510/:513`) already strip.
-  - (a) **Recommended.** #4 leaves those two sites alone, and #6 (or #3)
-    routes them through the shared rule when it next touches that file. #4
-    stays cheap, with an off-path gate.
-  - (b) #4 migrates all 11 sites, and takes the write-path gate plus the live
-    filing suite.
-- **D6.** #8 changes the search_by_capability response (four recipe fields
-  become one). Is a deprecation window needed under TOOL-CONTRACT? Recommended:
-  keep the old fields as aliases until `tool-responses/2.0`.
+All decided 2026-12-02. D1-D7 accepted at lex-lead's recommended defaults.
 
-## Recommended start (once D0 is answered)
+- **D0.** Skill slots as recorded above.
+- **D1.** Ship 1a ahead of 1b: YES.
+- **D2.** #4 whitespace at persisted sites: strip at comparison time, never
+  rewrite stored data (no migration). T002 confirms no stored form breaks;
+  if it finds one, D2 reopens at #4's grill.
+- **D3.** Keep #9, in wave 4: YES (subject to T003/T006b showing #373 has not
+  already done it).
+- **D4.** One GitHub issue per item: YES, now produced by `/to-spec` +
+  `/to-tickets` (label `ready-for-agent`); PRs `closes #N`.
+- **D5.** Three lanes, live gates serialized, lane A priority: YES.
+- **D6.** #8 keeps the old search_by_capability recipe fields as deprecated
+  aliases until `tool-responses/2.0`: YES.
+- **D7.** (a) #4 stays off the write path and leaves the two filing-worker
+  sites to #6/#3: YES.
 
-1. Run Wave 0, read-only scoping (T001-T005), in parallel. It does NOT depend
-   on D0: re-invoking lex-lead dispatches it immediately, and it can run while
-   D0-D7 are being settled. Only Wave 1 and later wait for D0.
-2. Wave 1: **1a, 2a and 4 in parallel**, one per lane. 1a goes first in the
-   live-gate queue.
+## Sequence from here
+
+1. **Wave 0 (cycle 2, read-only):** T001-T005 and T006a/b/c in parallel. Each report says,
+   per candidate: still real / already fixed (by #NNN) / scope changed, plus
+   refreshed symbol anchors and leases.
+2. **lex-lead synthesis (cycle 3):** rewrite per-candidate scope and leases
+   from the reports; retire or shrink items the delta already fixed; fill the
+   Gate log's Wave 0 column; name the grill order.
+3. **Grill + tickets (main session with user), one item at a time.**
+   Provisional order: **1a first** (provided T001 confirms validate_only still
+   false-passes; D1 is settled, it closes a confirmed bug, it has lane-A
+   live-gate priority, and its parity test is 1b's safety net), then 4 (once
+   T002 settles D2), then 2a (only if T005 shows real scope remains), then 7.
+4. **Wave 1 implementation:** each item dispatches as soon as it clears the
+   entry gate; it does not wait for the other lanes' grills.

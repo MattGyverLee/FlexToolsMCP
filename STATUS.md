@@ -1,5 +1,29 @@
 # Project Status
 
+### NEW 2026-12-02 -- architecture-deepening campaign (PLANNED, HELD needs_human)
+
+Nine deepening candidates from the 2 Dec architecture review are now one
+campaign. Plan: `specs/arch-deepening-2026-12/CAMPAIGN.md`. Tasks: `tasks.md`.
+Machine state: `.crew-handoff.json`. All three are in that dir.
+
+- Three lanes, each in its own worktree:
+  - A, execution.py: 1a, 1b, 3, 2b
+  - B, api/server: 2a, 7, 8, 9
+  - C, parse stack: 4, 5, 6
+- Global waves and file leases keep agents from clobbering each other.
+- Live gates (`FLEXLIBS_REQUIRE_LIVE=1`) run one at a time.
+- Confirmed in cycle 1: validate_only has a **false pass** on 3 hard blocks
+  that run_module enforces (nested UoW, hvo literals, raw AddCustomField) and
+  omits the getall advisory. The real run still blocks the three, so no write
+  gets through. Item 1a fixes this.
+- **Blocker D0:** the user is choosing which skills fill the crew's slots
+  (design / interrogation / implementation / review).
+- **Next pickup:** Wave 0 read-only scoping (T001-T005). It does not depend
+  on D0 and can be dispatched now. Wave 1 (**1a, 2a, 4** in parallel) waits
+  for D0.
+
+---
+
 Active feature: **swahili-audit-2026-09 bugfix campaign** (cross-repo defect
 follow-through from the live Claude-Swahili audit).
 Spec: `specs/swahili-audit-2026-09/SPEC.md`.

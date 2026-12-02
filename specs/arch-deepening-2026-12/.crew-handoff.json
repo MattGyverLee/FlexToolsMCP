@@ -1,0 +1,13 @@
+{
+  "feature": "arch-deepening-2026-12",
+  "status": "needs_human",
+  "last_cycle": 1,
+  "spurts_completed": 1,
+  "tasks_done": [
+    "T000"
+  ],
+  "next_checkpoint": "Wave 0 scoping complete (T001-T005)",
+  "next_entry": "Wave 0 read-only scoping T001-T005 does NOT depend on D0: re-invoking lex-lead dispatches it immediately. Wave 1 (1a, 2a, 4 in worktrees .claude/worktrees/arch-<id>) waits for D0 to be recorded in CAMPAIGN.md 'Skill slots'.",
+  "blocker": "D0: user to choose which skills (grilling / codebase-design / tdd / code-review / ...) fill each crew slot",
+  "updated": "2026-12-02"
+}

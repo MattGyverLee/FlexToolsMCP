@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture review — FlexToolsMCP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+    </script>
+    <style>
+      .seam { stroke-dasharray: 4 4; }
+      .leak { stroke: #dc2626; }
+      .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+      .lbl { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+      .diagram { min-height: 300px; }
+      .mermaid { display: flex; justify-content: center; }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-12 space-y-14">
+
+      <!-- ============ HEADER ============ -->
+      <header class="space-y-4">
+        <p class="text-xs uppercase tracking-widest text-slate-500">Architecture review · 2 Dec 2026</p>
+        <h1 class="font-serif text-4xl">FlexToolsMCP — deepening opportunities</h1>
+        <div class="flex flex-wrap gap-5 text-xs text-slate-600 items-center">
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 border-2 border-slate-500 bg-white"></span>module</span>
+          <span class="flex items-center gap-2"><svg width="28" height="6"><line x1="0" y1="3" x2="28" y2="3" stroke="#475569" stroke-width="2" class="seam"/></svg>seam</span>
+          <span class="flex items-center gap-2"><svg width="28" height="8"><line x1="0" y1="4" x2="22" y2="4" stroke-width="2" class="leak"/><polygon points="22,0 28,4 22,8" fill="#dc2626"/></svg>leakage</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 deep border-2 border-slate-900"></span>deep module</span>
+        </div>
+        <p class="text-xs text-slate-500">No <span class="font-mono">CONTEXT.md</span> and no <span class="font-mono">docs/adr/</span> exist. Domain nouns come from CLAUDE.md: FLExTools module, recipe, write ladder, sandbox, filing, API index. Exact <span class="font-mono">file:line</span> anchors were checked by hand; counts marked ~ are from the exploration pass.</p>
+      </header>
+
+      <section id="candidates" class="space-y-14">
+
+        <!-- ============ 1. PREFLIGHT ============ -->
+        <article id="c1" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="rounded-full bg-emerald-100 text-emerald-800 px-3 py-1 font-semibold">Strong</span>
+              <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl">1 · One preflight module for run_module and validate_only</h2>
+            <ul class="font-mono text-sm text-slate-600">
+              <li>server/handlers/execution.py — handle_run_module :3866, _build_validate_only_checks :2524</li>
+              <li>server/validators.py (~9.7k lines, ~167 defs)</li>
+            </ul>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-6">
+            <!-- before: cross-section of ~20 thin gates inline in the handler -->
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50">
+              <p class="lbl text-slate-500 mb-3">Before — gates inline, copied twice</p>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <p class="lbl text-slate-700 mb-1">handle_run_module</p>
+                  <div class="space-y-[3px]">
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">server state</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">partial module / Main</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">unknown imports</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">deprecated</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">reflection</div>
+                    <div class="h-3 border-l-4 border-red-500 bg-red-50 text-[9px] pl-1 leading-3">nested unit of work</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">certify readonly</div>
+                    <div class="h-3 border-l-4 border-red-500 bg-red-50 text-[9px] pl-1 leading-3">hvo literals</div>
+                    <div class="h-3 border-l-4 border-red-500 bg-red-50 text-[9px] pl-1 leading-3">raw AddCustomField</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">casting + auto-fix</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">discovery</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">undefined vars</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">project chains + typos</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">unknown methods</div>
+                    <div class="h-3 border-l-4 border-red-500 bg-red-50 text-[9px] pl-1 leading-3">getall idiom</div>
+                  </div>
+                </div>
+                <div>
+                  <p class="lbl text-slate-700 mb-1">validate_only copy</p>
+                  <div class="space-y-[3px]">
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">server state</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">partial module / Main</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">unknown imports</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">deprecated</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">reflection</div>
+                    <div class="h-3 border-2 border-dashed border-red-400 text-[9px] pl-1 leading-[10px] text-red-600">missing</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">certify readonly</div>
+                    <div class="h-3 border-2 border-dashed border-red-400 text-[9px] pl-1 leading-[10px] text-red-600">missing</div>
+                    <div class="h-3 border-2 border-dashed border-red-400 text-[9px] pl-1 leading-[10px] text-red-600">missing</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">casting</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">discovery</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">undefined vars</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">project chains</div>
+                    <div class="h-3 border-l-4 border-slate-400 bg-white text-[9px] pl-1 leading-3">unknown methods</div>
+                    <div class="h-3 border-2 border-dashed border-red-400 text-[9px] pl-1 leading-[10px] text-red-600">missing</div>
+                  </div>
+                </div>
+              </div>
+              <p class="text-[11px] text-red-700 mt-3">Each gate: own dict shape, own log + error_response + loop-assist triple.</p>
+            </div>
+            <!-- after: one thick band -->
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50 flex flex-col">
+              <p class="lbl text-slate-500 mb-3">After — one deep preflight module</p>
+              <div class="flex gap-3 mb-3">
+                <div class="flex-1 border-2 border-slate-500 bg-white p-2 text-center lbl">run_module</div>
+                <div class="flex-1 border-2 border-slate-500 bg-white p-2 text-center lbl">validate_only</div>
+              </div>
+              <svg height="22" class="w-full"><line x1="25%" y1="0" x2="50%" y2="22" stroke="#475569" stroke-width="2"/><line x1="75%" y1="0" x2="50%" y2="22" stroke="#475569" stroke-width="2"/></svg>
+              <svg height="8" class="w-full"><line x1="0" y1="4" x2="100%" y2="4" stroke="#475569" stroke-width="2" class="seam"/></svg>
+              <div class="deep flex-1 rounded border-4 border-slate-900 p-4 text-white flex flex-col justify-between">
+                <p class="lbl text-emerald-300">Preflight · code + write intent → findings</p>
+                <div class="grid grid-cols-3 gap-1 opacity-40 text-[9px]">
+                  <span>imports</span><span>deprecated</span><span>reflection</span>
+                  <span>nested UoW</span><span>certify</span><span>hvo</span>
+                  <span>AddCustomField</span><span>casting</span><span>discovery</span>
+                  <span>undefined</span><span>chains</span><span>getall</span>
+                </div>
+                <p class="text-[11px] text-slate-300">One finding shape. Severity decides reject / warn. Certify runs once per code tree.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-3 gap-6 text-sm">
+            <div><p class="lbl text-slate-500 mb-1">Problem</p><p>The gate chain is hand-copied into validate_only and has already drifted. With <span class="font-mono">write_enabled=true</span>, the real run hard-blocks nested unit of work (:4327), hvo literals and raw AddCustomField (:4455–4457). The copy (:2524–3131) runs none of them.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Solution</p><p>Move the gates into one preflight module that both paths call. The handler only maps findings to its response.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Wins</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>locality: gate parity by construction</li>
+                <li>leverage: one interface, two callers</li>
+                <li>tests hit findings, not handler</li>
+                <li>certify computed once, not ~7×</li>
+                <li>validators.py splits along real seams</li>
+              </ul>
+            </div>
+          </div>
+          <div class="rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-sm px-4 py-2">Project rule: handle_run_module is on the write path. Changing it needs the full lex-lead crew cycle and live-LCM verification (CLAUDE.local.md).</div>
+        </article>
+
+        <!-- ============ 2. ENVELOPE ============ -->
+        <article id="c2" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="rounded-full bg-emerald-100 text-emerald-800 px-3 py-1 font-semibold">Strong</span>
+              <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl">2 · Build the response envelope in one place</h2>
+            <ul class="font-mono text-sm text-slate-600">
+              <li>response_utils.py :146 build_response_with_context</li>
+              <li>server/handlers/api.py :392 (a second build_response_with_context)</li>
+              <li>server.py call_tool :903 · handlers catalog / discovery / equivalence / execution</li>
+              <li>server/response_models.py · docs/TOOL-CONTRACT.md</li>
+            </ul>
+          </div>
+          <div class="grid md:grid-cols-2 gap-6">
+            <div class="diagram rounded-lg border border-slate-200 bg-white p-4">
+              <p class="lbl text-slate-500 mb-2">Before — every handler shapes its own</p>
+              <pre class="mermaid">
+flowchart LR
+  api[api.py handlers] --> c1[api.py copy<br/>session only]
+  catalog[catalog / discovery] --> raw[raw TextContent]
+  equiv[equivalence] --> dumps[json.dumps]
+  exec[execution] --> eres[error_response ~25×]
+  exec --> fin[_finalize_run_module_response]
+  other[admin / health] --> ru[response_utils<br/>adds _contract]
+  c1 --> ct[call_tool<br/>re-parses JSON twice]
+  raw --> ct
+  dumps --> ct
+  eres --> ct
+  fin --> ct
+  ru --> ct
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
+  class c1,raw,dumps leak
+              </pre>
+            </div>
+            <div class="diagram rounded-lg border border-slate-200 bg-white p-4">
+              <p class="lbl text-slate-500 mb-2">After — handlers return data, one module stamps it</p>
+              <pre class="mermaid">
+flowchart LR
+  h1[api handlers] --> env
+  h2[catalog] --> env
+  h3[execution] --> env
+  h4[equivalence] --> env
+  env[[Envelope<br/>status · _contract · notices · errors]] --> ct[call_tool]
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class env deep
+              </pre>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6 text-sm">
+            <div><p class="lbl text-slate-500 mb-1">Problem</p><p>TOOL-CONTRACT promises <span class="font-mono">_contract</span> and <span class="font-mono">status</span> on every success. The doc-lookup tools in api.py use their own copy of the builder (:392), so they never get <span class="font-mono">_contract</span>, and nothing checks real handler output against the contract.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Solution</p><p>Handlers return data or a typed failure. One envelope module, called once by call_tool, adds the contract fields, notices and error shape.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Wins</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>locality: contract lives in one module</li>
+                <li>delete api.py builder copy</li>
+                <li>tests validate real output</li>
+                <li>call_tool stops re-parsing JSON</li>
+                <li>stays off the write path</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- ============ 3. RUNNER ============ -->
+        <article id="c3" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="rounded-full bg-emerald-100 text-emerald-800 px-3 py-1 font-semibold">Strong</span>
+              <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">local-substitutable</span>
+            </div>
+            <h2 class="font-serif text-2xl">3 · Turn the runner script from a string literal into a module</h2>
+            <ul class="font-mono text-sm text-slate-600">
+              <li>server/handlers/execution.py — runner template ~5297–5986, scan template ~6953–7213</li>
+              <li>server/filing/worker_filing.py ~:403 · server/parse/worker_real_backend.py ~:243</li>
+              <li>server/subprocess_helpers.py run_script_async</li>
+            </ul>
+          </div>
+          <div class="grid md:grid-cols-2 gap-6">
+            <!-- call-graph collapse before -->
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50">
+              <p class="lbl text-slate-500 mb-3">Before — four copies of "open the project"</p>
+              <div class="grid grid-cols-2 gap-3 text-[11px]">
+                <div class="border-2 border-slate-400 bg-white p-2 space-y-1">
+                  <p class="lbl text-slate-700">run_module runner (string)</p>
+                  <div class="border border-red-400 bg-red-50 px-1">OpenProject + ui= fallback</div>
+                  <div class="border border-slate-300 px-1">SimpleReporter</div>
+                  <div class="border border-slate-300 px-1">refresh-from-disk</div>
+                  <div class="border border-slate-300 px-1">RESULT_JSON marker</div>
+                </div>
+                <div class="border-2 border-slate-400 bg-white p-2 space-y-1">
+                  <p class="lbl text-slate-700">scan runner (string)</p>
+                  <div class="border border-red-400 bg-red-50 px-1">OpenProject + ui= fallback</div>
+                  <div class="border border-slate-300 px-1">SimpleReporter</div>
+                  <div class="border border-slate-300 px-1">refresh-from-disk</div>
+                  <div class="border border-slate-300 px-1">RESULT_JSON marker</div>
+                </div>
+                <div class="border-2 border-slate-400 bg-white p-2 space-y-1">
+                  <p class="lbl text-slate-700">filing worker</p>
+                  <div class="border border-red-400 bg-red-50 px-1">OpenProject + ui= fallback</div>
+                  <div class="border border-slate-300 px-1">SimpleReporter</div>
+                </div>
+                <div class="border-2 border-slate-400 bg-white p-2 space-y-1">
+                  <p class="lbl text-slate-700">parse worker</p>
+                  <div class="border border-red-400 bg-red-50 px-1">OpenProject + ui= fallback</div>
+                </div>
+              </div>
+              <p class="text-[11px] text-red-700 mt-3">The string templates are never linted, imported, or unit-tested. ~26 test files fake stdout with the marker.</p>
+            </div>
+            <!-- after collapse -->
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50 flex flex-col">
+              <p class="lbl text-slate-500 mb-3">After — one runner module, real Python</p>
+              <div class="deep rounded border-4 border-slate-900 p-4 text-white space-y-2 flex-1">
+                <p class="lbl text-emerald-300">Runner · open project → run → report</p>
+                <div class="grid grid-cols-2 gap-1 opacity-40 text-[10px]">
+                  <span>open (one ui= rule)</span><span>reporter</span>
+                  <span>refresh-from-disk</span><span>result protocol</span>
+                </div>
+              </div>
+              <svg height="10" class="w-full my-2"><line x1="0" y1="5" x2="100%" y2="5" stroke="#475569" stroke-width="2" class="seam"/></svg>
+              <div class="grid grid-cols-4 gap-2 text-[10px] text-center">
+                <div class="border-2 border-slate-500 bg-white p-1 lbl">run_module</div>
+                <div class="border-2 border-slate-500 bg-white p-1 lbl">scan</div>
+                <div class="border-2 border-slate-500 bg-white p-1 lbl">filing</div>
+                <div class="border-2 border-slate-500 bg-white p-1 lbl">parse</div>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-3">Two adapters at the subprocess seam: the real child process and a fake runner for tests.</p>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6 text-sm">
+            <div><p class="lbl text-slate-500 mb-1">Problem</p><p>The code that opens the project, runs the user's FLExTools module and reports back exists as ~660-line string literals. Its pieces are copied into the filing and parse workers, so a fix to opening a project needs four edits.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Solution</p><p>Make the runner a real importable module that execution, scan and the workers share. The result protocol moves into the same module.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Wins</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>locality: one project-open rule</li>
+                <li>runner code becomes lintable, testable</li>
+                <li>one fake runner for tests</li>
+                <li>marker strings stop drifting</li>
+              </ul>
+            </div>
+          </div>
+          <div class="rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-sm px-4 py-2">Project rule: the runner opens the project and commits writes. It needs the crew cycle and live-LCM verification.</div>
+        </article>
+
+        <!-- ============ 4. WORDFORM ============ -->
+        <article id="c4" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="rounded-full bg-emerald-100 text-emerald-800 px-3 py-1 font-semibold">Strong</span>
+              <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl">4 · One wordform identity rule for the parser stack</h2>
+            <ul class="font-mono text-sm text-slate-600">
+              <li>parse/scope.py :157 · parse/record.py :825 · parse/worker_real_backend.py :604, :665</li>
+              <li>filing/preflight_reads.py :112, :135 · filing/worker_filing.py :510, :513</li>
+              <li>sandbox/classify.py :168 · sandbox/store.py :497 · handlers/parse/sandbox_checks.py :472</li>
+            </ul>
+          </div>
+          <div class="grid md:grid-cols-2 gap-6">
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50">
+              <p class="lbl text-slate-500 mb-3">Before — 11 sites, two rules</p>
+              <div class="grid grid-cols-2 gap-4 text-[11px] font-mono">
+                <div>
+                  <p class="lbl text-emerald-700 mb-1">NFC + strip (7)</p>
+                  <div class="space-y-1">
+                    <div class="border border-slate-300 bg-white px-1">scope:157</div>
+                    <div class="border border-slate-300 bg-white px-1">real_backend:604</div>
+                    <div class="border border-slate-300 bg-white px-1">real_backend:665</div>
+                    <div class="border border-slate-300 bg-white px-1">preflight_reads:112</div>
+                    <div class="border border-slate-300 bg-white px-1">preflight_reads:135</div>
+                    <div class="border border-slate-300 bg-white px-1">worker_filing:510</div>
+                    <div class="border border-slate-300 bg-white px-1">worker_filing:513</div>
+                  </div>
+                </div>
+                <div>
+                  <p class="lbl text-red-700 mb-1">NFC only (4)</p>
+                  <div class="space-y-1">
+                    <div class="border border-red-400 bg-red-50 px-1">record:825</div>
+                    <div class="border border-red-400 bg-red-50 px-1">classify:168</div>
+                    <div class="border border-red-400 bg-red-50 px-1">store:497</div>
+                    <div class="border border-red-400 bg-red-50 px-1">sandbox_checks:472</div>
+                  </div>
+                  <p class="text-[10px] text-red-700 mt-3 font-sans">The sandbox side and the run record may key the same word differently.</p>
+                </div>
+              </div>
+            </div>
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50 flex flex-col justify-center gap-4">
+              <p class="lbl text-slate-500">After</p>
+              <div class="deep rounded border-4 border-slate-900 p-5 text-white text-center">
+                <p class="lbl text-emerald-300">Wordform</p>
+                <p class="text-sm mt-1">one rule for "same word"</p>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-[10px] text-center">
+                <div class="border-2 border-slate-500 bg-white p-1 lbl">parse</div>
+                <div class="border-2 border-slate-500 bg-white p-1 lbl">sandbox</div>
+                <div class="border-2 border-slate-500 bg-white p-1 lbl">filing</div>
+              </div>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6 text-sm">
+            <div><p class="lbl text-slate-500 mb-1">Problem</p><p>"Is this the same word?" is decided in 11 places. 7 strip whitespace and 4 don't. Not yet traced whether padded words actually reach the 4 sites that don't strip.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Solution</p><p>Give wordform identity one home in the parse package. All 11 sites call it. The duplicate <span class="font-mono">_nfc</span> / <span class="font-mono">_now_iso</span> helpers go with it.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Wins</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>locality: one rule, one test</li>
+                <li>sandbox and parse keys agree</li>
+                <li>smallest candidate; quick win</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- ============ 5. PARSE RUN MODES ============ -->
+        <article id="c5" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="rounded-full bg-amber-100 text-amber-800 px-3 py-1 font-semibold">Worth exploring</span>
+              <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">ports &amp; adapters</span>
+            </div>
+            <h2 class="font-serif text-2xl">5 · Declare the parse-worker seam and give each run mode its own home</h2>
+            <ul class="font-mono text-sm text-slate-600">
+              <li>server/parse/runner.py — start_run ~:606, _execute_run ~:750</li>
+              <li>server/parse/worker_client.py · server/filing/client.py · server/sandbox/client.py</li>
+              <li>server/parse/worker_backend.py (6 backends) · tests/filing_fakes.py</li>
+            </ul>
+          </div>
+          <div class="grid md:grid-cols-2 gap-6">
+            <div class="diagram rounded-lg border border-slate-200 bg-white p-4">
+              <p class="lbl text-slate-500 mb-2">Before — mode inferred from ~20 kwargs, duck-typed clients</p>
+              <pre class="mermaid">
+flowchart TB
+  tw[try_word] --> sr
+  pt[parse_text] --> sr
+  ps[parse_sandbox] --> sr
+  fl[filing handler] --> sr
+  sr[ParseRunner.start_run<br/>~20 kwargs, ~20 mode branches]
+  sr -.getattr pid / worker_pid.-> pw[ParseWorkerClient]
+  sr -.overrides private _dispatch.-> fw[FilingWorkerClient]
+  sr -.parse_word **_ignored.-> sc[SandboxClient]
+  tw -.bypasses runner.-> pool[runner.pool]
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
+  class pool leak
+  linkStyle 4,5,6,7 stroke:#dc2626,stroke-width:2px;
+              </pre>
+            </div>
+            <div class="diagram rounded-lg border border-slate-200 bg-white p-4">
+              <p class="lbl text-slate-500 mb-2">After — one run interface, adapters at a declared seam</p>
+              <pre class="mermaid">
+flowchart TB
+  tw[try_word] --> r
+  pt[parse_text] --> r
+  ps[parse_sandbox] --> r
+  fl[filing] --> r
+  r[[ParseRunner<br/>run mode owns its branch]]
+  r --- seam((seam))
+  seam --> a1[read worker]
+  seam --> a2[filing worker]
+  seam --> a3[sandbox worker]
+  seam --> a4[test fake]
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class r deep
+              </pre>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6 text-sm">
+            <div><p class="lbl text-slate-500 mb-1">Problem</p><p>Three worker clients plus test fakes sit at a seam nobody declared. The runner infers the run mode from which kwargs are set, so adding a mode means editing the runner. try_word reaches past the runner into the pool.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Solution</p><p>Name the seam that the clients already share, let each run mode carry its own behaviour, and route morph resolution through the runner too.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Wins</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>4 adapters: a real seam</li>
+                <li>locality: a new mode stays in its module</li>
+                <li>no getattr fallbacks</li>
+                <li>fakes checked against the interface</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- ============ 6. FILING ============ -->
+        <article id="c6" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="rounded-full bg-amber-100 text-amber-800 px-3 py-1 font-semibold">Worth exploring</span>
+              <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">local-substitutable</span>
+            </div>
+            <h2 class="font-serif text-2xl">6 · Move filing orchestration into the filing module</h2>
+            <ul class="font-mono text-sm text-slate-600">
+              <li>server/handlers/parse/filing.py — _handle_filing_request ~:454 (~380 lines)</li>
+              <li>server/filing/ — plan, wording, projection, paths, claims, client</li>
+              <li>server/handlers/parse/sandbox.py + sandbox_checks.py (_SandboxPlan step chain)</li>
+            </ul>
+          </div>
+          <div class="grid md:grid-cols-2 gap-6">
+            <!-- mass diagram -->
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50">
+              <p class="lbl text-slate-500 mb-3">Before — the deep module sits in the handler</p>
+              <div class="flex items-end gap-4 h-56">
+                <div class="flex flex-col items-center gap-1 w-24">
+                  <div class="w-full border-2 border-slate-500 bg-white h-10 flex items-center justify-center text-[9px] lbl">interface</div>
+                  <div class="w-full border-2 border-red-400 bg-red-50 h-40 flex items-center justify-center text-[9px] lbl text-red-700 text-center px-1">handler: gate ×2, preview, plan, claims, observer</div>
+                  <p class="text-[10px] font-mono">handler</p>
+                </div>
+                <div class="flex-1 grid grid-cols-3 gap-2 items-end">
+                  <div class="flex flex-col items-center gap-1"><div class="w-full border-2 border-slate-400 bg-white h-6"></div><div class="w-full border-2 border-slate-400 bg-white h-8"></div><p class="text-[10px] font-mono">plan</p></div>
+                  <div class="flex flex-col items-center gap-1"><div class="w-full border-2 border-slate-400 bg-white h-6"></div><div class="w-full border-2 border-slate-400 bg-white h-9"></div><p class="text-[10px] font-mono">projection</p></div>
+                  <div class="flex flex-col items-center gap-1"><div class="w-full border-2 border-slate-400 bg-white h-6"></div><div class="w-full border-2 border-slate-400 bg-white h-6"></div><p class="text-[10px] font-mono">paths</p></div>
+                  <div class="flex flex-col items-center gap-1"><div class="w-full border-2 border-slate-400 bg-white h-6"></div><div class="w-full border-2 border-slate-400 bg-white h-7"></div><p class="text-[10px] font-mono">wording</p></div>
+                  <div class="flex flex-col items-center gap-1"><div class="w-full border-2 border-slate-400 bg-white h-6"></div><div class="w-full border-2 border-slate-400 bg-white h-4"></div><p class="text-[10px] font-mono">client</p></div>
+                  <div class="flex flex-col items-center gap-1"><div class="w-full border-2 border-slate-400 bg-white h-6"></div><div class="w-full border-2 border-slate-400 bg-white h-8"></div><p class="text-[10px] font-mono">claims</p></div>
+                </div>
+              </div>
+              <p class="text-[11px] text-red-700 mt-2">Tests patch private handler steps (~49 monkeypatches in test_sandbox_handler.py, ~15 with raising=False).</p>
+            </div>
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50">
+              <p class="lbl text-slate-500 mb-3">After — handler thin, filing deep</p>
+              <div class="flex items-end gap-6 h-56 justify-center">
+                <div class="flex flex-col items-center gap-1 w-24">
+                  <div class="w-full border-2 border-slate-500 bg-white h-6"></div>
+                  <div class="w-full border-2 border-slate-500 bg-white h-8"></div>
+                  <p class="text-[10px] font-mono">handler</p>
+                </div>
+                <div class="flex flex-col items-center gap-1 w-40">
+                  <div class="w-full border-2 border-slate-900 bg-white h-8 flex items-center justify-center text-[9px] lbl">one entry point</div>
+                  <div class="w-full deep border-4 border-slate-900 h-44 p-2 text-[9px] text-white/40 grid grid-cols-2 content-center gap-1">
+                    <span>gate</span><span>preview</span><span>plan</span><span>projection</span><span>claims</span><span>observer</span><span>wording</span><span>paths</span>
+                  </div>
+                  <p class="text-[10px] font-mono">filing</p>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-2">Same move for the sandbox _SandboxPlan step chain.</p>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6 text-sm">
+            <div><p class="lbl text-slate-500 mb-1">Problem</p><p>The filing sequence (gate, preview, plan, claim, observe, run) lives in a ~380-line handler. The filing package holds the small pieces, so the order of steps sits in the wrong module and tests can only reach it by patching private names.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Solution</p><p>The filing package owns the whole sequence behind one entry point. The handler only translates arguments and results.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Wins</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>locality: filing order in one module</li>
+                <li>tests drop raising=False patches</li>
+                <li>role registration stops depending on import order</li>
+              </ul>
+            </div>
+          </div>
+          <div class="rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-sm px-4 py-2">Project rule: filing writes parses to the LCM. It needs the crew cycle and live-LCM verification.</div>
+        </article>
+
+        <!-- ============ 7. LIBRARY REGISTRY ============ -->
+        <article id="c7" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="rounded-full bg-amber-100 text-amber-800 px-3 py-1 font-semibold">Worth exploring</span>
+              <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">local-substitutable</span>
+            </div>
+            <h2 class="font-serif text-2xl">7 · One library registry behind the API index</h2>
+            <ul class="font-mono text-sm text-slate-600">
+              <li>server.py — APIIndex.load ~:380–526, _library_key_for_prefix ~:310</li>
+              <li>refresh.py · server/versioning.py · archive_old_versions.py</li>
+              <li>server/handlers/diagnostic_health.py _LIBRARY_SPECS ~:110 · handlers/api.py API_MODE_CONFIG ~:159 · handlers/equivalence.py _get_bridge</li>
+            </ul>
+          </div>
+          <div class="grid md:grid-cols-2 gap-6">
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50 relative">
+              <p class="lbl text-slate-500 mb-3">Before — library naming leaks into five modules</p>
+              <svg viewBox="0 0 400 250" class="w-full h-64">
+                <rect x="140" y="95" width="120" height="50" fill="#fff" stroke="#64748b" stroke-width="2"/>
+                <text x="200" y="117" text-anchor="middle" font-size="10" fill="#334155">index files</text>
+                <text x="200" y="131" text-anchor="middle" font-size="9" fill="#64748b">prefix_vX.Y.Z.json</text>
+                <g font-size="10" fill="#334155" text-anchor="middle">
+                  <rect x="10" y="10" width="100" height="36" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="60" y="32">server.py</text>
+                  <rect x="290" y="10" width="100" height="36" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="340" y="32">refresh.py</text>
+                  <rect x="10" y="200" width="100" height="36" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="60" y="222">health</text>
+                  <rect x="150" y="200" width="100" height="36" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="200" y="222">api mode config</text>
+                  <rect x="290" y="200" width="100" height="36" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="340" y="222">equivalence</text>
+                </g>
+                <g stroke-width="2" class="leak" fill="none">
+                  <line x1="110" y1="40" x2="150" y2="95"/><line x1="290" y1="40" x2="250" y2="95"/>
+                  <line x1="80" y1="200" x2="160" y2="145"/><line x1="200" y1="200" x2="200" y2="145"/>
+                  <line x1="320" y1="200" x2="240" y2="145"/>
+                </g>
+                <text x="200" y="175" text-anchor="middle" font-size="9" fill="#b91c1c">each re-derives prefixes + "latest version"</text>
+              </svg>
+            </div>
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50">
+              <p class="lbl text-slate-500 mb-3">After — one registry owns names and versions</p>
+              <svg viewBox="0 0 400 250" class="w-full h-64">
+                <rect x="110" y="20" width="180" height="90" rx="4" fill="#0f172a" stroke="#0f172a" stroke-width="4"/>
+                <text x="200" y="50" text-anchor="middle" font-size="11" fill="#6ee7b7" letter-spacing="1">LIBRARY REGISTRY</text>
+                <text x="200" y="70" text-anchor="middle" font-size="9" fill="#94a3b8">name · prefix · dir · version detect</text>
+                <text x="200" y="84" text-anchor="middle" font-size="9" fill="#94a3b8">file choice · bridge file</text>
+                <line x1="40" y1="130" x2="360" y2="130" stroke="#475569" stroke-width="2" class="seam"/>
+                <g font-size="10" fill="#334155" text-anchor="middle">
+                  <rect x="10" y="170" width="70" height="32" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="45" y="190">APIIndex</text>
+                  <rect x="88" y="170" width="70" height="32" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="123" y="190">refresh</text>
+                  <rect x="166" y="170" width="70" height="32" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="201" y="190">health</text>
+                  <rect x="244" y="170" width="70" height="32" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="279" y="190">modes</text>
+                  <rect x="322" y="170" width="70" height="32" fill="#fff" stroke="#64748b" stroke-width="2"/><text x="357" y="190">equiv.</text>
+                </g>
+                <g stroke="#475569" stroke-width="1.5"><line x1="45" y1="170" x2="160" y2="110"/><line x1="123" y1="170" x2="180" y2="110"/><line x1="201" y1="170" x2="200" y2="110"/><line x1="279" y1="170" x2="220" y2="110"/><line x1="357" y1="170" x2="240" y2="110"/></g>
+              </svg>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6 text-sm">
+            <div><p class="lbl text-slate-500 mb-1">Problem</p><p>Library names, file prefixes and the "pick the version" rule are written again in at least five modules, and version parsing ~4 times. The health module's copy says it exists to dodge an import cycle. Reported but unconfirmed: the navigation graph and reverse mapping always load the latest file, and parallel loaders may start overlapping refreshes.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Solution</p><p>One module knows which libraries exist and how their index files are named and chosen. Everything else asks it.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Wins</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>adding a library: one edit</li>
+                <li>leverage: one rule, five callers</li>
+                <li>tests use a temp index dir</li>
+                <li>import cycle goes away</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- ============ 8. RECIPES ============ -->
+        <article id="c8" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="rounded-full bg-amber-100 text-amber-800 px-3 py-1 font-semibold">Worth exploring</span>
+              <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">local-substitutable</span>
+            </div>
+            <h2 class="font-serif text-2xl">8 · One recipe catalogue</h2>
+            <ul class="font-mono text-sm text-slate-600">
+              <li>curated_recipes.py · recipe_files.py · server/recipes.py · server/local_recipes.py · server/worked_examples.py</li>
+              <li>server/handlers/catalog.py ~:270–321 · server/handlers/api.py search_by_capability ~:1597–1669</li>
+            </ul>
+          </div>
+          <div class="grid md:grid-cols-2 gap-6">
+            <div class="diagram rounded-lg border border-slate-200 bg-white p-4">
+              <p class="lbl text-slate-500 mb-2">Before — three sources, three matchers, four response fields</p>
+              <pre class="mermaid">
+flowchart LR
+  d[24 inline dicts] --> cur[curated_recipes]
+  f[44 recipe files] --> cur
+  loc[local JSONL] --> lr[local_recipes]
+  we[worked_examples<br/>own tokenizer]
+  cur --> m1[find_recipe_for_search]
+  cur --> m2[rank_recipes]
+  cur --> m3[recommend_recipe]
+  lr --> m2
+  cur --> cat[catalog<br/>copied row builders]
+  lr --> cat
+  m1 --> resp[search response<br/>4 recipe fields]
+  m2 --> resp
+  m3 --> resp
+  we --> resp
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
+  class cat,resp leak
+              </pre>
+            </div>
+            <div class="diagram rounded-lg border border-slate-200 bg-white p-4">
+              <p class="lbl text-slate-500 mb-2">After — catalogue owns sources and ranking</p>
+              <pre class="mermaid">
+flowchart LR
+  f[recipe files] --> rc
+  loc[local store] --> rc
+  rc[[Recipe catalogue<br/>load · rank · rows]]
+  rc --> s[search_by_capability]
+  rc --> l[list_recipes]
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class rc deep
+              </pre>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6 text-sm">
+            <div><p class="lbl text-slate-500 mb-1">Problem</p><p>Recipes ship in two formats. Three different matchers pick from them, and one search response carries four recipe fields. Tests that patch <span class="font-mono">CURATED_RECIPES</span> miss the ranker because it bound the name at import.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Solution</p><p>All shipped recipes become files. One catalogue module owns shipped and local recipes, ranking, and list rows. recipe_files stays as the file-format module behind it.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Wins</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>one ranking answer per search</li>
+                <li>delete copied row builders</li>
+                <li>tests swap FLEXTOOLSMCP_RECIPE_DIR only</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- ============ 9. SHELL ============ -->
+        <article id="c9" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="rounded-full bg-slate-200 text-slate-700 px-3 py-1 font-semibold">Speculative</span>
+              <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-1">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl">9 · Fold dispatch and the two startup paths into the tool registry</h2>
+            <ul class="font-mono text-sm text-slate-600">
+              <li>server/dispatch.py · server/tool_definitions.py · server/__init__.py (lazy exec of server.py)</li>
+              <li>server/kernel.py initialize_kernel ~:790 · server.py main ~:1165</li>
+            </ul>
+          </div>
+          <div class="grid md:grid-cols-2 gap-6">
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50">
+              <p class="lbl text-slate-500 mb-3">Before — dispatch.py is a shallow module</p>
+              <div class="flex items-end gap-6 h-56 justify-center">
+                <div class="flex flex-col items-center gap-1 w-40">
+                  <div class="w-full border-2 border-red-400 bg-red-50 h-40 p-2 text-[9px] text-red-800 space-y-1">
+                    <p>31 tool-name constants</p><p>ALL_TOOL_NAMES</p><p>31 module aliases</p><p>imports written twice</p><p>DISPATCH_ROUTES (models again)</p>
+                  </div>
+                  <div class="w-full border-2 border-slate-400 bg-white h-6 flex items-center justify-center text-[9px] lbl">dict lookup</div>
+                  <p class="text-[10px] font-mono">dispatch.py</p>
+                </div>
+                <div class="flex flex-col gap-2 text-[10px] w-36">
+                  <div class="border-2 border-slate-400 bg-white p-2">main() — production start</div>
+                  <div class="border-2 border-red-400 bg-red-50 p-2">initialize_kernel() — tests only, different server build</div>
+                </div>
+              </div>
+            </div>
+            <div class="diagram rounded-lg border border-slate-200 p-4 bg-stone-50">
+              <p class="lbl text-slate-500 mb-3">After</p>
+              <div class="flex items-end gap-6 h-56 justify-center">
+                <div class="flex flex-col items-center gap-1 w-40">
+                  <div class="w-full border-2 border-slate-900 bg-white h-8 flex items-center justify-center text-[9px] lbl">tool name → definition</div>
+                  <div class="w-full deep border-4 border-slate-900 h-36 p-2 text-[9px] text-white/50 space-y-1">
+                    <p>schema · input model · handler</p><p>one list, checked against USAGE.md</p>
+                  </div>
+                  <p class="text-[10px] font-mono">tool registry</p>
+                </div>
+                <div class="border-2 border-slate-500 bg-white p-2 text-[10px] w-32">one start path, tests included</div>
+              </div>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6 text-sm">
+            <div><p class="lbl text-slate-500 mb-1">Problem</p><p>Each tool's input model is declared both in tool_definitions and dispatch, and nothing checks that they match. Tests start the server through a path that production never uses.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Solution</p><p>Tool definitions carry their handler, dispatch.py is deleted, and tests start the server the same way main() does.</p></div>
+            <div><p class="lbl text-slate-500 mb-1">Wins</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>delete a shallow module</li>
+                <li>tests exercise the real startup</li>
+                <li>cheap; low risk</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ============ TOP RECOMMENDATION ============ -->
+      <section id="top-recommendation" class="rounded-2xl deep text-white p-8 space-y-3">
+        <p class="lbl text-emerald-300">Top recommendation</p>
+        <h2 class="font-serif text-3xl"><a href="#c1" class="underline decoration-emerald-400">1 · One preflight module for run_module and validate_only</a></h2>
+        <p class="text-slate-300 max-w-3xl">It already has a confirmed drift: three write hard-blocks are missing from validate_only. It also covers the two largest files and is where most test patching happens. It is on the write path, so it costs a full crew cycle. If you want a cheaper first move that stays off the write path, take <a href="#c2" class="underline">2 · the envelope</a> instead.</p>
+      </section>
+    </main>
+  </body>
+</html>

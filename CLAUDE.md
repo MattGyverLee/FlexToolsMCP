@@ -200,6 +200,20 @@ around it:
 - **pytest** is already lean; keep it that way:
   `.venv\Scripts\python -m pytest -q -m "not requires_flex" <path> | tail -20`.
 
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on MattGyverLee/FlexToolsMCP via the `gh` CLI; external PRs are not a triage surface. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root, created lazily by `/domain-modeling`. See `docs/agents/domain.md`.
+
 ## Don'ts:
 - This is a Windows system; don't use emojis in console messages.
 - Call Python with `python` instead of `python3` (exception: run tests with `.venv\Scripts\python -m pytest` -- see #285).

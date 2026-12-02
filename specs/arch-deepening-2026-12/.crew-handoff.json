@@ -1,11 +1,17 @@
 {
   "feature": "arch-deepening-2026-12",
-  "status": "in_progress",
-  "last_cycle": 2,
-  "spurts_completed": 1,
-  "tasks_done": ["T000", "T000b"],
-  "next_checkpoint": "Wave 0 re-baseline scoping complete (T001-T006c) and synthesized (cycle 3)",
-  "next_entry": "Collect reviews/cycle2-T00*-*.md, re-invoke lex-lead for cycle-3 synthesis: rewrite scope/leases, fill Gate log Wave 0 column, confirm grill order (1a first if T001 confirms the false pass). No implementation until an item clears the D0 entry gate.",
+  "status": "needs_human",
+  "last_cycle": 3,
+  "spurts_completed": 2,
+  "tasks_done": ["T000", "T000b", "T000c", "T001", "T002", "T003", "T004", "T005", "T006a", "T006b", "T006c"],
+  "next_checkpoint": "1a grilled + ticketed (Gate log row 1a complete), with E1/E2 resolved",
+  "next_entry": "Main session runs /grill-with-docs with the user on 1a (agenda: undiscovered_entity row @ execution.py:2877 vs :4983, Q2, evals preflight_runner), then /to-spec + /to-tickets; user decides E1 (pyflexicon pin + .venv) and E2 (lex-verification marker). Then re-invoke lex-lead to dispatch T010.",
+  "blockers": {
+    "grill": "D0: /grill-with-docs for 1a (then 4, 2a, 7) needs the user in the main session",
+    "E1": "no .venv; requirements allow pyflexicon 4.13.1 but index is 4.13.0 -> pin 4.13.0 (recommended) or regen index first",
+    "E2": "~/.claude/agents/lex-verification.md uses -m requires_live_project; repo marker is requires_flex"
+  },
+  "grill_order": ["1a", "4", "2a", "7", "1b", "5", "8", "6", "3", "9", "2b"],
   "baseline": {"stale": "c1c751f", "current": "cdf1c83", "delta": "c1c751f..9b0ecd2 (92 commits)"},
   "updated": "2026-12-02"
 }

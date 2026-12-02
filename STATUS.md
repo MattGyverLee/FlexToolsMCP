@@ -1,28 +1,50 @@
 # Project Status
 
-### NEW 2026-12-02 -- architecture-deepening campaign (RE-BASELINING, cycle 2)
+### NEW 2026-12-02 -- architecture-deepening campaign (WAVE 0 DONE, cycle 3) -- `needs_human`
 
 Nine deepening candidates from the 2 Dec architecture review are one campaign.
 Plan: `specs/arch-deepening-2026-12/CAMPAIGN.md`. Tasks: `tasks.md`. Machine
-state: `.crew-handoff.json`. All three are in that dir.
+state: `.crew-handoff.json`. All three are in that dir. Wave 0 reports:
+`reviews/cycle2-T00*.md`.
 
-- **Baseline moved.** The review and cycle-1 plan were made at `c1c751f`, 92
-  commits behind origin. `main` is now `cdf1c83`. Cycle-1 line numbers are
-  stale; Wave 0 (T001-T006c) re-verifies every candidate (still real / fixed by
-  #NNN / scope changed) and refreshes anchors as `symbol @ file:line`.
-- Spot checks at cdf1c83: #1's validate_only false pass is still present;
-  #2a's private api.py builder is gone (2a likely shrinks to a conformance
-  test, or retires).
-- D0-D7 decided. Skills: `/grill-with-docs` (main session with the user, one
-  candidate at a time), `/codebase-design` design-it-twice for 1b/5/6/8,
-  lex-programmer driving `/tdd`, lex-qc plus `/code-review`, `/to-spec` +
-  `/to-tickets` -> `ready-for-agent` issues. `/implement-spec` is not used.
-- **Entry gate:** no implementation dispatch for an item until CAMPAIGN.md's
-  Gate log shows it grilled, design-it-twice'd where required, and ticketed.
-- Lanes (A execution.py: 1a, 1b, 3, 2b; B api/server: 2a, 7, 8, 9; C parse:
-  4, 5, 6) and serialized live gates are unchanged.
-- **Next pickup:** cycle-3 synthesis of the Wave 0 reports, then grill **1a
-  first** (if T001 confirms the false pass).
+- **Wave 0 done and synthesized (cycle 3).** Every candidate was
+  re-verified at `cdf1c83`. Nothing in the 92-commit delta fixed any of
+  them, and none retires.
+  - 1a: still the same 4 drift gates.
+  - 2a: TEST-ONLY. It becomes a real-`call_tool` sweep test over every tool,
+    and stays in wave 1 so it is in place before #8 changes a response
+    shape.
+  - 2b and #5: scope changed.
+  - #7: both cycle-1 claims confirmed (latest-only derived files; no
+    refresh lock).
+  - #9: not done by #373.
+  - The scope, file leases, and Gate log in CAMPAIGN.md are rewritten.
+- **Live-gate gaps -> prerequisite tasks** P-A1..A4 and P-C1 (CAMPAIGN.md
+  "Prerequisite tasks"). There is no live test for a filing write, a scan
+  run, or validate_only. `test_issue130` is a static gate. **`test_issue92`
+  skips silently under `FLEXLIBS_REQUIRE_LIVE=1` when
+  `FLEXTOOLSMCP_E2E_SCRATCH_PROJECT` is unset, so today the live gate can
+  pass with zero tests run.** P-A1 fixes this, and is fast-path eligible.
+- **Blockers -- user action before ANY lex-programmer dispatch:**
+  - **E1:** there is no `.venv`. `requirements.txt` allows pyflexicon
+    4.13.1, but the index is 4.13.0. A fresh venv would make the first
+    `APIIndex.load` rewrite the tracked `src/flextoolsmcp/index/**`, which is
+    what happened in the T005 incident. Either build `.venv` with
+    `pyflexicon==4.13.0` pinned (recommended), or regenerate the index at
+    4.13.1 first.
+  - **E2:** `~/.claude/agents/lex-verification.md` runs
+    `-m requires_live_project`, but this repo's marker is `requires_flex`,
+    so the agent's default live command selects zero tests. Fix the agent
+    file, or rely on CAMPAIGN.md's explicit "Live-gate command" (lex-lead
+    pastes it into every verification prompt).
+- **Entry gate (D0) unchanged:** an item gets no implementation dispatch
+  until it has been grilled, put through design-it-twice where required
+  (1b/5/6/8), and ticketed `ready-for-agent`.
+- **Next pickup:** run `/grill-with-docs` with the user on **1a**. First
+  agenda item: T001's open undiscovered_entity row (execution.py:2877 vs
+  :4983), which may be a fifth drift. Then Q2 and the evals
+  `preflight_runner` question. Then `/to-spec` + `/to-tickets`. After 1a,
+  the grill order is 4, 2a, 7, 1b, 5, then the wave-3+ items.
 
 ---
 

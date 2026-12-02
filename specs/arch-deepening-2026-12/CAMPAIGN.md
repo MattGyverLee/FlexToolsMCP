@@ -247,7 +247,17 @@ in this order:
 
 **Live-gate command (cycle 3, replaces the agent default; see E2).**
 
+Subagents run the Bash tool (Git Bash). Use the POSIX form there. The
+PowerShell form is only for a PowerShell terminal: in Git Bash, `$env:X = ...`
+fails instead of setting the variable, so the gate would silently go green
+with zero tests run.
+
 ```
+# Git Bash (crew subagents) -- use this one in dispatch prompts
+FLEXLIBS_REQUIRE_LIVE=1 FLEXTOOLSMCP_E2E_SCRATCH_PROJECT=Target \
+  .venv/Scripts/python -m pytest -q -m requires_flex <suite files>
+
+# PowerShell (user terminal)
 $env:FLEXLIBS_REQUIRE_LIVE = "1"
 $env:FLEXTOOLSMCP_E2E_SCRATCH_PROJECT = "Target"   # or a tempdir sandbox copy
 .venv\Scripts\python -m pytest -q -m requires_flex <suite files>

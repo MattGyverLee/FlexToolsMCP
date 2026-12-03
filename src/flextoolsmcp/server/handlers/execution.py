@@ -2404,6 +2404,12 @@ def _plan_read_only_auto_discovery(
     are those it could not resolve (the real run redirects for them). Entities
     already auto-discovered this session count as satisfied (sticky, #47).
 
+    The stickiness is intentional: once an entity was auto-discovered on a
+    prior read run it stays satisfied for every later read run in the session,
+    even if the index changes between runs. It is not re-qualified, because
+    re-qualifying would break the single-fire contract and could silently
+    reopen a write gate for an entity whose docs the user has already seen.
+
     Side-effect free: reads ``session_state`` and ``api_idx`` only. Both the
     real run (which then records the grants) and validate-only (which must not)
     call this, so they cannot drift on what "would auto-discover" means.

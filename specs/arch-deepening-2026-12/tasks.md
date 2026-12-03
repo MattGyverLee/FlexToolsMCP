@@ -125,7 +125,25 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
       lex-qc + /code-review, no live gate. Holds the test-infra lease
       (isolated-index fixture only; prefer keeping it in the new module).
   - [ ] T020.1 #478 tracer: isolated index + tripwire + error-path sweep over every registered tool; unclassified tool fails
-  - [ ] T020.2 #479 success path (cold-start-safe read tools) + structured output == text JSON + parse_sandbox re-emit cases (blk #478)
+  - [ ] T020.2 #479 success path (cold-start-safe read tools) + structured output == text JSON + parse_sandbox re-emit cases (blk #478).
+        Cycle 7: built, but the success check found a real non-conformance
+        (`flextools_resolve_property` success payload has `_contract` but no
+        `status`). T005's "no non-conforming tool" was a static-only claim and
+        was wrong for this tool. Cycle 8: land #479 test-only, with that one
+        case as strict xfail referencing a new bug ticket.
+  - [ ] T020.2b (new bug ticket, filed cycle 8) resolve_property: `status: "ok"` on all
+        three success returns (kclsid short-circuit, not-found, found). The
+        fix is local in api.py, not a `setdefault` in `build_response_with_context`.
+        Its own commit removes the strict xfail, so XPASS is the
+        red-to-green proof. This is a production change outside the original
+        TEST-ONLY scope. It is admitted because it repairs a defect against
+        the existing TOOL-CONTRACT.md:20 guarantee and changes no contract.
+        Same gates as T020 (mock + lex-qc + /code-review); not the fast path.
+  - Deferred P2 [2a follow-up, doc only]: TOOL-CONTRACT.md says success
+    `status` is `"ok"`, but `flextools_start` returns `"session_initialized"`
+    (pinned by test_issue318 / test_start_envelope) and `refresh_indexes`
+    returns `"partial"` (USAGE.md:81). Document the deliberate non-"ok"
+    success statuses; no behaviour change.
   - [ ] T020.3 lex-verification (mock suite x2 random order, module alone with -p no:randomly, index guard, self-tests) and lex-qc + /code-review, in parallel
   - [ ] T020.4 lex-lead approval
 - [x] T030 [C] 4 wordform-identity (grilled 2026-12-03; dispatched cycle 4, in

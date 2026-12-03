@@ -2392,6 +2392,28 @@ def _resolve_for_auto_discovery(
     return qualifying
 
 
+def _plan_read_only_auto_discovery(
+    undiscovered: List[str],
+    session_state: Any,
+    api_idx: Any,
+) -> Tuple[List[str], List[str]]:
+    """Pure split of undiscovered entities for a READ-ONLY run (#47, #80).
+
+    Returns ``(qualifying, still_undiscovered)``: ``qualifying`` are the
+    entities the real run would newly auto-discover now; ``still_undiscovered``
+    are those it could not resolve (the real run redirects for them). Entities
+    already auto-discovered this session count as satisfied (sticky, #47).
+
+    Side-effect free: reads ``session_state`` and ``api_idx`` only. Both the
+    real run (which then records the grants) and validate-only (which must not)
+    call this, so they cannot drift on what "would auto-discover" means.
+    """
+    new_undiscovered = [e for e in undiscovered if not session_state.was_auto_discovered(e)]
+    qualifying = _resolve_for_auto_discovery(new_undiscovered, api_idx)
+    granted = set(qualifying) | {e for e in undiscovered if session_state.was_auto_discovered(e)}
+    return qualifying, [e for e in undiscovered if e not in granted]
+
+
 def _capture_skeletons_after_success(
     code: str,
     op_id: str,
@@ -2876,11 +2898,39 @@ def _build_validate_only_checks(
 
         undiscovered_check = detect_undiscovered_entities(code_tree, session_state_obj, api_idx)
         if undiscovered_check["has_undiscovered"]:
-            checks.append({
-                "gate": "undiscovered_entity",
-                "passed": False,
-                "issues": undiscovered_check.get("undiscovered") or [],
-            })
+            _undiscovered_list = undiscovered_check.get("undiscovered") or []
+            if write_enabled:
+                checks.append({
+                    "gate": "undiscovered_entity",
+                    "passed": False,
+                    "issues": _undiscovered_list,
+                })
+            else:
+                # READ-ONLY: predict the real run's outcome (#47, #80) via the
+                # shared pure helper -- no discovery recorded, no inline docs.
+                _would_grant, _would_remain = _plan_read_only_auto_discovery(
+                    _undiscovered_list, session_state_obj, api_idx
+                )
+                if not _would_remain:
+                    _entry: Dict[str, Any] = {"gate": "undiscovered_entity", "passed": True}
+                    if _would_grant:
+                        _entry["note"] = (
+                            "read-only run; the real run would auto-discover "
+                            f"{', '.join(_would_grant)} and run (issue #47) -- "
+                            "validate-only records nothing"
+                        )
+                    checks.append(_entry)
+                else:
+                    checks.append({
+                        "gate": "undiscovered_entity",
+                        "passed": False,
+                        "issues": _would_remain,
+                        "note": (
+                            "read-only run; the real run would redirect to discovery "
+                            f"for {', '.join(_would_remain)} rather than run your code "
+                            "(issue #80)"
+                        ),
+                    })
         else:
             checks.append({"gate": "undiscovered_entity", "passed": True})
 
@@ -5060,33 +5110,12 @@ async def handle_run_module(args: dict) -> list[TextContent]:
 
             if not write_enabled:
                 # READ-ONLY path: attempt auto-discovery for qualifying entities.
-                # Filter to entities not already auto-discovered this session
-                # (count==1: second read run should NOT re-fire).
-                new_undiscovered = [
-                    e for e in undiscovered_list
-                    if not session_state.was_auto_discovered(e)
-                ]
-                qualifying = _resolve_for_auto_discovery(new_undiscovered, api_idx)
-
-                # Also filter previously-auto-discovered entities -- they are
-                # already in auto_discovered_apis so satisfy the count==1 rule.
-                # The entity is considered "satisfied for this read run" if it
-                # was auto-discovered in a prior run OR qualifies now.
-                # Intentionally sticky for the session (count==1, issue #47):
-                # once an entity was auto-discovered on a prior read run it is
-                # considered satisfied for ALL subsequent read runs in this
-                # session, even if the index changes between runs.  Not
-                # re-qualified because re-qualification would violate the
-                # single-fire contract and could silently reopen a write gate
-                # for an entity whose docs the user has already seen.
-                previously_auto = [
-                    e for e in undiscovered_list
-                    if session_state.was_auto_discovered(e)
-                ]
-                # Entities that cannot be auto-discovered (not in entity table /
-                # accessor-map miss / cap exceeded) still need human discovery.
-                auto_granted = set(qualifying) | set(previously_auto)
-                still_undiscovered = [e for e in undiscovered_list if e not in auto_granted]
+                # (count==1: an entity auto-discovered on a prior read run is
+                # sticky-satisfied for the session and does NOT re-fire; see
+                # _plan_read_only_auto_discovery.)
+                qualifying, still_undiscovered = _plan_read_only_auto_discovery(
+                    undiscovered_list, session_state, api_idx
+                )
 
                 if not still_undiscovered:
                     # All undiscovered entities were either already auto-discovered

@@ -756,9 +756,12 @@ class TestHandleRunModuleValidateOnly:
         }
         result = asyncio.run(execution_mod.handle_run_module(args))
         data = _parse(result)
-        assert data["status"] == "validation_failed"
         by_gate = {c["gate"]: c for c in data["checks"]}
-        assert by_gate["undiscovered_entity"]["passed"] is False
+        # #473: POSOperations is auto-discoverable on a read-only run, so VO
+        # reports a pass-with-note (matching the real run) rather than a
+        # false failure.
+        assert by_gate["undiscovered_entity"]["passed"] is True
+        assert "POSOperations" in by_gate["undiscovered_entity"]["note"]
         # Side-effect free: nothing was marked discovered by validate_only.
         assert execution_mod.session_state.auto_discovered_apis == set()
         assert execution_mod.session_state.validated_apis == set()

@@ -24,6 +24,7 @@ import asyncio
 import json
 from dataclasses import dataclass
 from typing import Dict, Optional
+from unittest import mock
 
 import pytest
 
@@ -44,6 +45,7 @@ class Row:
     real_warning_tag: Optional[str] = None  # text a real-run warning carries
     api_mode: str = "flexicon"  # session api_mode the row runs under
     vo_silent: bool = False  # the gate is silent in this mode: VO has NO entry
+    discovery_entities: Optional[tuple] = None  # fake index entity table; None = discovery gates skipped
 
     @property
     def error_code(self) -> str:
@@ -55,6 +57,19 @@ _CLEAN_MODULE = (
     "def Main(project, report, modifyAllowed=False):\n"
     "    report.Info('ok')\n"
 )
+
+_POS_MODULE = (
+    "from flexicon import FLExProject\n"
+    "def Main(project, report, modifyAllowed=False):\n"
+    "    project.POS.GetAll()\n"
+)
+
+
+class _FakeIndex:
+    def __init__(self, names):
+        self.flexicon = {"entities": {n: {} for n in (*names, "FLExProject")}}
+        self.casting_index = None
+
 
 ROWS = [
     Row("clean_module", _CLEAN_MODULE, "syntax", {False: "pass", True: "pass"}),
@@ -125,6 +140,32 @@ ROWS = [
         real_warning_tag="[GetAll() container contract]",
         vo_silent=True,
     ),
+    # undiscovered_entity (#473): a read-only real run auto-discovers or
+    # redirects; VO must predict that without a false failure.
+    Row(
+        "undiscovered_none",
+        "from flexicon import FLExProject\n"
+        "def Main(project, report, modifyAllowed=False):\n"
+        "    report.Info('ok')\n",
+        "undiscovered_entity",
+        {False: "pass", True: "pass"},
+        discovery_entities=("POSOperations",),
+    ),
+    Row(
+        "undiscovered_auto_discoverable",
+        _POS_MODULE,
+        "undiscovered_entity",
+        {False: "warn", True: "reject"},
+        real_warning_tag="Auto-discovered",
+        discovery_entities=("POSOperations",),
+    ),
+    Row(
+        "undiscovered_unresolved_redirect",
+        _POS_MODULE,
+        "undiscovered_entity",
+        {False: "reject", True: "reject"},
+        discovery_entities=("LexEntryOperations",),
+    ),
 ]
 
 
@@ -173,12 +214,19 @@ def _fresh_session():
 def _run(row: Row, write_enabled: bool, validate_only: bool) -> dict:
     _fresh_session()
     execution_mod.session_state.api_mode = row.api_mode
+    if row.discovery_entities is not None:
+        # One unrelated prior discovery: keeps the write path past the
+        # zero-discovery api_discovery_required gate, so the per-entity
+        # undiscovered_entity gate is the one under test.
+        execution_mod.session_state.discovered_apis = {"OtherOperations.GetAll"}
     args = {
         "code": row.code, "project_name": "TestProj",
         "write_enabled": write_enabled, "validate_only": validate_only,
-        "skip_api_check": True,
+        "skip_api_check": row.discovery_entities is None,
     }
-    return _parse(asyncio.run(execution_mod.handle_run_module(args)))
+    idx = None if row.discovery_entities is None else _FakeIndex(row.discovery_entities)
+    with mock.patch.object(execution_mod, "get_api_index", lambda: idx):
+        return _parse(asyncio.run(execution_mod.handle_run_module(args)))
 
 
 def vo_verdict(data: dict, gate: str, silent_ok: bool = False) -> str:
@@ -192,6 +240,10 @@ def vo_verdict(data: dict, gate: str, silent_ok: bool = False) -> str:
 
 
 def real_verdict(data: dict, row: Row) -> str:
+    # A read-only graceful redirect is status "ok" with executed False: the
+    # module was NOT run, which is a reject-equivalent for parity.
+    if data.get("discovery_redirect") and data.get("executed") is False:
+        return "reject"
     if data.get("error_code") == row.error_code:
         return "reject"
     assert not data.get("error_code"), (
@@ -221,3 +273,47 @@ def test_validate_only_and_real_run_agree(env, row, write_enabled):
 
 def expected_reject(row: Row, write_enabled: bool) -> bool:
     return row.expected[write_enabled] == "reject"
+
+
+def _session_snapshot() -> str:
+    """Byte-for-byte serialization of the discovery state a run can touch."""
+    st = execution_mod.session_state
+    return json.dumps({
+        "discovered": sorted(st.discovered_apis),
+        "validated": sorted(st.validated_apis),
+        "auto": sorted(st.auto_discovered_apis),
+        "summary": st.summary(),
+    }, sort_keys=True)
+
+
+@pytest.mark.parametrize("write_enabled", [False, True], ids=["read_only", "write"])
+@pytest.mark.parametrize(
+    "row_id", ["undiscovered_auto_discoverable", "undiscovered_unresolved_redirect"])
+def test_validate_only_does_not_mutate_discovery_state(env, row_id, write_enabled):
+    """#49/#473: VO records no discovery and grants no inline docs."""
+    row = next(r for r in ROWS if r.id == row_id)
+    args = {"code": row.code, "project_name": "TestProj",
+            "write_enabled": write_enabled, "validate_only": True,
+            "skip_api_check": False}
+    _fresh_session()
+    execution_mod.session_state.discovered_apis = {"OtherOperations.GetAll"}
+    before = _session_snapshot()
+    with mock.patch.object(execution_mod, "get_api_index",
+                           lambda: _FakeIndex(row.discovery_entities)):
+        asyncio.run(execution_mod.handle_run_module(args))
+    assert _session_snapshot() == before
+
+
+def test_validate_only_undiscovered_notes(env):
+    auto = vo_verdict_entry(next(r for r in ROWS if r.id == "undiscovered_auto_discoverable"))
+    assert auto["passed"] is True
+    assert "would auto-discover POSOperations" in auto["note"]
+    redirect = vo_verdict_entry(next(r for r in ROWS if r.id == "undiscovered_unresolved_redirect"))
+    assert redirect["passed"] is False
+    assert "would redirect to discovery" in redirect["note"]
+    assert "rather than run" in redirect["note"]
+
+
+def vo_verdict_entry(row: Row) -> dict:
+    data = _run(row, False, True)
+    return next(c for c in data["checks"] if c["gate"] == "undiscovered_entity")

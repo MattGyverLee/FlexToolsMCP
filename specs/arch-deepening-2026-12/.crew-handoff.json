@@ -3,16 +3,92 @@
   "status": "in_progress",
   "last_cycle": 4,
   "spurts_completed": 2,
-  "tasks_done": ["T000", "T000b", "T000c", "T001", "T002", "T003", "T004", "T005", "T006a", "T006b", "T006c", "E1", "E2"],
+  "tasks_done": [
+    "T000",
+    "T000b",
+    "T000c",
+    "T001",
+    "T002",
+    "T003",
+    "T004",
+    "T005",
+    "T006a",
+    "T006b",
+    "T006c",
+    "E1",
+    "E2",
+    "P-A1",
+    "P-A2",
+    "T010.1",
+    "T010.2",
+    "T010.3",
+    "T010.4",
+    "T010.5",
+    "T010.6",
+    "T030.1",
+    "T030.2",
+    "T030.3",
+    "T030.4"
+  ],
   "in_flight": {
-    "T010": {"item": "1a", "lane": "A", "tickets": [469, 470, 471, 472, 473, 474], "route": "direct to main, primary checkout", "gates": "mock + live (-m requires_flex, FLEXLIBS_REQUIRE_LIVE=1) + lex-qc + lex-domain"},
-    "T030": {"item": "4", "lane": "C", "tickets": [475, 476, 477], "route": "worktree .claude/worktrees/arch-4-wordform-identity, ff-push HEAD:main", "gates": "mock + lex-qc (off write path, D7a)"}
+    "T010": {
+      "item": "1a",
+      "lane": "A",
+      "tickets": [
+        469,
+        470,
+        471,
+        472,
+        473,
+        474
+      ],
+      "route": "direct to main, primary checkout",
+      "gates": "mock + live (-m requires_flex, FLEXLIBS_REQUIRE_LIVE=1) + lex-qc + lex-domain",
+      "status": "tickets landed; cycle 5: T010.6b fixture fix -> live gate (G6) -> lex-qc + lex-domain + main-session /code-review (G7)"
+    },
+    "T030": {
+      "item": "4",
+      "lane": "C",
+      "tickets": [
+        475,
+        476,
+        477
+      ],
+      "route": "worktree .claude/worktrees/arch-4-wordform-identity, ff-push HEAD:main (user-confirmed direct to main)",
+      "gates": "mock + lex-qc (off write path, D7a)",
+      "status": "CONDITIONAL approval; final after cycle 5 /code-review shows no P0/P1 in 10e391d, 7b78918, 16001bb"
+    }
   },
-  "gate_labels_1a": {"13": "nested_unit_of_work", "14": "hvo_literal_write_risk", "15": "raw_addcustomfield_write_risk", "16": "getall_unsafe_idiom", "473": "in-place edit of Gates 6+7"},
+  "gate_labels_1a": {
+    "13": "nested_unit_of_work",
+    "14": "hvo_literal_write_risk",
+    "15": "raw_addcustomfield_write_risk",
+    "16": "getall_unsafe_idiom",
+    "473": "in-place edit of Gates 6+7"
+  },
   "next_checkpoint": "Wave 1 lanes A (1a) and C (4) implemented, verified, and reviewed; lex-lead approval of T010 and T030",
-  "next_entry": "Cycle 4 dispatch executing (lanes A + C). On return, lex-lead reads reviews/cycle4-*.md, ticks T010.x / T030.x, and approves or dispatches fixes.",
-  "grill_order": ["1a", "4", "2a", "7", "1b", "5", "8", "6", "3", "9", "2b"],
-  "grilled": {"1a": "2026-12-02", "4": "2026-12-03"},
-  "baseline": {"stale": "c1c751f", "current": "cdf1c83", "delta": "c1c751f..9b0ecd2 (92 commits)"},
+  "next_entry": "Cycle 5 dispatch: lex-programmer T010.6b (issue92 write tests self-seed via GUID fixture), then lex-verification full mock + live gate (3 passed/0 skipped on Target), then lex-qc + lex-domain in parallel with main-session /code-review over 1a + 4 commits.",
+  "grill_order": [
+    "1a",
+    "4",
+    "2a",
+    "7",
+    "1b",
+    "5",
+    "8",
+    "6",
+    "3",
+    "9",
+    "2b"
+  ],
+  "grilled": {
+    "1a": "2026-12-02",
+    "4": "2026-12-03"
+  },
+  "baseline": {
+    "stale": "c1c751f",
+    "current": "cdf1c83",
+    "delta": "c1c751f..9b0ecd2 (92 commits)"
+  },
   "updated": "2026-12-03"
 }

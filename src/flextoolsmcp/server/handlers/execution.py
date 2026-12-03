@@ -2957,7 +2957,54 @@ def _build_validate_only_checks(
     else:
         checks.append({"gate": "nested_unit_of_work", "passed": True})
 
-    writeability = build_writeability_payload(code, api_idx, code_tree, cud_info=cud_info, cert=cert)
+    # --- Gate 14: hvo_literal_write_risk (appended after Gate 13) ---
+    # Same detector and severity split as the real run (#103): a write run
+    # is rejected, a read-only run passes with a warning note.
+    hvo_literal_check = detect_hvo_literal_args(code, code_tree, api_idx)
+    if hvo_literal_check["has_hvo_literal_risk"]:
+        _hvo_entry: Dict[str, Any] = {
+            "gate": "hvo_literal_write_risk",
+            "passed": not write_enabled,
+        }
+        if write_enabled:
+            _hvo_entry["issues"] = hvo_literal_check["findings"]
+        else:
+            _hvo_entry["note"] = (
+                "[hvo stability] integer literal passed to an hvo-accepting "
+                "parameter; a write-enabled run would be rejected. "
+                + "; ".join(
+                    f"line {f['line']}: {f['detail']}"
+                    for f in hvo_literal_check["findings"][:5]
+                )
+            )
+        checks.append(_hvo_entry)
+    else:
+        checks.append({"gate": "hvo_literal_write_risk", "passed": True})
+
+    # --- Gate 15: raw_addcustomfield_write_risk (appended after Gate 14) ---
+    addcustomfield_check = detect_raw_addcustomfield_risk(code, code_tree)
+    if addcustomfield_check["has_raw_addcustomfield_risk"]:
+        _acf_entry: Dict[str, Any] = {
+            "gate": "raw_addcustomfield_write_risk",
+            "passed": not write_enabled,
+        }
+        if write_enabled:
+            _acf_entry["issues"] = addcustomfield_check["findings"]
+        else:
+            _acf_entry["note"] = (
+                "[raw AddCustomField] raw IFwMetaDataCacheManaged.AddCustomField "
+                "bypasses flexicon schema guards (issue #70); a write-enabled "
+                "run would be rejected. "
+                + "; ".join(
+                    f"line {f['line']}: {f['detail']}"
+                    for f in addcustomfield_check["findings"][:5]
+                )
+            )
+        checks.append(_acf_entry)
+    else:
+        checks.append({"gate": "raw_addcustomfield_write_risk", "passed": True})
+
+    writeability =build_writeability_payload(code, api_idx, code_tree, cud_info=cud_info, cert=cert)
     return checks, writeability
 
 

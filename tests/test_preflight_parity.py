@@ -81,6 +81,25 @@ ROWS = [
         "nested_unit_of_work",
         {False: "pass", True: "reject"},
     ),
+    Row(
+        "hvo_literal_write_risk",
+        "from flexicon import FLExProject\n"
+        "def Main(project, report, modifyAllowed=False):\n"
+        "    project.Foo.Bar(sense_or_hvo=12345)\n",
+        "hvo_literal_write_risk",
+        {False: "warn", True: "reject"},
+        real_warning_tag="[hvo stability]",
+    ),
+    Row(
+        "raw_addcustomfield_write_risk",
+        "from flexicon import FLExProject\n"
+        "def Main(project, report, modifyAllowed=False):\n"
+        "    mdc = project.project.MetaDataCacheAccessor\n"
+        "    mdc.AddCustomField('LexEntry', 'X', 13, 0)\n",
+        "raw_addcustomfield_write_risk",
+        {False: "warn", True: "reject"},
+        real_warning_tag="[raw AddCustomField]",
+    ),
 ]
 
 

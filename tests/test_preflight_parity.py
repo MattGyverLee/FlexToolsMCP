@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Preflight parity (arch-deepening item 1a): a validate-only run and a real
+run of the same module must reach the same per-gate verdict.
+
+The seam is `handle_run_module` (flextools_run_module). Each fixture module
+runs under write_enabled False and True; each of those runs twice, once with
+validate_only=True and once as a real run with script execution faked. A
+false pass (validate-only green, real run rejects) is the bug this guards.
+
+Verdict normalisation (see GLOSSARY.md: gate, false pass, false failure):
+  validate-only: checks[] entry passed False -> "reject"; passed True with a
+                 `note`/`advisory` -> "warn"; passed True -> "pass".
+  real run:      response `error_code` -> "reject" at that gate; a warning
+                 emitted by that gate -> "warn"; otherwise "pass".
+
+Adding a row: append a `Row(...)` to ROWS. Each fixture must trip exactly ONE
+gate -- the real run short-circuits at the first reject, so multi-gate modules
+make per-gate parity ill-defined. `real_error_code` is the real run's
+`error_code` for that gate (defaults to the gate name).
+"""
+
+import asyncio
+import json
+from dataclasses import dataclass
+from typing import Dict, Optional
+
+import pytest
+
+from flextoolsmcp.server import kernel, project_access, project_discovery
+from flextoolsmcp.server.handlers import execution as execution_mod
+from flextoolsmcp.server.project_access import ProjectAccess
+
+
+@dataclass(frozen=True)
+class Row:
+    """One parity fixture: `gate` is the gate under test (VO checks[] name);
+    `expected` maps write_enabled -> verdict ("reject" | "pass")."""
+    id: str
+    code: str
+    gate: str
+    expected: Dict[bool, str]
+    real_error_code: Optional[str] = None
+    real_warning_tag: Optional[str] = None  # text a real-run warning carries
+
+    @property
+    def error_code(self) -> str:
+        return self.real_error_code or self.gate
+
+
+_CLEAN_MODULE = (
+    "from flexicon import FLExProject\n"
+    "def Main(project, report, modifyAllowed=False):\n"
+    "    report.Info('ok')\n"
+)
+
+ROWS = [
+    Row("clean_module", _CLEAN_MODULE, "syntax", {False: "pass", True: "pass"}),
+    Row(
+        "wrong_library_imports",
+        "from flexlibs import FLExProject\n"
+        "def Main(project, report, modifyAllowed=False):\n"
+        "    report.Info('ok')\n",
+        "wrong_library_imports",
+        {False: "reject", True: "reject"},
+    ),
+    Row(
+        "top_level_main_invocation",
+        _CLEAN_MODULE + "Main(None, None)\n",
+        "top_level_main_invocation",
+        {False: "warn", True: "reject"},
+        real_warning_tag="[double Main execution]",
+    ),
+    Row(
+        "nested_unit_of_work",
+        "from flexicon import FLExProject\n"
+        "from SIL.LCModel.Infrastructure import UndoableUnitOfWorkHelper\n"
+        "def Main(project, report, modifyAllowed=False):\n"
+        "    if modifyAllowed:\n"
+        "        UndoableUnitOfWorkHelper.Do('u', 'r', project.project.ActionHandlerAccessor, lambda: None)\n",
+        "nested_unit_of_work",
+        {False: "pass", True: "reject"},
+    ),
+]
+
+
+def _parse(resp):
+    item = resp[0]
+    return json.loads(item["text"] if isinstance(item, dict) else item.text)
+
+
+def _access():
+    return ProjectAccess(project_name="TestProj", verdict="free",
+                         sharing_enabled=None, holder=None, lock_age_seconds=None)
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path):
+    if kernel.get_operations_logger() is None:
+        kernel.init_operations_logger()
+    monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda n: (n, None))
+    monkeypatch.setattr(project_discovery, "find_lock_file", lambda n: None)
+    monkeypatch.setattr(project_access, "probe_project_access", lambda n: _access())
+    monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
+    monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
+    monkeypatch.setattr(execution_mod, "validate_server_state",
+                        lambda: {"is_healthy": True, "issues": []})
+
+    async def fake_run_script_async(path, timeout_seconds=None):
+        return {
+            "stdout": "===FLEXTOOLS_RESULT_JSON===\n"
+                      + json.dumps({"success": True, "messages": []}),
+            "stderr": "", "timeout": False, "returncode": 0,
+        }
+    monkeypatch.setattr(execution_mod, "run_script_async", fake_run_script_async)
+    return monkeypatch
+
+
+def _fresh_session():
+    """A read-only real run auto-discovers entities and mutates the shared
+    session; reset so it cannot poison the paired validate-only run."""
+    st = execution_mod.session_state
+    st.discovered_apis = set()
+    st.validated_apis = set()
+    st.auto_discovered_apis = set()
+
+
+def _run(row: Row, write_enabled: bool, validate_only: bool) -> dict:
+    _fresh_session()
+    args = {
+        "code": row.code, "project_name": "TestProj",
+        "write_enabled": write_enabled, "validate_only": validate_only,
+        "skip_api_check": True,
+    }
+    return _parse(asyncio.run(execution_mod.handle_run_module(args)))
+
+
+def vo_verdict(data: dict, gate: str) -> str:
+    entry = next((c for c in data["checks"] if c["gate"] == gate), None)
+    assert entry is not None, f"validate-only reported no {gate!r} gate: {data['checks']}"
+    if not entry["passed"]:
+        return "reject"
+    return "warn" if (entry.get("note") or entry.get("advisory")) else "pass"
+
+
+def real_verdict(data: dict, row: Row) -> str:
+    if data.get("error_code") == row.error_code:
+        return "reject"
+    assert not data.get("error_code"), (
+        f"real run rejected at a different gate than {row.gate!r}: {data}")
+    if row.real_warning_tag and row.real_warning_tag in json.dumps(data):
+        return "warn"
+    return "pass"
+
+
+@pytest.mark.parametrize("write_enabled", [False, True], ids=["read_only", "write"])
+@pytest.mark.parametrize("row", ROWS, ids=lambda r: r.id)
+def test_validate_only_and_real_run_agree(env, row, write_enabled):
+    real = real_verdict(_run(row, write_enabled, False), row)
+    vo = vo_verdict(_run(row, write_enabled, True), row.gate)
+    assert real == row.expected[write_enabled], f"real run drifted from table: {real}"
+    assert vo == real, (
+        f"{row.gate} write_enabled={write_enabled}: validate-only says {vo!r}, "
+        f"real run says {real!r}")

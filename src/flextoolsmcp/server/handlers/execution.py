@@ -2941,6 +2941,22 @@ def _build_validate_only_checks(
     else:
         checks.append({"gate": "unknown_method", "passed": True})
 
+    # --- Gate 13: nested_unit_of_work (appended after Gate 12) ---
+    # Write-only, hard reject: mirrors the real run's `if write_enabled:`
+    # gate. A read-only run opens no UnitOfWork, so nothing can nest.
+    nested_uow_check = (
+        detect_nested_unit_of_work(code, code_tree)
+        if write_enabled else {"has_nested_uow_risk": False}
+    )
+    if nested_uow_check["has_nested_uow_risk"]:
+        checks.append({
+            "gate": "nested_unit_of_work",
+            "passed": False,
+            "issues": nested_uow_check.get("constructs") or [],
+        })
+    else:
+        checks.append({"gate": "nested_unit_of_work", "passed": True})
+
     writeability = build_writeability_payload(code, api_idx, code_tree, cud_info=cud_info, cert=cert)
     return checks, writeability
 

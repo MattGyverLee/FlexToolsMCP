@@ -276,6 +276,7 @@ class TestBuildValidateOnlyChecks:
             "api_discovery_required",
             "undiscovered_entity", "undefined_variables", "missing_imports",
             "wrong_library_imports", "invalid_api_chain", "unknown_method",
+            "nested_unit_of_work",
         ]
         assert all(c["passed"] for c in checks)
         assert writeability["is_mutating_script"] is False
@@ -329,7 +330,7 @@ class TestBuildValidateOnlyChecks:
         assert by_gate["unprotected_writes"]["passed"] is True
         assert by_gate["invalid_api_chain"]["passed"] is True
         # 14 gates + atomic_property_iteration (#313) + unknown_method (#306).
-        assert len(checks) == 17  # #305 added unknown_import
+        assert len(checks) == 18  # #305 unknown_import; #470 nested_unit_of_work
 
     def test_mutating_script_writeability_has_both_kinds(self, monkeypatch):
         """Regression for #44: a mutating script's writeability block must

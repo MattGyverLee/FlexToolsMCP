@@ -323,3 +323,120 @@ def test_applysyncableproperties_persists_across_close_and_reopen():
         f"ApplySyncableProperties did not persist the plain-string field: "
         f"expected {marker!r}, got {persisted_sciname!r}"
     )
+
+
+def test_validate_only_write_module_leaves_lcm_unchanged_across_reopen():
+    """#474 / P-A2: validate_only on a WRITING module must not touch the LCM.
+
+    Reads a sense's gloss (pre-state), runs ``handle_run_module`` with
+    ``validate_only=True`` and ``write_enabled=True`` on a module that would
+    ``SetGloss`` that sense, then re-reads the gloss in a fresh
+    ``flextools_run_module`` call (a separate OpenProject/CloseProject cycle,
+    i.e. a reopen) and asserts it is unchanged. Fails -- never skips -- under
+    FLEXLIBS_REQUIRE_LIVE=1 when the scratch project is unavailable.
+    """
+    require_live_flexicon()
+    project_name = _scratch_project_name()
+
+    from flextoolsmcp.server import APIIndex, kernel, project_discovery
+    from flextoolsmcp.server.handlers import execution as execution_mod
+
+    kernel.initialize_kernel()
+    kernel.set_api_index(APIIndex.load(kernel.get_index_dir()))
+    if kernel.get_operations_logger() is None:
+        kernel.init_operations_logger()
+
+    resolved, err = project_discovery.resolve_or_explain(project_name)
+    assert err is None, f"could not resolve scratch project {project_name!r}: {err}"
+    project_name = resolved or project_name
+
+    def _run(code, **extra):
+        args = {
+            "code": code,
+            "project_name": project_name,
+            "skip_api_check": True,
+            "skip_module_check": True,
+            "user_intent": "#474 e2e: validate_only must leave the LCM unchanged.",
+        }
+        args.update(extra)
+        return _parse(asyncio.run(execution_mod.handle_run_module(args)))
+
+    # 0. Seed a disposable TEST_ entry+sense (Target may hold no entries) so
+    #    the project is left as found: the entry is deleted in `finally`.
+    seed_gloss = f"TEST_474_pre_{uuid.uuid4().hex[:8]}"
+    seed_code = (
+        "if modifyAllowed:\n"
+        "    ws_handle = project.GetDefaultAnalysisWSHandle()\n"
+        f"    entry = project.LexEntry.Create({('TEST_474_' + seed_gloss)!r})\n"
+        "    sense = list(project.LexEntry.GetAllSenses(entry))[0]\n"
+        f"    project.Senses.SetGloss(sense, {seed_gloss!r}, ws_handle)\n"
+        "    report.Info('entry_guid=' + str(entry.Guid))\n"
+        "    report.Info('sense_guid=' + str(sense.Guid))\n"
+        "else:\n"
+        "    report.Error('modifyAllowed is False')\n"
+    )
+    seed = _run(
+        seed_code, write_enabled=True, confirmed=True, backup_before_write=False
+    )
+    assert seed.get("success") is True, f"could not seed TEST_ entry: {seed}"
+    entry_guid = _find_marker(seed.get("messages"), "entry_guid=")
+    sense_guid = _find_marker(seed.get("messages"), "sense_guid=")
+    assert entry_guid and sense_guid, f"could not recover seeded guids: {seed}"
+
+    lookup_lines = [
+        "e = [x for x in project.LexEntry.GetAll() if str(x.Guid) == "
+        f"{entry_guid!r}]",
+        "assert e, 'entry vanished'",
+        "s = [x for x in project.LexEntry.GetAllSenses(e[0]) if str(x.Guid) == "
+        f"{sense_guid!r}]",
+        "assert s, 'sense vanished'",
+        "ws_handle = project.GetDefaultAnalysisWSHandle()",
+    ]
+    read_code = "\n".join(
+        lookup_lines + ["report.Info('gloss=' + project.Senses.GetGloss(s[0], ws_handle))"]
+    ) + "\n"
+    try:
+        # 1. Pre-state read from the LCM.
+        pre = _run(read_code, write_enabled=False)
+        assert pre.get("success") is True, f"pre-state read failed: {pre}"
+        pre_gloss = _find_marker(pre.get("messages"), "gloss=") or ""
+        assert pre_gloss == seed_gloss, f"seed not readable: {pre_gloss!r}"
+
+        # 2. validate_only + write_enabled on a module that WRITES that field.
+        marker = f"TEST_validate-only-{uuid.uuid4().hex[:8]}"
+        write_code = (
+            "if modifyAllowed:\n"
+            + "".join("    " + ln + "\n" for ln in lookup_lines)
+            + f"    project.Senses.SetGloss(s[0], {marker!r}, ws_handle)\n"
+            "    report.Info('wrote gloss')\n"
+        )
+        vo = _run(
+            write_code,
+            write_enabled=True,
+            confirmed=True,
+            validate_only=True,
+            backup_before_write=False,
+        )
+        assert vo.get("validate_only") is True, f"validate_only not honoured: {vo}"
+
+        # 3+4. Reopen (fresh call) and re-query: must be unchanged.
+        post = _run(read_code, write_enabled=False)
+        assert post.get("success") is True, f"post-state read failed: {post}"
+        post_gloss = _find_marker(post.get("messages"), "gloss=") or ""
+        print(f"[E2E-474] pre_gloss={pre_gloss!r} post_gloss={post_gloss!r}")
+        assert post_gloss == pre_gloss, (
+            f"validate_only mutated the LCM: pre={pre_gloss!r} post={post_gloss!r}"
+        )
+        assert marker not in post_gloss
+    finally:
+        cleanup = _run(
+            "if modifyAllowed:\n"
+            "    for x in list(project.LexEntry.GetAll()):\n"
+            f"        if str(x.Guid) == {entry_guid!r}:\n"
+            "            project.LexEntry.Delete(x)\n"
+            "            report.Info('deleted TEST_ entry')\n",
+            write_enabled=True,
+            confirmed=True,
+            backup_before_write=False,
+        )
+        assert cleanup.get("success") is True, f"TEST_ cleanup failed: {cleanup}"

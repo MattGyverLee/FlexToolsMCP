@@ -201,9 +201,22 @@ def env(monkeypatch, tmp_path):
     return monkeypatch
 
 
+@pytest.fixture(autouse=True)
+def _restore_session_state():
+    """Snapshot the module-global session_state and restore it after each test
+    so the resets in _fresh_session never leak into later tests."""
+    st = execution_mod.session_state
+    names = ("discovered_apis", "validated_apis", "auto_discovered_apis", "api_mode")
+    saved = {n: getattr(st, n) for n in names}
+    yield
+    for n, v in saved.items():
+        setattr(st, n, v)
+
+
 def _fresh_session():
     """A read-only real run auto-discovers entities and mutates the shared
-    session; reset so it cannot poison the paired validate-only run."""
+    session; reset so it cannot poison the paired validate-only run.
+    (Restored after each test by _restore_session_state.)"""
     st = execution_mod.session_state
     st.discovered_apis = set()
     st.validated_apis = set()
@@ -262,17 +275,10 @@ def test_validate_only_and_real_run_agree(env, row, write_enabled):
     if row.vo_silent:
         assert all(c["gate"] != row.gate for c in vo_data["checks"]), (
             f"{row.gate} must be silent (no entry) in {row.api_mode} mode")
-    else:
-        assert all(c["passed"] for c in vo_data["checks"] if c["gate"] == row.gate
-                   ) or expected_reject(row, write_enabled)
     assert real == row.expected[write_enabled], f"real run drifted from table: {real}"
     assert vo == real, (
         f"{row.gate} write_enabled={write_enabled}: validate-only says {vo!r}, "
         f"real run says {real!r}")
-
-
-def expected_reject(row: Row, write_enabled: bool) -> bool:
-    return row.expected[write_enabled] == "reject"
 
 
 def _session_snapshot() -> str:
@@ -304,6 +310,11 @@ def test_validate_only_does_not_mutate_discovery_state(env, row_id, write_enable
     assert _session_snapshot() == before
 
 
+def vo_verdict_entry(row: Row) -> dict:
+    data = _run(row, False, True)
+    return next(c for c in data["checks"] if c["gate"] == "undiscovered_entity")
+
+
 def test_validate_only_undiscovered_notes(env):
     auto = vo_verdict_entry(next(r for r in ROWS if r.id == "undiscovered_auto_discoverable"))
     assert auto["passed"] is True
@@ -312,8 +323,3 @@ def test_validate_only_undiscovered_notes(env):
     assert redirect["passed"] is False
     assert "would redirect to discovery" in redirect["note"]
     assert "rather than run" in redirect["note"]
-
-
-def vo_verdict_entry(row: Row) -> dict:
-    data = _run(row, False, True)
-    return next(c for c in data["checks"] if c["gate"] == "undiscovered_entity")

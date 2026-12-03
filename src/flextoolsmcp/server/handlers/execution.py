@@ -3069,7 +3069,7 @@ def _build_validate_only_checks(
             ),
         })
 
-    writeability =build_writeability_payload(code, api_idx, code_tree, cud_info=cud_info, cert=cert)
+    writeability = build_writeability_payload(code, api_idx, code_tree, cud_info=cud_info, cert=cert)
     return checks, writeability
 
 

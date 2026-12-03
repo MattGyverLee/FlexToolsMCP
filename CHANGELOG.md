@@ -37,6 +37,13 @@ sorted position, not the top). Changes without an issue go under Other.
   those keys, matching the protection filing already had. Tool annotations
   were also corrected to match real behaviour: `flextools_parse_sandbox`
   and `flextools_start` are no longer advertised as read-only.
+- **`validate_only` parity with the real run (#470, #471, #472, #473)**:
+  validate-only now reports `nested_unit_of_work`, `hvo_literal_write_risk`,
+  and `raw_addcustomfield_write_risk` (reject on write-enabled runs, a
+  `passed: true` warn `note` on read-only runs) and the `getall_unsafe_idiom`
+  advisory, matching the real run. Read-only validate-only no longer
+  false-fails `undiscovered_entity` where the real run would auto-discover:
+  it passes with a note and records no discovery.
 
 ### Added
 

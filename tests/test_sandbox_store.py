@@ -901,3 +901,29 @@ def test_list_corpora(sandbox_root, tmp_path):
     ]
     assert set(store.CORPUS_LIST_KEYS) == {"name", "path", "assertion_count"}
     assert _tree(croot) == before
+
+
+# --------------------------------------------------------------------------
+# #476: padding-only duplicates are the same wordform (keys only)
+# --------------------------------------------------------------------------
+
+def test_seed_padding_only_duplicates_keep_first(sandbox_root, tmp_path):
+    store = _store()
+    rec = _run(tmp_path, lines=[
+        _line(0, " abc", "not_parsed", []),
+        _line(1, "abc", "parsed", [_analysis(MEM_BACA)]),
+    ])
+    seeded = store.seed_corpus("FakeProj", "pad", rec)
+    assert seeded["assertion_count"] == 1
+    assert seeded["excluded"] == [{"word": "abc", "reason": "duplicate"}]
+
+
+def test_load_padding_only_duplicates_keep_first_word_as_stored(sandbox_root):
+    store = _store()
+    _write_corpus("FakeProj", "c", _with([
+        {"word": " abc", "expected": []},
+        {"word": "abc", "expected": [MEM_BACA]},
+    ]))
+    corpus = store.load_corpus("FakeProj", "c")
+    assert corpus.assertions == [{"word": " abc", "expected": []}]
+    assert corpus.duplicates == [{"word": "abc", "index": 1, "kept_index": 0}]

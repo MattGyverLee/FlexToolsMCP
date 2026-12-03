@@ -82,6 +82,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+from ..parse.wordform import wordform_key
 from . import cache, lcm_ids, paths
 
 __all__ = [
@@ -568,7 +569,7 @@ def seed_corpus(project_name: str, name: str, record) -> Dict[str, Any]:
         outcome = section.get("outcome")
         if not isinstance(word, str) or not word:
             continue
-        key = _nfc(word)
+        key = wordform_key(word)
         if key in seen:
             excluded.append({"word": word, "reason": EXCLUDED_DUPLICATE})
             continue
@@ -583,7 +584,7 @@ def seed_corpus(project_name: str, name: str, record) -> Dict[str, Any]:
         else:
             excluded.append({"word": word, "reason": str(outcome or "unknown")})
             continue
-        assertions.append({"word": key, "expected": expected})
+        assertions.append({"word": _nfc(word), "expected": expected})
 
     section = meta.sandbox if isinstance(meta.sandbox, dict) else {}
     data = {
@@ -681,12 +682,12 @@ def _read_corpus_file(path: Path, name: str) -> Corpus:
     duplicates: List[Dict[str, Any]] = []
     kept: Dict[str, int] = {}
     for index, item in enumerate(items):
-        key = _nfc(item["word"])
+        key = wordform_key(item["word"])
         if key in kept:
             duplicates.append({"word": item["word"], "index": index, "kept_index": kept[key]})
             continue
         kept[key] = index
-        assertions.append({"word": key, "expected": item["expected"]})
+        assertions.append({"word": _nfc(item["word"]), "expected": item["expected"]})
     return Corpus(name=name, path=path, data=data, assertions=assertions,
                   duplicates=duplicates)
 

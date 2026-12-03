@@ -3004,6 +3004,21 @@ def _build_validate_only_checks(
     else:
         checks.append({"gate": "raw_addcustomfield_write_risk", "passed": True})
 
+    # --- Gate 16: getall_unsafe_idiom (appended after Gate 15) ---
+    # Advisory only, exactly as the real run: never rejects (passed is always
+    # True) and reports nothing at all when the detector is silent
+    # (flexicon mode, or no unsafe idiom found).
+    getall_check = detect_getall_unsafe_idiom(code_tree, api_mode, api_idx)
+    if getall_check["has_unsafe_idiom"]:
+        checks.append({
+            "gate": "getall_unsafe_idiom",
+            "passed": True,
+            "note": (
+                "[GetAll() container contract] "
+                + getall_check["suggestion"]
+            ),
+        })
+
     writeability =build_writeability_payload(code, api_idx, code_tree, cud_info=cud_info, cert=cert)
     return checks, writeability
 

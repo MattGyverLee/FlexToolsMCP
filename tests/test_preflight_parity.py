@@ -42,6 +42,8 @@ class Row:
     expected: Dict[bool, str]
     real_error_code: Optional[str] = None
     real_warning_tag: Optional[str] = None  # text a real-run warning carries
+    api_mode: str = "flexicon"  # session api_mode the row runs under
+    vo_silent: bool = False  # the gate is silent in this mode: VO has NO entry
 
     @property
     def error_code(self) -> str:
@@ -100,6 +102,29 @@ ROWS = [
         {False: "warn", True: "reject"},
         real_warning_tag="[raw AddCustomField]",
     ),
+    # getall_unsafe_idiom: advisory only, stable mode only (silent in flexicon).
+    Row(
+        "getall_unsafe_idiom_stable",
+        "from flexlibs import FLExProject\n"
+        "def Main(project, report, modifyAllowed=False):\n"
+        "    senses = project.LexiconAllEntries()\n"
+        "    report.Info(str(len(senses)))\n",
+        "getall_unsafe_idiom",
+        {False: "warn", True: "warn"},
+        real_warning_tag="[GetAll() container contract]",
+        api_mode="flexlibs_stable",
+    ),
+    Row(
+        "getall_unsafe_idiom_flexicon_silent",
+        "from flexicon import FLExProject\n"
+        "def Main(project, report, modifyAllowed=False):\n"
+        "    senses = project.LexiconAllEntries()\n"
+        "    report.Info(str(len(senses)))\n",
+        "getall_unsafe_idiom",
+        {False: "pass", True: "pass"},
+        real_warning_tag="[GetAll() container contract]",
+        vo_silent=True,
+    ),
 ]
 
 
@@ -142,10 +167,12 @@ def _fresh_session():
     st.discovered_apis = set()
     st.validated_apis = set()
     st.auto_discovered_apis = set()
+    st.api_mode = "flexicon"
 
 
 def _run(row: Row, write_enabled: bool, validate_only: bool) -> dict:
     _fresh_session()
+    execution_mod.session_state.api_mode = row.api_mode
     args = {
         "code": row.code, "project_name": "TestProj",
         "write_enabled": write_enabled, "validate_only": validate_only,
@@ -154,8 +181,10 @@ def _run(row: Row, write_enabled: bool, validate_only: bool) -> dict:
     return _parse(asyncio.run(execution_mod.handle_run_module(args)))
 
 
-def vo_verdict(data: dict, gate: str) -> str:
+def vo_verdict(data: dict, gate: str, silent_ok: bool = False) -> str:
     entry = next((c for c in data["checks"] if c["gate"] == gate), None)
+    if entry is None and silent_ok:
+        return "pass"
     assert entry is not None, f"validate-only reported no {gate!r} gate: {data['checks']}"
     if not entry["passed"]:
         return "reject"
@@ -176,8 +205,19 @@ def real_verdict(data: dict, row: Row) -> str:
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: r.id)
 def test_validate_only_and_real_run_agree(env, row, write_enabled):
     real = real_verdict(_run(row, write_enabled, False), row)
-    vo = vo_verdict(_run(row, write_enabled, True), row.gate)
+    vo_data = _run(row, write_enabled, True)
+    vo = vo_verdict(vo_data, row.gate, silent_ok=row.vo_silent)
+    if row.vo_silent:
+        assert all(c["gate"] != row.gate for c in vo_data["checks"]), (
+            f"{row.gate} must be silent (no entry) in {row.api_mode} mode")
+    else:
+        assert all(c["passed"] for c in vo_data["checks"] if c["gate"] == row.gate
+                   ) or expected_reject(row, write_enabled)
     assert real == row.expected[write_enabled], f"real run drifted from table: {real}"
     assert vo == real, (
         f"{row.gate} write_enabled={write_enabled}: validate-only says {vo!r}, "
         f"real run says {real!r}")
+
+
+def expected_reject(row: Row, write_enabled: bool) -> bool:
+    return row.expected[write_enabled] == "reject"

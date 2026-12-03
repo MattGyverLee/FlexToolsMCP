@@ -8,15 +8,20 @@ are expanded when its wave opens.
 
 ## Environment prerequisites (user decisions; block every lex-programmer dispatch)
 
-- [ ] E1 Decide the pyflexicon pin (a: build `.venv` with `pyflexicon==4.13.0`
+- [x] E1 Decide the pyflexicon pin (a: build `.venv` with `pyflexicon==4.13.0`
       constraint -- recommended; b: fast-path index regen at 4.13.1 first),
       then create `.venv` and `pip install -r requirements.txt` in it. Until
       this is done, any `APIIndex.load` under 4.13.1 rewrites the tracked
       index (T005 incident).
-- [ ] E2 Fix the marker in `~/.claude/agents/lex-verification.md`
+      RESOLVED (cycle 4 check): option (a). `.venv` exists (Python 3.12.7) with
+      `pyflexicon 4.13.0` installed, matching the shipped index.
+- [x] E2 Fix the marker in `~/.claude/agents/lex-verification.md`
       (`requires_live_project` -> `requires_flex`), or accept the explicit
       gate command in CAMPAIGN.md "Live-gate command" being pasted into every
       lex-verification prompt.
+      RESOLVED (cycle 4 check): the agent file now says the marker is per-repo
+      (`requires_flex` in FlexToolsMCP). lex-lead still pastes the explicit
+      Git Bash gate command into every verification prompt.
 
 ## Wave 0 -- read-only re-baseline scoping (cycle 2) -- DONE
 
@@ -33,8 +38,8 @@ All reports are in `reviews/cycle2-T00*.md`. They were synthesized in cycle 3.
 
 ## Prerequisite live-test tasks (from T004; each lands before its owner's implementation)
 
-- [ ] P-A1 [A, owner 1a, fast-path eligible] test_issue92: fail (not skip) under `FLEXLIBS_REQUIRE_LIVE=1` when `FLEXTOOLSMCP_E2E_SCRATCH_PROJECT` is unset; fix the "never unattended" text to match Principle II
-- [ ] P-A2 [A, owner 1a] live validate_only zero-mutation test on Target (model: test_issue92:87)
+- [ ] P-A1 (#469) [A, owner 1a, fast-path eligible] test_issue92: fail (not skip) under `FLEXLIBS_REQUIRE_LIVE=1` when `FLEXTOOLSMCP_E2E_SCRATCH_PROJECT` is unset; fix the "never unattended" text to match Principle II
+- [ ] P-A2 (#474) [A, owner 1a] live validate_only zero-mutation test on Target (model: test_issue92:87)
 - [ ] P-A3 [A, owner 1b] live blocked-write test (unguarded write rejected; value unchanged on reopen)
 - [ ] P-A4 [A, owner 3, wave 3] live scan-run test via `run_scan_module` / `flextools_grammar_health`; doubles as a #3 golden
 - [ ] P-C1 [C, owner 5] live filing write test (tempdir sandbox or Target; re-query + reopen); fix the cp4 docstring
@@ -47,9 +52,40 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
 
 ## Wave 1
 
-- [ ] T010 [A] 1a preflight-parity: P-A1 -> parity test (red on 3 write-mode hard blocks; getall = warning) -> add 4 gates to `_build_validate_only_checks` -> P-A2 -> write-path gate
+- [ ] T010 [A] 1a preflight-parity (grilled 2026-12-02; dispatched cycle 4).
+      Merge route for 1a (user, cycle 4): commit direct to `main` and push,
+      one commit per ticket with `closes #N`. No worktree or PR; this
+      overrides the CAMPAIGN.md lane worktree/PR convention for 1a only.
+      Run fully sequentially (shared checkout, one live LCM).
+      Gate labels pre-assigned: Gate 13 nested_unit_of_work, Gate 14
+      hvo_literal_write_risk, Gate 15 raw_addcustomfield_write_risk, Gate 16
+      getall_unsafe_idiom. #473 edits the existing "Gates 6+7" block in place.
+  - [ ] T010.1 #469 P-A1: test_issue92 fails, not skips, under FLEXLIBS_REQUIRE_LIVE=1
+  - [ ] T010.2 #470 parity test at the `flextools_run_module` seam + Gate 13 nested_unit_of_work (tracer)
+  - [ ] T010.3 #471 Gates 14/15 hvo_literal + raw_addcustomfield
+  - [ ] T010.4 #472 Gate 16 getall advisory
+  - [ ] T010.5 #473 undiscovered_entity read-only outcome, no session mutation
+  - [ ] T010.6 #474 P-A2: live validate_only zero-mutation test
+  - [ ] T010.7 lex-verification: mock suite + live gate (`-m requires_flex`, FLEXLIBS_REQUIRE_LIVE=1)
+  - [ ] T010.8 lex-qc (+ /code-review) and lex-domain review, in parallel
+  - [ ] T010.9 lex-lead approval
 - [ ] T020 [B] 2a envelope-conformance (TEST-ONLY): isolated-index fixture or auto-refresh kill switch (E3) -> real-`call_tool` sweep over every tool (incl. T005's static rows and sandbox key-stripping) -> off-path gate
-- [ ] T030 [C] 4 wordform-identity: `wordform_key` (NFC+strip, keys/dedupe/lookup only) -> route scope, record, store, sandbox_checks, worker_backend; classify / filing-worker / real-backend stay out (D7a) -> off-path gate
+- [ ] T030 [C] 4 wordform-identity (grilled 2026-12-03; dispatched cycle 4, in
+      parallel with T010). Off the write path under D7(a): mock suite + lex-qc,
+      no live gate. Grill narrowed the routing: scope, store build/load keys,
+      sandbox word-list input, stub backend. The record words.txt writer,
+      classify, and the filing / real-worker sites stay as they are.
+      Merge route (cycle 4): developed in worktree
+      `.claude/worktrees/arch-4-wordform-identity` (branch
+      `arch/4-wordform-identity`) so it does not share the primary checkout
+      with lane A. Each ticket is rebased onto `origin/main` and pushed
+      fast-forward to `main` (`git push origin HEAD:main`), one commit per
+      ticket with `closes #N`. No PR.
+  - [ ] T030.1 #475 shared same-wordform rule + sandbox word-list double-count fix (tool-seam red test)
+  - [ ] T030.2 #476 corpus store build/load dedupe by key; stored `word` unchanged (D2)
+  - [ ] T030.3 #477 scope + stub backend onto the shared rule; private helper deleted; no behaviour change
+  - [ ] T030.4 lex-verification (mock suite) and lex-qc (+ /code-review), in parallel
+  - [ ] T030.5 lex-lead approval
 
 ## Wave 2
 

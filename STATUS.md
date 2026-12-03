@@ -1,6 +1,28 @@
 # Project Status
 
-### NEW 2026-12-02 -- architecture-deepening campaign (WAVE 0 DONE, cycle 3) -- `needs_human`
+### UPDATE 2026-12-03 -- arch-deepening cycle 4: wave 1 implementation dispatched -- `in_progress`
+
+- **E1 and E2 are resolved.** `.venv` exists with pyflexicon 4.13.0, which is
+  option (a). The lex-verification agent file now names the per-repo marker
+  (`requires_flex` here).
+- **1a (lane A, T010)** was grilled 2026-12-02. Its tickets are #469-#474.
+  They run sequentially in the primary checkout, and each one commits and
+  pushes straight to `main` with `closes #N`. Gate labels are pre-assigned:
+  13 nested_unit_of_work, 14 hvo_literal, 15 raw_addcustomfield, 16 getall.
+  #473 edits the existing Gates 6+7 block in place. After the tickets land,
+  the live gate runs (`-m requires_flex`, `FLEXLIBS_REQUIRE_LIVE=1`), and
+  then lex-qc and lex-domain review.
+- **4 (lane C, T030)** was grilled 2026-12-03. Its tickets are #475-#477.
+  They run in parallel with lane A, in the worktree
+  `.claude/worktrees/arch-4-wordform-identity`, and push fast-forward to
+  `main`. 4 is off the write path, so its gates are the mock suite and
+  lex-qc.
+- Reports are in `specs/arch-deepening-2026-12/reviews/cycle4-*.md`.
+- **Next pickup:** lex-lead synthesizes the cycle-4 reports, then either
+  approves T010/T030 or dispatches red-test-first fixes. After that, the
+  next grill is 2a.
+
+### 2026-12-02 -- architecture-deepening campaign (WAVE 0 DONE, cycle 3) -- superseded by the cycle-4 update above
 
 Nine deepening candidates from the 2 Dec architecture review are one campaign.
 Plan: `specs/arch-deepening-2026-12/CAMPAIGN.md`. Tasks: `tasks.md`. Machine

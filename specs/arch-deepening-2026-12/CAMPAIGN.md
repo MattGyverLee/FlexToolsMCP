@@ -167,6 +167,16 @@ Anchors are as of cdf1c83.
 item's `ready-for-agent` ticket(s) (D4). Items merge one at a time. Each merge
 is followed by a full mock suite run on `main`.
 
+**Merge deviation, wave 1 (cycle 4, at the user's direction).** 1a and 4 do
+not use PRs. Each ticket lands as its own commit on `main` with `closes #N`,
+and is pushed straight away. 1a works in the primary checkout. 4 works in
+`.claude/worktrees/arch-4-wordform-identity` and pushes fast-forward with
+`git push origin HEAD:main` after rebasing onto `origin/main`. A rejected push
+is resolved with `git pull --rebase` (or `git rebase origin/main`) and a
+retry. Never force-push. Review (lex-qc, lex-domain, the live gate) runs after
+the tickets land. A failure there is fixed red-test-first in a follow-up
+commit.
+
 **Working-tree hygiene.** The primary checkout is shared with the user, so no
 agent may run `git add -A`, `git add .`, `git stash`, or
 `git checkout -- src/flextoolsmcp/index`. Stage by explicit path only. There

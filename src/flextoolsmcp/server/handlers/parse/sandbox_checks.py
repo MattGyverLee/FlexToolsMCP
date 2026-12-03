@@ -65,11 +65,11 @@ from .filing import (
 # ---------------------------------------------------------------------------
 
 import re  # noqa: E402
-import unicodedata  # noqa: E402
 from collections import Counter  # noqa: E402
 from dataclasses import dataclass, field as dc_field  # noqa: E402
 from pathlib import Path  # noqa: E402
 
+from ...parse.wordform import wordform_key  # noqa: E402
 from ... import parser_probe  # noqa: E402 -- grouped with the CP5 section it serves
 from ...response_models import (  # noqa: E402
     ParserToolMissingDetail,
@@ -475,8 +475,8 @@ def _sandbox_read_words(plan: _SandboxPlan) -> Optional[List[TextContent]]:
         return refusal
     counts: Counter = Counter()
     for word in raw:
-        form = unicodedata.normalize("NFC", str(word or ""))
-        if form.strip():
+        form = wordform_key(str(word or ""))
+        if form:
             counts[form] += 1
     if not counts:
         source = plan.request.word_file

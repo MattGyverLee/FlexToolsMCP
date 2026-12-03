@@ -808,6 +808,13 @@ class TestParseWordList:
         assert words == [composed, "zz"], words
         assert all(unicodedata.is_normalized("NFC", w) for w in words)
 
+    async def test_padded_and_bare_list_words_are_one_wordform(self, parse_ready):
+        """#475: the list input keys on the shared rule (NFC + strip)."""
+        words, _ = await self._wordforms(parse_ready, words=[" abc", "abc", "abc\t"])
+        assert words == ["abc"], words
+        call = parse_ready.runner.last
+        assert call["scope_fingerprint"]["word_count"] == 1, call["scope_fingerprint"]
+
     async def test_order_is_count_descending_then_alphabetical(self, parse_ready):
         words, _ = await self._wordforms(
             parse_ready, words=["b", "c", "a", "b", "d", "a", "b"]

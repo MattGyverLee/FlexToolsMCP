@@ -38,6 +38,12 @@ _Avoid_: missed gate
 A validate-only run reports a gate as failing where the real run would let the module run.
 _Avoid_: spurious reject
 
+## Tool responses
+
+**Response envelope**:
+The fixed outer shape every tool response has: contract version, status, and on failure an error.
+_Avoid_: wrapper, payload
+
 ## Parsing
 
 **Wordform**:

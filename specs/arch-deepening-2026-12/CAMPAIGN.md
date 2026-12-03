@@ -218,7 +218,7 @@ the gate, the lanes still implement in parallel.
 |---|---|---|---|---|---|
 | 1a | T001 (+T004) | STILL REAL: 4 false-pass gates + undiscovered_entity read-only false failure (5 total) | 2026-12-02 | n/a (Q2) | #469 (P-A1), #470 (parity test + nested_uow), #471 (hvo/addcustomfield; blk #470), #472 (getall; blk #470), #473 (undiscovered_entity; blk #470), #474 (P-A2; blk #469) |
 | 1b | T001 | STILL REAL; 3rd mirror (evals preflight_runner) in scope | -- | required | -- |
-| 2a | T005 | TEST-ONLY: no non-conforming tool; no sweep test exists | -- | n/a | -- |
+| 2a | T005 | TEST-ONLY: no non-conforming tool; no sweep test exists | 2026-12-03 | n/a | #478 (isolated index + tripwire + error-path sweep), #479 (success path + structured output + sandbox re-emit; blk #478) |
 | 2b | T005, T006a | SCOPE CHANGED: per-handler stamping half-adopted; call_tool re-parses 2x | -- | n/a | -- |
 | 3 | T006a (+T004) | STILL REAL: 4 open impls, 28 fake-RESULT_JSON tests | -- | see Q1 | -- |
 | 4 | T002 | STILL REAL; D2 holds + key-only clarification; D7a confirmed | 2026-12-03 | n/a | #475 (rule + sandbox list fix), #476 (store dedupe; blk #475), #477 (scope/stub consolidation; blk #475) |
@@ -423,8 +423,29 @@ into 2b. #8 (wave 3) changes the search_by_capability response under D6, and
 this net must exist before then. Existing partial tests to extend, not
 duplicate: test_issue89, test_issue243, test_response_contract
 `TestRecipeToolsKeysSuperset`, test_structured_output.
-**G:** isolated-index fixture vs an env kill switch (the switch touches
+**G (resolved):** isolated-index fixture vs an env kill switch (the switch touches
 server.py and overlaps #7). Lightweight grill: no interface.
+**Grilled 2026-12-03 (all recommendations accepted):**
+- **E3 fix:** a session-scoped isolated-index fixture. It copies the index
+  to a temp dir and points the existing `FLEXTOOLSMCP_INDEX_DIR` override at
+  the copy. No production change. The kill switch stays with #7.
+- **Tripwire:** the fixture fingerprints `src/flextoolsmcp/index/` at the
+  start and fails at teardown if anything changed. For now only 2a uses it;
+  making it suite-wide is #7's or #9's job.
+- **Tool list:** built from the server's registered tools. Every tool must
+  be in exactly one set, "success path checked" or "error path only (needs a
+  project)". A tool in neither set fails the test.
+- **Paths:**
+  - error path via bad args: every tool;
+  - success path: cold-start-safe read tools only;
+  - project-bound tools: error path only.
+- **Asserts:** `_contract`, `status`, the nested `error` on failure, and
+  structured output equal to the text JSON where a tool declares it. Plus
+  targeted error cases for the parse_sandbox canonical-key re-emit sites:
+  no duplicated or lost envelope keys.
+- **New module:** existing partial tests are left untouched.
+- **Glossary:** Response envelope.
+- **Route:** grill, then tickets (no `/to-spec`).
 
 **2b envelope-single (SCOPE CHANGED).** About a dozen handlers already
 self-stamp through `build_response_with_context` @ response_utils.py:153 (~100

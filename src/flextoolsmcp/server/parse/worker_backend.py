@@ -325,14 +325,15 @@ class _StubBackend(_ParseBackend):
         Goes through the real ordering helper so the stub cannot disagree
         with production about order-then-truncate (FR-009).
         """
-        from .scope import ScopeRefusal, _order_and_limit, _nfc
+        from .scope import ScopeRefusal, _order_and_limit
+        from .wordform import wordform_key
 
         kind = scope.get("kind")
         limit = scope.get("limit")
         if kind == "words":
             counts: dict[str, int] = {}
             for word in scope.get("value") or []:
-                form = _nfc(word)
+                form = wordform_key(str(word or ""))
                 if form:
                     counts[form] = counts.get(form, 0) + 1
             value = sorted(counts)

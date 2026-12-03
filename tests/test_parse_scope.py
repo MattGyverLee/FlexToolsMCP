@@ -580,3 +580,16 @@ def test_a_texts_durable_id_is_its_guid_and_never_its_session_hvo():
 
     assert _durable_id(WithGuid()) == "abcd-1234"
     assert _durable_id(WithoutGuid()) == "5"
+
+
+def test_words_and_wordform_forms_are_stripped_but_internal_space_kept():
+    """Characterization (#477): surrounding whitespace is trimmed, inner kept."""
+    a = FakeText(10, "A", wordforms=[FakeWordform(1, "  rumah\t", 2)])
+    b = FakeText(11, "B", wordforms=[FakeWordform(2, "rumah", 2)])
+    resolved = resolve_scope(FakeProject([a, b]), ParseScope(kind="all_texts"))
+    assert resolved.words == ["rumah"]
+
+    words = resolve_scope(
+        FakeProject([a]), ParseScope(kind="words", value=[" a b ", "a b", "  "]),
+    )
+    assert words.words == ["a b"]

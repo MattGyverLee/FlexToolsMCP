@@ -48,12 +48,12 @@ appear below (FR-063).
 
 from __future__ import annotations
 
-import unicodedata
 from collections import defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ..models import ParseScope, ResolvedScope
 from ..response_models import ParseScopeAmbiguousDetail, ParseScopeEmptyDetail
+from .wordform import wordform_key
 
 
 #: FR-002's conservative wording for texts with structure but no unique
@@ -153,10 +153,6 @@ def _analysis(project: Any) -> Tuple[str, int]:
     return tag, int(project.GetDefaultAnalysisWSHandle())
 
 
-def _nfc(text: Any) -> str:
-    return unicodedata.normalize("NFC", str(text or "")).strip()
-
-
 def _order_and_limit(
     counts: Dict[str, int], limit: Optional[int],
 ) -> Tuple[List[str], int, bool]:
@@ -211,8 +207,8 @@ def _select_by_genre(project: Any, scope: ParseScope) -> Tuple[List[Any], str]:
     texts_by_genre: Dict[int, List[Any]] = defaultdict(list)
     for text in project.Texts.GetAll():
         for genre in genres_of(project, text):
-            name = _nfc(lists.GetItemName(genre, ws))
-            abbr = _nfc(lists.GetItemAbbreviation(genre, ws))
+            name = wordform_key(str(lists.GetItemName(genre, ws) or ""))
+            abbr = wordform_key(str(lists.GetItemAbbreviation(genre, ws) or ""))
             if wanted in (name.casefold(), abbr.casefold()):
                 matched[_hvo(genre)] = (name, abbr)
                 texts_by_genre[_hvo(genre)].append(text)
@@ -249,10 +245,10 @@ def _select_by_text(project: Any, scope: ParseScope) -> List[Any]:
 
     ws_tag, ws = _analysis(project)
     wanted = value.casefold()
-    named = [t for t in texts if _nfc(project.Texts.GetName(t, ws)).casefold() == wanted]
+    named = [t for t in texts if wordform_key(str(project.Texts.GetName(t, ws) or "")).casefold() == wanted]
     if len(named) > 1:
         raise _ambiguous(
-            scope, [f"{_nfc(project.Texts.GetName(t, ws))} (id {_hvo(t)})" for t in named],
+            scope, [f"{wordform_key(str(project.Texts.GetName(t, ws) or ''))} (id {_hvo(t)})" for t in named],
         )
     if not named:
         raise _empty(
@@ -318,7 +314,7 @@ def _collect(project: Any, texts: List[Any], ws: int):
     unreadable = 0
     for _, wordform in sorted(seen.items()):
         try:
-            form = _nfc(project.Wordforms.GetForm(wordform, ws))
+            form = wordform_key(str(project.Wordforms.GetForm(wordform, ws) or ""))
         except Exception:
             form = ""
         if not form:
@@ -348,7 +344,7 @@ def resolve_scope(project: Any, scope: ParseScope) -> ResolvedScope:
     if scope.kind == "words":
         counts: Dict[str, int] = defaultdict(int)
         for word in scope.value:
-            form = _nfc(word)
+            form = wordform_key(str(word or ""))
             if form:
                 counts[form] += 1
         words, total, truncated = _order_and_limit(counts, scope.limit)

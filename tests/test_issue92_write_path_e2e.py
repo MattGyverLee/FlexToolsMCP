@@ -29,17 +29,17 @@ REAL ``flextools_run_module`` handler (not a stub) against a real
 FieldWorks project, sets a gloss, closes the project, reopens it, and
 asserts the write actually reached disk.
 
-This is a live, mutating test. It is SKIPPED BY DEFAULT (no scratch
-project on the machine running the suite has any business being touched
-by an automated test run). To actually run it, a human must:
+This is a live, mutating test. It SKIPS when no scratch project is
+configured, and FAILS in that case under FLEXLIBS_REQUIRE_LIVE=1 (so the live
+gate cannot pass with zero tests run). Per constitution Principle II, live
+writes to Target, Sena 3 or a sandbox run unattended. To run it:
 
   1. Point FLEXTOOLSMCP_E2E_SCRATCH_PROJECT at a real, disposable FieldWorks
      project name (already open with FLEx closed, or opened in shared mode)
      that has at least one lexical entry with at least one sense.
   2. Run: pytest tests/test_issue92_write_path_e2e.py -m requires_flex -v
 
-Do not wire this into CI or run it unattended against any project whose
-state matters.
+Never point it at a project other than Target, Sena 3 or a disposable sandbox.
 """
 
 import asyncio
@@ -73,13 +73,21 @@ def _find_marker(messages, prefix):
     return None
 
 
+def _missing(reason):
+    """Skip -- or, under `FLEXLIBS_REQUIRE_LIVE=1`, fail -- a live prerequisite."""
+    if os.environ.get("FLEXLIBS_REQUIRE_LIVE") == "1":
+        pytest.fail(f"live prerequisite missing (FLEXLIBS_REQUIRE_LIVE=1): {reason}")
+    pytest.skip(reason)
+
+
 def _scratch_project_name():
     name = os.environ.get(_SCRATCH_PROJECT_ENV)
     if not name:
-        pytest.skip(
+        _missing(
             f"set {_SCRATCH_PROJECT_ENV} to a disposable FieldWorks project "
-            "name to run this live write-persistence check -- it is never "
-            "run unattended; a human must opt in explicitly."
+            "name (Target, Sena 3 or a sandbox) to run this live "
+            "write-persistence check. Under FLEXLIBS_REQUIRE_LIVE=1 a missing "
+            "project is a failure, not a skip."
         )
     return name
 

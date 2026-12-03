@@ -21,3 +21,8 @@ Full file: `2 failed, 1 passed` -- the two PRE-EXISTING tests
 IndexError (entries[0]) because Target has zero lexical entries; this is an
 environment precondition of those tests (they require >=1 entry with a sense),
 not a regression.
+
+## T010.6b follow-up (commit 6ac1be0, refs #474)
+- Red: 2 failed, 1 passed in 43.44s (IndexError entries[0], empty Target)
+- Green: 3 passed in 77.58s (FLEXLIBS_REQUIRE_LIVE=1, Target)
+- Target lexical-entry count: before 0, after 0 (TEST_ entries 0)

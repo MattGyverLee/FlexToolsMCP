@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 4,
+  "last_cycle": 5,
   "spurts_completed": 2,
   "tasks_done": [
     "T000",
@@ -28,7 +28,10 @@
     "T030.1",
     "T030.2",
     "T030.3",
-    "T030.4"
+    "T030.4",
+    "T010.6b",
+    "T010.7",
+    "T010.8"
   ],
   "in_flight": {
     "T010": {
@@ -44,7 +47,7 @@
       ],
       "route": "direct to main, primary checkout",
       "gates": "mock + live (-m requires_flex, FLEXLIBS_REQUIRE_LIVE=1) + lex-qc + lex-domain",
-      "status": "tickets landed; cycle 5: T010.6b fixture fix -> live gate (G6) -> lex-qc + lex-domain + main-session /code-review (G7)"
+      "status": "CONDITIONAL (cycle 5). Gates G6/G7 passed. Cycle 6: T010.10 close-out (E225, CHANGELOG, TOOL-CONTRACT rows, parity-test session leak, lost docstring reason); mock gate only. Duplicated Gate 14-16 rule + order drift routed to 1b (CAMPAIGN.md 1b G: items)."
     },
     "T030": {
       "item": "4",
@@ -54,9 +57,9 @@
         476,
         477
       ],
-      "route": "worktree .claude/worktrees/arch-4-wordform-identity, ff-push HEAD:main (user-confirmed direct to main)",
+      "route": "worktree retired; close-out lands in the primary checkout direct to main",
       "gates": "mock + lex-qc (off write path, D7a)",
-      "status": "CONDITIONAL approval; final after cycle 5 /code-review shows no P0/P1 in 10e391d, 7b78918, 16001bb"
+      "status": "CONDITIONAL (cycle 5). Cycle 6: T030.6 name_key for scope.py name matching, :251 display raw; mock gate. Worktree retired after cycle 6."
     }
   },
   "gate_labels_1a": {
@@ -66,8 +69,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "Wave 1 lanes A (1a) and C (4) implemented, verified, and reviewed; lex-lead approval of T010 and T030",
-  "next_entry": "Cycle 5 dispatch: lex-programmer T010.6b (issue92 write tests self-seed via GUID fixture), then lex-verification full mock + live gate (3 passed/0 skipped on Target), then lex-qc + lex-domain in parallel with main-session /code-review over 1a + 4 commits.",
+  "next_checkpoint": "Wave 1 lanes A (1a) and C (4) approved: T010.9 + T030.5 final",
+  "next_entry": "Cycle 6: lex-programmer T010.10 + T030.6 close-out commits (refs #470-#473, #477), then lex-verification mock gate; then lex-lead final approval and handoff (next grill 2a needs the user).",
   "grill_order": [
     "1a",
     "4",

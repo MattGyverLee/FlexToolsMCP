@@ -390,6 +390,20 @@ code tree is a minor goal, not a driver.
 labels (they live only in VO @ :2638-2933 and are positional names shared
 with the evals runner), and validate_only's side-effect-free guarantee
 (#49). Callers to keep green: test_issue49/142/279/303/306 x2/313.
+**G (added cycle 5, from 1a's /code-review):** (i) 1a copied the Gate
+14/15/16 write-reject / read-warn rule into VO (execution.py ~:3010-3066)
+instead of sharing RM's (:4722, :4754, :5484-5505). It is already drifting
+in three ways: VO orders hvo (Gate 14) before acf (Gate 15) while RM checks
+acf first; VO truncates the read-only note to `[:5]` findings while RM does
+not; and VO's Gate 16 reads `getall_check["suggestion"]` while RM loops over
+`issues[].suggestion`. 1b's shared module must settle one order and one
+message source. Do not renumber the Gate labels to do it. (ii) Per-gate
+parity holds today only because VO is exhaustive (`status` +
+`fault_gates`, no first-failure `error_code`) and RM short-circuits. 1b's
+characterization (the 1a parity test extended to every gate) must add at
+least one multi-gate fixture (e.g. hvo + acf on a write run), because the
+one-gate-per-fixture harness hides this class of drift. (iii) The deferred
+1a test P2s listed under T010 in tasks.md are 1b's.
 
 **2a envelope-conformance (TEST-ONLY).** T005 found no non-conforming tool.
 The api.py private builder is already gone. What remains is the missing

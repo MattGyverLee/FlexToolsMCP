@@ -66,12 +66,43 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
   - [x] T010.4 #472 Gate 16 getall advisory
   - [x] T010.5 #473 undiscovered_entity read-only outcome, no session mutation
   - [x] T010.6 #474 P-A2: live validate_only zero-mutation test (867e8b1; own test passes on Target)
-  - [ ] T010.6b follow-up (cycle 5): the two pre-existing test_issue92 write
+  - [x] T010.6b follow-up (cycle 5): the two pre-existing test_issue92 write
         tests seed their own TEST_ entry via a shared GUID-tracked fixture
         (they failed IndexError on entries[0]: Target has 0 entries). Refs #474.
-  - [ ] T010.7 lex-verification: mock suite + live gate (`-m requires_flex`, FLEXLIBS_REQUIRE_LIVE=1)
-  - [ ] T010.8 lex-qc (+ /code-review) and lex-domain review, in parallel
-  - [ ] T010.9 lex-lead approval
+        Landed 6ac1be0; live file 3 passed / 0 skipped; Target count 0 before/after.
+  - [x] T010.7 lex-verification: mock 5731 passed / 3 skipped / 0 failed;
+        live 3 passed / 0 skipped; #469 negative run errors, not skips. PASS.
+  - [x] T010.8 lex-qc 88/100 P0=0; lex-domain PASS; main-session
+        /code-review (reviews/cycle5-code-review.md): no blocker.
+  - [ ] T010.9 lex-lead approval. Cycle 5 synthesis: CONDITIONAL. Final once
+        T010.10 lands and verifies.
+        Routed to 1b, not fixed in 1a: the duplicated Gate 14/15/16 severity
+        rule and its drift (order, [:5] truncation, Gate 16 suggestion
+        source), and the write-run order difference (VO Gate 14 hvo before
+        Gate 15 acf; RM checks acf first). Per-gate parity holds: VO is
+        exhaustive (status + fault_gates, no first-failure error_code) and
+        RM short-circuits, so the order only matters once 1b shares the
+        rule. Recorded as G: items in CAMPAIGN.md's 1b paragraph.
+  - [ ] T010.10 close-out (cycle 6, off the write path: mock gate only).
+        Fix the /code-review P1s that are not 1b's: E225 at
+        execution.py:3072; CHANGELOG entries (1a VO gates 13-16 + the
+        undiscovered_entity note; #475 word-list double-count fix);
+        docs/TOOL-CONTRACT.md rows (nested_unit_of_work and
+        hvo_literal_write_risk gain "(and the `validate_only` gate of the
+        same name)"; the hvo row records the read-only VO warn);
+        test_preflight_parity `_fresh_session` via monkeypatch plus the
+        near-tautological :266 assertion; restore the lost "sticky
+        auto-discovery is not re-qualified" reason in
+        `_plan_read_only_auto_discovery`'s docstring. Refs #470-#473.
+  - Deferred P2 (not blocking; owner in brackets): `_missing()` third copy
+    into conftest and gate test stops importing e2e privates [1b, P-A3
+    touches the same files]; `_Seeded.lookup_lines` should use
+    `project.Object(guid)` [1b]; teardown asserts inside `finally` [1b];
+    #474 assert `run_mode: live` [1b]; parity test hygiene (loose
+    `tag in json.dumps`, double `get_api_index` patch, `Row` verdict Enum,
+    bare-boolean `_run` args, define-before-use) [1b characterization];
+    `TEST_TEST_seed_*` doubled prefix [1b]; correct #473's issue text
+    (edit-in-place, not next Gate label) [main session, gh comment].
 - [ ] T020 [B] 2a envelope-conformance (TEST-ONLY): isolated-index fixture or auto-refresh kill switch (E3) -> real-`call_tool` sweep over every tool (incl. T005's static rows and sandbox key-stripping) -> off-path gate
 - [ ] T030 [C] 4 wordform-identity (grilled 2026-12-03; dispatched cycle 4, in
       parallel with T010). Off the write path under D7(a): mock suite + lex-qc,
@@ -91,10 +122,23 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
   - [x] T030.4 lex-verification (mock suite, PASS) and lex-qc (78/100, P0=0), in parallel.
         /code-review not run (lex-qc has no Bash); folded into the cycle 5
         main-session /code-review pass over 1a + 4.
-  - [ ] T030.5 lex-lead approval: CONDITIONAL (cycle 4 synthesis). Final once
-        the cycle 5 /code-review shows no P0/P1 in 10e391d, 7b78918, 16001bb.
-        Deferred P2: scope.py runs genre/text names through `wordform_key`
-        (naming smell; `name_key` alias or comment in a later pass).
+  - [ ] T030.5 lex-lead approval: CONDITIONAL (cycle 4 synthesis). Cycle 5
+        /code-review raised one item-4 P1 (the earlier P2, upgraded):
+        `wordform_key` ("KEYS only") applied to non-wordform names in
+        scope.py. Narrowed at cycle 5 synthesis: :210, :211 and :248 compare
+        names (key use, but not wordforms) and :251 is the one display
+        misuse. store.py's `_nfc` is the D2 stored-word form, deliberately
+        separate; it stays. Final once T030.6 lands and verifies.
+  - [ ] T030.6 close-out (cycle 6, mock gate; primary checkout, the item-4
+        worktree is retired): a `name_key` in wordform.py for non-wordform
+        name matching (same NFC + strip rule, documented as such), scope.py
+        :210/:211/:248 onto it, :251 displays the name as FLEx returns it.
+        Refs #477.
+  - Deferred P2 (not blocking): `wordform_key` accepts `Any` so the 8
+    `str(x or "")` call-site wrappers go; #475 test checks the record and
+    words.txt; #476 seed test checks D2 (`word` stays `" abc"`). Owner:
+    item 5 (parse-worker-seam touches the same call sites) or a fast-path
+    ticket.
 
 ## Wave 2
 

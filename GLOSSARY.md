@@ -38,6 +38,19 @@ _Avoid_: missed gate
 A validate-only run reports a gate as failing where the real run would let the module run.
 _Avoid_: spurious reject
 
+## Indexes
+
+**API index**:
+The searchable documentation extracted from one library at one version.
+_Avoid_: cache, dump
+
+**Derived index**:
+An index built from the LibLCM API index rather than from source: the navigation graph, the casting index, and the reverse mapping.
+
+**Index refresh**:
+Regenerating the API indexes and derived indexes from the installed libraries.
+_Avoid_: rebuild, reindex
+
 ## Tool responses
 
 **Response envelope**:

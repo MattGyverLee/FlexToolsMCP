@@ -224,7 +224,7 @@ the gate, the lanes still implement in parallel.
 | 4 | T002 | STILL REAL; D2 holds + key-only clarification; D7a confirmed | 2026-12-03 | n/a | #475 (rule + sandbox list fix), #476 (store dedupe; blk #475), #477 (scope/stub consolidation; blk #475) |
 | 5 | T006c | SCOPE CHANGED: `_dispatch` override is in filing/client.py, not runner.py | -- | required | -- |
 | 6 | T006c | STILL REAL: 376-line handler; import-order role registration confirmed | -- | required | -- |
-| 7 | T003 | STILL REAL; both cycle-1 claims CONFIRMED; scope widened | -- | n/a | -- |
+| 7 | T003 | STILL REAL; both cycle-1 claims CONFIRMED; scope widened | 2026-12-03 | n/a | pending /to-spec then /to-tickets |
 | 8 | T006b | STILL REAL; leases widened (curated_recipes, catalog, execution, response_models) | -- | required | -- |
 | 9 | T003, T006b | STILL REAL; #373 bound no handlers; two divergent startups | -- | n/a | -- |
 
@@ -609,9 +609,51 @@ Both cycle-1 claims are CONFIRMED:
   `handle_refresh_indexes` (#375, admin.py ~:1030) runs without any guard,
   and its `redirect_stdout` is process-global.
 
-**G:** (i) version policy for derived liblcm files (match detected vs
+**G (resolved):** (i) version policy for derived liblcm files (match detected vs
 latest), (ii) lock scope (in-process vs cross-process file lock), (iii)
 whether the auto-refresh kill switch (E3) moves here from 2a.
+**Grilled 2026-12-03 (all recommendations accepted):**
+- **Version policy.** One rule for every file choice, owned by the
+  registry: exact match to the detected version, else the latest plus a
+  warning that `flextools_health` shows. A missing derived index never
+  triggers its own refresh; it is rebuilt only as part of a liblcm refresh.
+- **Lock.** One refresh lock owned by the registry, in two layers: an
+  in-process single-flight guard, plus an OS advisory lock on
+  `index/.refresh.lock` (`msvcrt.locking` / `fcntl`). The OS releases it on
+  a crash, so there is no stale lock file. No new dependency.
+- **Busy behaviour.** Startup auto-refresh skips, logs it, and serves the
+  index already on disk. `flextools_refresh_indexes` returns a new error
+  code, `refresh_in_progress`, without waiting. Document the code in
+  TOOL-CONTRACT.md and USAGE.md.
+- **Kill switch.** `FLEXTOOLSMCP_AUTO_REFRESH=0`, read by the registry.
+  #9's shared startup path relies on it in tests.
+- **Module.** A leaf module, `flextoolsmcp/library_registry.py`, that
+  imports nothing from `server`. Its interface:
+  - `libraries()` (key, display name, API prefix, bridge prefix, subdir,
+    detection);
+  - `index_dir()`;
+  - `detected_version(lib)`;
+  - `index_file(kind, lib)`;
+  - `refresh_lock()`.
+- **Callers re-pointed to the registry:**
+  - `APIIndex.load` and `ensure_*`;
+  - `_library_key_for_prefix`;
+  - `API_MODE_CONFIG` / `_MODE_SOURCES`;
+  - `equivalence._get_bridge`;
+  - refresh.py and archive_old_versions;
+  - `diagnostic_health._LIBRARY_SPECS` (deleted).
+  No design-it-twice (D0).
+- **Consolidation.**
+  - The `get_index_dir` copies in server.py and kernel.py, and the
+    build_embeddings shim, become calls to the registry.
+  - One version parser.
+  - The build-script filename globs move to the registry's file-naming
+    function, in a ticket after the runtime callers.
+- **stdout capture.** Replace `handle_refresh_indexes`'s process-wide
+  `redirect_stdout` with an explicit log sink passed to `run_refresh`
+  (refresh-lock ticket).
+- **Glossary:** API index, Derived index, Index refresh.
+- **Route:** grill, then `/to-spec`, then `/to-tickets`.
 
 **8 recipe-catalogue.**
 - **Recipe sources.** The 24 inline dicts in `CURATED_RECIPES` @

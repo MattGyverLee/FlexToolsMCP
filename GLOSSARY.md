@@ -1,0 +1,39 @@
+# FLExTools MCP
+
+An MCP server that helps AI assistants write and run FLExTools modules against FieldWorks projects. This glossary fixes the words used for the things it checks, runs, and reports.
+
+## Running modules
+
+**FLExTools module**:
+A user's Python script that the server runs against a FieldWorks project.
+_Avoid_: macro, snippet (for the whole script)
+
+**Write run**:
+A run of a FLExTools module that is allowed to change the project.
+_Avoid_: live run, commit run
+
+**Read-only run**:
+A run of a FLExTools module that may read the project but not change it.
+_Avoid_: safe run
+
+**Validate-only run**:
+A request that runs preflight on a FLExTools module and reports every gate's outcome, without executing the module or changing the session.
+_Avoid_: dry run (a dry run executes the module)
+
+## Preflight
+
+**Preflight**:
+The static analysis of a FLExTools module that happens before it is allowed to run.
+_Avoid_: pre-check, lint
+
+**Gate**:
+One preflight rule. Its outcome for a given module is pass, warn, or reject, and the outcome can differ between a write run and a read-only run.
+_Avoid_: check, rule, validator
+
+**False pass**:
+A validate-only run reports a gate as passing where the real run would reject the module.
+_Avoid_: missed gate
+
+**False failure**:
+A validate-only run reports a gate as failing where the real run would let the module run.
+_Avoid_: spurious reject

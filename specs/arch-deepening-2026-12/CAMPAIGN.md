@@ -205,7 +205,7 @@ the gate, the lanes still implement in parallel.
 
 | item | Wave 0 report | Wave 0 verdict | grilled | design-it-twice | tickets (ready-for-agent) |
 |---|---|---|---|---|---|
-| 1a | T001 (+T004) | STILL REAL: same 4 drift gates; open: undiscovered_entity row | -- | n/a (Q2) | -- |
+| 1a | T001 (+T004) | STILL REAL: 4 false-pass gates + undiscovered_entity read-only false failure (5 total) | 2026-12-02 | n/a (Q2) | #469 (P-A1), #470 (parity test + nested_uow), #471 (hvo/addcustomfield; blk #470), #472 (getall; blk #470), #473 (undiscovered_entity; blk #470), #474 (P-A2; blk #469) |
 | 1b | T001 | STILL REAL; 3rd mirror (evals preflight_runner) in scope | -- | required | -- |
 | 2a | T005 | TEST-ONLY: no non-conforming tool; no sweep test exists | -- | n/a | -- |
 | 2b | T005, T006a | SCOPE CHANGED: per-handler stamping half-adopted; call_tool re-parses 2x | -- | n/a | -- |
@@ -336,7 +336,26 @@ Work order:
 4. P-A2.
 
 Out of scope: restructuring (that is 1b).
-**G:** (i) FIRST agenda item: T001's undiscovered_entity row was not diffed
+**Grilled 2026-12-02 (all recommendations accepted):**
+- **Fifth gate.** `undiscovered_entity` is drift in the opposite direction:
+  a false failure on read-only runs. On a read-only run, VO computes RM's
+  three outcomes without mutating the session: pass; pass with a "would
+  auto-discover X" note; or fail where RM would redirect (graceful redirect,
+  module not run). Write runs are unchanged.
+- **No design-it-twice for 1a.** That stays with 1b.
+- **`tests/evals/preflight_runner.py` is left to 1b.** The 1a ticket notes
+  the gap.
+- **Parity test seam: the `flextools_run_module` tool, via `handle_run_module`.**
+  A table of fixture modules, each run with `write_enabled` false and true.
+  Each runs once with `validate_only=true` and once with `run_script_async`
+  faked. The test asserts the same per-gate verdict (reject/warn/pass, same
+  gate name).
+- **Warning-tier encoding follows the casting precedent:** `passed: true`
+  plus a `note`, with no new fields.
+- **Glossary terms written to `GLOSSARY.md`.**
+- **Route:** grill, then `/to-tickets` (no `/to-spec`).
+
+**G (resolved):** (i) FIRST agenda item: T001's undiscovered_entity row was not diffed
 line by line. VO @ :2877 reports a failure where read-only RM @ :4983 may
 auto-grant (#47). The main session reads both anchors. If it is drift, 1a
 has a fifth gate. (ii) Q2 (does D0's "#1" include 1a?). (iii) Does 1a also

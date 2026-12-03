@@ -92,13 +92,36 @@ def _scratch_project_name():
     return name
 
 
-def test_setgloss_persists_across_close_and_reopen():
-    """flextools_run_module: SetGloss -> CloseProject -> reopen -> persisted.
+class _Seeded:
+    """Handle to the disposable TEST_ entry+sense seeded by ``seeded_entry``."""
 
-    This is the exact scenario CP1 fixed: a write (SetGloss) made under the
-    real generated-script OpenProject/CloseProject cycle, verified by
-    re-opening the project in a SEPARATE subprocess (a second
-    flextools_run_module call) and reading the value back.
+    def __init__(self, project_name, run, entry_guid, sense_guid, seed_gloss):
+        self.project_name = project_name
+        self.run = run
+        self.entry_guid = entry_guid
+        self.sense_guid = sense_guid
+        self.seed_gloss = seed_gloss
+        # Lines that bind ``e`` (entry), ``s`` (sense) and ``ws_handle`` BY GUID
+        # (Hvo is not stable across reopen). Usable at module level or indented.
+        self.lookup_lines = [
+            "e = [x for x in project.LexEntry.GetAll() if str(x.Guid) == "
+            f"{entry_guid!r}]",
+            "assert e, 'entry vanished'",
+            "s = [x for x in project.LexEntry.GetAllSenses(e[0]) if str(x.Guid) == "
+            f"{sense_guid!r}]",
+            "assert s, 'sense vanished'",
+            "ws_handle = project.GetDefaultAnalysisWSHandle()",
+        ]
+
+
+@pytest.fixture
+def seeded_entry():
+    """Seed ONE disposable TEST_ entry+sense, track it by GUID, delete it after.
+
+    The scratch project (Target) may hold no lexical entries, so each live test
+    seeds its own through the same ``handle_run_module`` write path the tests
+    exercise, picks it by GUID (never ``entries[0]``), and the entry is deleted
+    in teardown with a hard assertion that cleanup succeeded.
     """
     require_live_flexicon()
     project_name = _scratch_project_name()
@@ -117,18 +140,75 @@ def test_setgloss_persists_across_close_and_reopen():
     assert err is None, f"could not resolve scratch project {project_name!r}: {err}"
     project_name = resolved or project_name
 
+    def _run(code, **extra):
+        args = {
+            "code": code,
+            "project_name": project_name,
+            "skip_api_check": True,
+            "skip_module_check": True,
+            "user_intent": "#92/#474 e2e: seeded TEST_ entry write-persistence check.",
+        }
+        args.update(extra)
+        return _parse(asyncio.run(execution_mod.handle_run_module(args)))
+
+    seed_gloss = f"TEST_seed_{uuid.uuid4().hex[:8]}"
+    seed_code = (
+        "if modifyAllowed:\n"
+        "    ws_handle = project.GetDefaultAnalysisWSHandle()\n"
+        f"    entry = project.LexEntry.Create({('TEST_' + seed_gloss)!r})\n"
+        "    sense = list(project.LexEntry.GetAllSenses(entry))[0]\n"
+        f"    project.Senses.SetGloss(sense, {seed_gloss!r}, ws_handle)\n"
+        "    report.Info('entry_guid=' + str(entry.Guid))\n"
+        "    report.Info('sense_guid=' + str(sense.Guid))\n"
+        "else:\n"
+        "    report.Error('modifyAllowed is False')\n"
+    )
+    seed = _run(
+        seed_code, write_enabled=True, confirmed=True, backup_before_write=False
+    )
+    assert seed.get("success") is True, f"could not seed TEST_ entry: {seed}"
+    entry_guid = _find_marker(seed.get("messages"), "entry_guid=")
+    sense_guid = _find_marker(seed.get("messages"), "sense_guid=")
+    assert entry_guid and sense_guid, f"could not recover seeded guids: {seed}"
+
+    try:
+        yield _Seeded(project_name, _run, entry_guid, sense_guid, seed_gloss)
+    finally:
+        cleanup = _run(
+            "if modifyAllowed:\n"
+            "    for x in list(project.LexEntry.GetAll()):\n"
+            f"        if str(x.Guid) == {entry_guid!r}:\n"
+            "            project.LexEntry.Delete(x)\n"
+            "            report.Info('deleted TEST_ entry')\n",
+            write_enabled=True,
+            confirmed=True,
+            backup_before_write=False,
+        )
+        assert cleanup.get("success") is True, f"TEST_ cleanup failed: {cleanup}"
+        assert any(
+            m.get("message") == "deleted TEST_ entry"
+            for m in cleanup.get("messages") or []
+            if isinstance(m, dict)
+        ), f"TEST_ cleanup did not find/delete the seeded entry: {cleanup}"
+
+
+def test_setgloss_persists_across_close_and_reopen(seeded_entry):
+    """flextools_run_module: SetGloss -> CloseProject -> reopen -> persisted.
+
+    This is the exact scenario CP1 fixed: a write (SetGloss) made under the
+    real generated-script OpenProject/CloseProject cycle, verified by
+    re-opening the project in a SEPARATE subprocess (a second
+    flextools_run_module call) and reading the value back.
+    """
+    project_name = seeded_entry.project_name
+    from flextoolsmcp.server.handlers import execution as execution_mod
+
     marker = f"cp1-e2e-{uuid.uuid4().hex[:8]}"
 
     write_code = (
         "if modifyAllowed:\n"
-        "    entries = list(project.LexEntry.GetAll())\n"
-        "    entry = entries[0]\n"
-        "    senses = list(project.LexEntry.GetAllSenses(entry))\n"
-        "    sense = senses[0]\n"
-        "    ws_handle = project.GetDefaultAnalysisWSHandle()\n"
-        "    report.Info('entry_hvo=' + str(entry.Hvo))\n"
-        "    report.Info('sense_hvo=' + str(sense.Hvo))\n"
-        f"    project.Senses.SetGloss(sense, {marker!r}, ws_handle)\n"
+        + "".join("    " + ln + "\n" for ln in seeded_entry.lookup_lines)
+        + f"    project.Senses.SetGloss(s[0], {marker!r}, ws_handle)\n"
         "    report.Info('wrote gloss')\n"
         "else:\n"
         "    report.Error('modifyAllowed is False -- write_enabled did not propagate')\n"
@@ -152,21 +232,10 @@ def test_setgloss_persists_across_close_and_reopen():
         f"CP1/#92 regression this test guards against. Response: {write_data}"
     )
 
-    entry_hvo = _find_marker(write_data.get("messages"), "entry_hvo=")
-    sense_hvo = _find_marker(write_data.get("messages"), "sense_hvo=")
-    assert entry_hvo is not None and sense_hvo is not None, (
-        f"could not recover entry/sense hvo from write response: {write_data}"
-    )
-
+    # Re-query the seeded sense BY GUID after the reopen.
     read_code = (
-        "entries = [e for e in project.LexEntry.GetAll() if str(e.Hvo) == "
-        f"{entry_hvo!r}]\n"
-        "assert entries, 'entry vanished across CloseProject/reopen'\n"
-        "senses = [s for s in project.LexEntry.GetAllSenses(entries[0]) if str(s.Hvo) == "
-        f"{sense_hvo!r}]\n"
-        "assert senses, 'sense vanished across CloseProject/reopen'\n"
-        "ws_handle = project.GetDefaultAnalysisWSHandle()\n"
-        "gloss = project.Senses.GetGloss(senses[0], ws_handle)\n"
+        "\n".join(seeded_entry.lookup_lines) + "\n"
+        "gloss = project.Senses.GetGloss(s[0], ws_handle)\n"
         "report.Info('persisted_gloss=' + gloss)\n"
     )
 
@@ -191,7 +260,7 @@ def test_setgloss_persists_across_close_and_reopen():
     )
 
 
-def test_applysyncableproperties_persists_across_close_and_reopen():
+def test_applysyncableproperties_persists_across_close_and_reopen(seeded_entry):
     """flextools_run_module: ApplySyncableProperties -> reopen -> persisted.
 
     The second half of SPEC Verification step 1. ``SetGloss`` (above) is a
@@ -207,20 +276,8 @@ def test_applysyncableproperties_persists_across_close_and_reopen():
     multistring, serialized as a ``{ws_id: text}`` dict) and
     ``ScientificName`` (a plain ``str``).
     """
-    require_live_flexicon()
-    project_name = _scratch_project_name()
-
-    from flextoolsmcp.server import APIIndex, kernel, project_discovery
+    project_name = seeded_entry.project_name
     from flextoolsmcp.server.handlers import execution as execution_mod
-
-    kernel.initialize_kernel()
-    kernel.set_api_index(APIIndex.load(kernel.get_index_dir()))
-    if kernel.get_operations_logger() is None:
-        kernel.init_operations_logger()
-
-    resolved, err = project_discovery.resolve_or_explain(project_name)
-    assert err is None, f"could not resolve scratch project {project_name!r}: {err}"
-    project_name = resolved or project_name
 
     marker = f"cp1-asp-{uuid.uuid4().hex[:8]}"
 
@@ -238,14 +295,11 @@ def test_applysyncableproperties_persists_across_close_and_reopen():
 
     write_code = (
         "if modifyAllowed:\n"
-        "    entries = list(project.LexEntry.GetAll())\n"
-        "    entry = entries[0]\n"
-        "    sense = list(project.LexEntry.GetAllSenses(entry))[0]\n"
+        + "".join("    " + ln + "\n" for ln in seeded_entry.lookup_lines)
+        + "    sense = s[0]\n"
         "    props = project.Senses.GetSyncableProperties(sense)\n"
         + _ws_pick
-        + "    report.Info('entry_hvo=' + str(entry.Hvo))\n"
-        "    report.Info('sense_hvo=' + str(sense.Hvo))\n"
-        "    report.Info('ws_id=' + str(ws_id))\n"
+        + "    report.Info('ws_id=' + str(ws_id))\n"
         f"    props['Definition'] = {{ws_id: {marker!r}}}\n"
         f"    props['ScientificName'] = {marker!r}\n"
         "    project.Senses.ApplySyncableProperties(sense, props)\n"
@@ -276,21 +330,13 @@ def test_applysyncableproperties_persists_across_close_and_reopen():
         f"_begin_undo_fn/BeginUndoTask arity failure). Response: {write_data}"
     )
 
-    entry_hvo = _find_marker(write_data.get("messages"), "entry_hvo=")
-    sense_hvo = _find_marker(write_data.get("messages"), "sense_hvo=")
     ws_id = _find_marker(write_data.get("messages"), "ws_id=")
-    assert entry_hvo and sense_hvo and ws_id, (
-        f"could not recover entry/sense/ws markers from write response: {write_data}"
-    )
+    assert ws_id, f"could not recover ws_id marker from write response: {write_data}"
 
+    # Re-query the seeded sense BY GUID after the reopen.
     read_code = (
-        "entries = [e for e in project.LexEntry.GetAll() if str(e.Hvo) == "
-        f"{entry_hvo!r}]\n"
-        "assert entries, 'entry vanished across CloseProject/reopen'\n"
-        "senses = [s for s in project.LexEntry.GetAllSenses(entries[0]) if str(s.Hvo) == "
-        f"{sense_hvo!r}]\n"
-        "assert senses, 'sense vanished across CloseProject/reopen'\n"
-        "props = project.Senses.GetSyncableProperties(senses[0])\n"
+        "\n".join(seeded_entry.lookup_lines) + "\n"
+        "props = project.Senses.GetSyncableProperties(s[0])\n"
         f"report.Info('persisted_definition=' + str(props.get('Definition', {{}}).get({ws_id!r}, '')))\n"
         "report.Info('persisted_scientificname=' + str(props.get('ScientificName', '')))\n"
     )
@@ -325,7 +371,7 @@ def test_applysyncableproperties_persists_across_close_and_reopen():
     )
 
 
-def test_validate_only_write_module_leaves_lcm_unchanged_across_reopen():
+def test_validate_only_write_module_leaves_lcm_unchanged_across_reopen(seeded_entry):
     """#474 / P-A2: validate_only on a WRITING module must not touch the LCM.
 
     Reads a sense's gloss (pre-state), runs ``handle_run_module`` with
@@ -335,108 +381,42 @@ def test_validate_only_write_module_leaves_lcm_unchanged_across_reopen():
     i.e. a reopen) and asserts it is unchanged. Fails -- never skips -- under
     FLEXLIBS_REQUIRE_LIVE=1 when the scratch project is unavailable.
     """
-    require_live_flexicon()
-    project_name = _scratch_project_name()
+    _run = seeded_entry.run
+    lookup_lines = seeded_entry.lookup_lines
+    seed_gloss = seeded_entry.seed_gloss
 
-    from flextoolsmcp.server import APIIndex, kernel, project_discovery
-    from flextoolsmcp.server.handlers import execution as execution_mod
-
-    kernel.initialize_kernel()
-    kernel.set_api_index(APIIndex.load(kernel.get_index_dir()))
-    if kernel.get_operations_logger() is None:
-        kernel.init_operations_logger()
-
-    resolved, err = project_discovery.resolve_or_explain(project_name)
-    assert err is None, f"could not resolve scratch project {project_name!r}: {err}"
-    project_name = resolved or project_name
-
-    def _run(code, **extra):
-        args = {
-            "code": code,
-            "project_name": project_name,
-            "skip_api_check": True,
-            "skip_module_check": True,
-            "user_intent": "#474 e2e: validate_only must leave the LCM unchanged.",
-        }
-        args.update(extra)
-        return _parse(asyncio.run(execution_mod.handle_run_module(args)))
-
-    # 0. Seed a disposable TEST_ entry+sense (Target may hold no entries) so
-    #    the project is left as found: the entry is deleted in `finally`.
-    seed_gloss = f"TEST_474_pre_{uuid.uuid4().hex[:8]}"
-    seed_code = (
-        "if modifyAllowed:\n"
-        "    ws_handle = project.GetDefaultAnalysisWSHandle()\n"
-        f"    entry = project.LexEntry.Create({('TEST_474_' + seed_gloss)!r})\n"
-        "    sense = list(project.LexEntry.GetAllSenses(entry))[0]\n"
-        f"    project.Senses.SetGloss(sense, {seed_gloss!r}, ws_handle)\n"
-        "    report.Info('entry_guid=' + str(entry.Guid))\n"
-        "    report.Info('sense_guid=' + str(sense.Guid))\n"
-        "else:\n"
-        "    report.Error('modifyAllowed is False')\n"
-    )
-    seed = _run(
-        seed_code, write_enabled=True, confirmed=True, backup_before_write=False
-    )
-    assert seed.get("success") is True, f"could not seed TEST_ entry: {seed}"
-    entry_guid = _find_marker(seed.get("messages"), "entry_guid=")
-    sense_guid = _find_marker(seed.get("messages"), "sense_guid=")
-    assert entry_guid and sense_guid, f"could not recover seeded guids: {seed}"
-
-    lookup_lines = [
-        "e = [x for x in project.LexEntry.GetAll() if str(x.Guid) == "
-        f"{entry_guid!r}]",
-        "assert e, 'entry vanished'",
-        "s = [x for x in project.LexEntry.GetAllSenses(e[0]) if str(x.Guid) == "
-        f"{sense_guid!r}]",
-        "assert s, 'sense vanished'",
-        "ws_handle = project.GetDefaultAnalysisWSHandle()",
-    ]
     read_code = "\n".join(
         lookup_lines + ["report.Info('gloss=' + project.Senses.GetGloss(s[0], ws_handle))"]
     ) + "\n"
-    try:
-        # 1. Pre-state read from the LCM.
-        pre = _run(read_code, write_enabled=False)
-        assert pre.get("success") is True, f"pre-state read failed: {pre}"
-        pre_gloss = _find_marker(pre.get("messages"), "gloss=") or ""
-        assert pre_gloss == seed_gloss, f"seed not readable: {pre_gloss!r}"
+    # 1. Pre-state read from the LCM.
+    pre = _run(read_code, write_enabled=False)
+    assert pre.get("success") is True, f"pre-state read failed: {pre}"
+    pre_gloss = _find_marker(pre.get("messages"), "gloss=") or ""
+    assert pre_gloss == seed_gloss, f"seed not readable: {pre_gloss!r}"
 
-        # 2. validate_only + write_enabled on a module that WRITES that field.
-        marker = f"TEST_validate-only-{uuid.uuid4().hex[:8]}"
-        write_code = (
-            "if modifyAllowed:\n"
-            + "".join("    " + ln + "\n" for ln in lookup_lines)
-            + f"    project.Senses.SetGloss(s[0], {marker!r}, ws_handle)\n"
-            "    report.Info('wrote gloss')\n"
-        )
-        vo = _run(
-            write_code,
-            write_enabled=True,
-            confirmed=True,
-            validate_only=True,
-            backup_before_write=False,
-        )
-        assert vo.get("validate_only") is True, f"validate_only not honoured: {vo}"
+    # 2. validate_only + write_enabled on a module that WRITES that field.
+    marker = f"TEST_validate-only-{uuid.uuid4().hex[:8]}"
+    write_code = (
+        "if modifyAllowed:\n"
+        + "".join("    " + ln + "\n" for ln in lookup_lines)
+        + f"    project.Senses.SetGloss(s[0], {marker!r}, ws_handle)\n"
+        "    report.Info('wrote gloss')\n"
+    )
+    vo = _run(
+        write_code,
+        write_enabled=True,
+        confirmed=True,
+        validate_only=True,
+        backup_before_write=False,
+    )
+    assert vo.get("validate_only") is True, f"validate_only not honoured: {vo}"
 
-        # 3+4. Reopen (fresh call) and re-query: must be unchanged.
-        post = _run(read_code, write_enabled=False)
-        assert post.get("success") is True, f"post-state read failed: {post}"
-        post_gloss = _find_marker(post.get("messages"), "gloss=") or ""
-        print(f"[E2E-474] pre_gloss={pre_gloss!r} post_gloss={post_gloss!r}")
-        assert post_gloss == pre_gloss, (
-            f"validate_only mutated the LCM: pre={pre_gloss!r} post={post_gloss!r}"
-        )
-        assert marker not in post_gloss
-    finally:
-        cleanup = _run(
-            "if modifyAllowed:\n"
-            "    for x in list(project.LexEntry.GetAll()):\n"
-            f"        if str(x.Guid) == {entry_guid!r}:\n"
-            "            project.LexEntry.Delete(x)\n"
-            "            report.Info('deleted TEST_ entry')\n",
-            write_enabled=True,
-            confirmed=True,
-            backup_before_write=False,
-        )
-        assert cleanup.get("success") is True, f"TEST_ cleanup failed: {cleanup}"
+    # 3+4. Reopen (fresh call) and re-query: must be unchanged.
+    post = _run(read_code, write_enabled=False)
+    assert post.get("success") is True, f"post-state read failed: {post}"
+    post_gloss = _find_marker(post.get("messages"), "gloss=") or ""
+    print(f"[E2E-474] pre_gloss={pre_gloss!r} post_gloss={post_gloss!r}")
+    assert post_gloss == pre_gloss, (
+        f"validate_only mutated the LCM: pre={pre_gloss!r} post={post_gloss!r}"
+    )
+    assert marker not in post_gloss

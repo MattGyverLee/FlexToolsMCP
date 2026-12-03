@@ -53,7 +53,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ..models import ParseScope, ResolvedScope
 from ..response_models import ParseScopeAmbiguousDetail, ParseScopeEmptyDetail
-from .wordform import wordform_key
+from .wordform import name_key, wordform_key
 
 
 #: FR-002's conservative wording for texts with structure but no unique
@@ -207,8 +207,8 @@ def _select_by_genre(project: Any, scope: ParseScope) -> Tuple[List[Any], str]:
     texts_by_genre: Dict[int, List[Any]] = defaultdict(list)
     for text in project.Texts.GetAll():
         for genre in genres_of(project, text):
-            name = wordform_key(str(lists.GetItemName(genre, ws) or ""))
-            abbr = wordform_key(str(lists.GetItemAbbreviation(genre, ws) or ""))
+            name = name_key(str(lists.GetItemName(genre, ws) or ""))
+            abbr = name_key(str(lists.GetItemAbbreviation(genre, ws) or ""))
             if wanted in (name.casefold(), abbr.casefold()):
                 matched[_hvo(genre)] = (name, abbr)
                 texts_by_genre[_hvo(genre)].append(text)
@@ -245,10 +245,10 @@ def _select_by_text(project: Any, scope: ParseScope) -> List[Any]:
 
     ws_tag, ws = _analysis(project)
     wanted = value.casefold()
-    named = [t for t in texts if wordform_key(str(project.Texts.GetName(t, ws) or "")).casefold() == wanted]
+    named = [t for t in texts if name_key(str(project.Texts.GetName(t, ws) or "")).casefold() == wanted]
     if len(named) > 1:
         raise _ambiguous(
-            scope, [f"{wordform_key(str(project.Texts.GetName(t, ws) or ''))} (id {_hvo(t)})" for t in named],
+            scope, [f"{str(project.Texts.GetName(t, ws) or '')} (id {_hvo(t)})" for t in named],
         )
     if not named:
         raise _empty(

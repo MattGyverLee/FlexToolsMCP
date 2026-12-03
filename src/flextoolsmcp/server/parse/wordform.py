@@ -14,3 +14,13 @@ from typing import Optional
 def wordform_key(text: Optional[str]) -> str:
     """Return the same-wordform key for ``text`` ("" when nothing remains)."""
     return unicodedata.normalize("NFC", text or "").strip()
+
+
+def name_key(text: Optional[str]) -> str:
+    """Return the comparison key for a NON-wordform name ("" when nothing remains).
+
+    For genre names/abbreviations and text titles. Same NFC + strip rule as
+    :func:`wordform_key`, kept separate so "Same wordform" is not applied to
+    text that is not a wordform. For comparison keys only, never for display.
+    """
+    return wordform_key(text)

@@ -44,6 +44,10 @@ sorted position, not the top). Changes without an issue go under Other.
   advisory, matching the real run. Read-only validate-only no longer
   false-fails `undiscovered_entity` where the real run would auto-discover:
   it passes with a note and records no discovery.
+- **Sandbox word list double-counting (#475)**: a word that differs only by
+  Unicode normalisation or surrounding whitespace is no longer counted
+  twice in the sandbox word list. Genre and text-title matching now uses a
+  separate `name_key` rather than the wordform rule (#477).
 
 ### Added
 

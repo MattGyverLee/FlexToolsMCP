@@ -52,7 +52,8 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
 
 ## Wave 1
 
-- [ ] T010 [A] 1a preflight-parity (grilled 2026-12-02; dispatched cycle 4).
+- [x] T010 [A] 1a preflight-parity (grilled 2026-12-02; dispatched cycle 4;
+      APPROVED cycle 7 synthesis).
       Merge route for 1a (user, cycle 4): commit direct to `main` and push,
       one commit per ticket with `closes #N`. No worktree or PR; this
       overrides the CAMPAIGN.md lane worktree/PR convention for 1a only.
@@ -74,8 +75,10 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         live 3 passed / 0 skipped; #469 negative run errors, not skips. PASS.
   - [x] T010.8 lex-qc 88/100 P0=0; lex-domain PASS; main-session
         /code-review (reviews/cycle5-code-review.md): no blocker.
-  - [ ] T010.9 lex-lead approval. Cycle 5 synthesis: CONDITIONAL. Final once
-        T010.10 lands and verifies.
+  - [x] T010.9 lex-lead approval. Cycle 5 synthesis: CONDITIONAL. FINAL:
+        APPROVED (cycle 6 reports, synthesized 2026-12-03). Gates: mock
+        5731/3/0; live 3/0 on Target; lex-qc 88 P0=0; lex-domain PASS;
+        /code-review P1s closed by T010.10.
         Routed to 1b, not fixed in 1a: the duplicated Gate 14/15/16 severity
         rule and its drift (order, [:5] truncation, Gate 16 suggestion
         source), and the write-run order difference (VO Gate 14 hvo before
@@ -83,7 +86,17 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         exhaustive (status + fault_gates, no first-failure error_code) and
         RM short-circuits, so the order only matters once 1b shares the
         rule. Recorded as G: items in CAMPAIGN.md's 1b paragraph.
-  - [ ] T010.10 close-out (cycle 6, off the write path: mock gate only).
+  - [x] T010.10 close-out (cycle 6, off the write path: mock gate only).
+        Landed e6b7fb1 (E225, parity-test `_fresh_session` via monkeypatch +
+        tautology removed, TOOL-CONTRACT rows, CHANGELOG) and 9b2036e. Verified
+        reviews/cycle6-lex-verification.md: PASS 6/6, mock 5731/3/0, parity 27
+        passed alone and with -p no:randomly; execution.py diff empty under -w.
+        Record correction: the programmer report claimed e6b7fb1 restored the
+        sticky auto-discovery rationale; it carried only the E225 fix. The main
+        session restored the docstring on the fast path in 9b2036e (Refs #473,
+        docstring only, recovered from the comment 1fd3c0f dropped). 9b2036e
+        postdates the cycle-6 verify; the cycle-7 full mock run on HEAD is its
+        post-hoc confirmation.
         Fix the /code-review P1s that are not 1b's: E225 at
         execution.py:3072; CHANGELOG entries (1a VO gates 13-16 + the
         undiscovered_entity note; #475 word-list double-count fix);
@@ -103,9 +116,20 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
     bare-boolean `_run` args, define-before-use) [1b characterization];
     `TEST_TEST_seed_*` doubled prefix [1b]; correct #473's issue text
     (edit-in-place, not next Gate label) [main session, gh comment].
-- [ ] T020 [B] 2a envelope-conformance (TEST-ONLY): isolated-index fixture or auto-refresh kill switch (E3) -> real-`call_tool` sweep over every tool (incl. T005's static rows and sandbox key-stripping) -> off-path gate
-- [ ] T030 [C] 4 wordform-identity (grilled 2026-12-03; dispatched cycle 4, in
-      parallel with T010). Off the write path under D7(a): mock suite + lex-qc,
+- [ ] T020 [B] 2a envelope-conformance (TEST-ONLY; grilled 2026-12-03;
+      dispatched cycle 7). E3 fix = session-scoped isolated-index fixture via
+      the existing `FLEXTOOLSMCP_INDEX_DIR` override + fingerprint tripwire on
+      `src/flextoolsmcp/index/`; no production change (kill switch stays with
+      7). Route: direct to `main` from the primary checkout, one commit per
+      ticket with `closes #N` (same as 1a/4). Off the write path: mock gate +
+      lex-qc + /code-review, no live gate. Holds the test-infra lease
+      (isolated-index fixture only; prefer keeping it in the new module).
+  - [ ] T020.1 #478 tracer: isolated index + tripwire + error-path sweep over every registered tool; unclassified tool fails
+  - [ ] T020.2 #479 success path (cold-start-safe read tools) + structured output == text JSON + parse_sandbox re-emit cases (blk #478)
+  - [ ] T020.3 lex-verification (mock suite x2 random order, module alone with -p no:randomly, index guard, self-tests) and lex-qc + /code-review, in parallel
+  - [ ] T020.4 lex-lead approval
+- [x] T030 [C] 4 wordform-identity (grilled 2026-12-03; dispatched cycle 4, in
+      parallel with T010; APPROVED cycle 7 synthesis). Off the write path under D7(a): mock suite + lex-qc,
       no live gate. Grill narrowed the routing: scope, store build/load keys,
       sandbox word-list input, stub backend. The record words.txt writer,
       classify, and the filing / real-worker sites stay as they are.
@@ -122,15 +146,17 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
   - [x] T030.4 lex-verification (mock suite, PASS) and lex-qc (78/100, P0=0), in parallel.
         /code-review not run (lex-qc has no Bash); folded into the cycle 5
         main-session /code-review pass over 1a + 4.
-  - [ ] T030.5 lex-lead approval: CONDITIONAL (cycle 4 synthesis). Cycle 5
+  - [x] T030.5 lex-lead approval: CONDITIONAL (cycle 4 synthesis); FINAL:
+        APPROVED (cycle 6 reports, synthesized 2026-12-03). Cycle 5
         /code-review raised one item-4 P1 (the earlier P2, upgraded):
         `wordform_key` ("KEYS only") applied to non-wordform names in
         scope.py. Narrowed at cycle 5 synthesis: :210, :211 and :248 compare
         names (key use, but not wordforms) and :251 is the one display
         misuse. store.py's `_nfc` is the D2 stored-word form, deliberately
         separate; it stays. Final once T030.6 lands and verifies.
-  - [ ] T030.6 close-out (cycle 6, mock gate; primary checkout, the item-4
-        worktree is retired): a `name_key` in wordform.py for non-wordform
+  - [x] T030.6 close-out (cycle 6, mock gate; primary checkout, the item-4
+        worktree is retired). Landed dc62ea7; verified PASS (name_key at 3
+        comparisons, :251 raw, store.py unchanged, worktree and branch gone): a `name_key` in wordform.py for non-wordform
         name matching (same NFC + strip rule, documented as such), scope.py
         :210/:211/:248 onto it, :251 displays the name as FLEx returns it.
         Refs #477.
@@ -143,7 +169,9 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
 ## Wave 2
 
 - [ ] T040 [A] 1b preflight-module (design-it-twice; P-A3; 3 consumers incl. evals preflight_runner)
-- [ ] T050 [B] 7 library-registry (version policy + refresh lock decided at grill)
+- [ ] T050 [B] 7 library-registry (grilled 2026-12-03; decisions in CAMPAIGN.md
+      "7 library-registry"). BLOCKED on the user's `/to-spec` then
+      `/to-tickets`; no tickets, so no dispatch (D0).
 - [ ] T060 [C] 5 parse-worker-seam (design-it-twice; P-C1 first)
 
 ## Wave 3

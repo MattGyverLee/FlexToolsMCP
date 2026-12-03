@@ -1,8 +1,8 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 5,
-  "spurts_completed": 2,
+  "last_cycle": 6,
+  "spurts_completed": 3,
   "tasks_done": [
     "T000",
     "T000b",
@@ -31,35 +31,25 @@
     "T030.4",
     "T010.6b",
     "T010.7",
-    "T010.8"
+    "T010.8",
+    "T010.10",
+    "T010.9",
+    "T010",
+    "T030.6",
+    "T030.5",
+    "T030"
   ],
   "in_flight": {
-    "T010": {
-      "item": "1a",
-      "lane": "A",
+    "T020": {
+      "item": "2a",
+      "lane": "B",
       "tickets": [
-        469,
-        470,
-        471,
-        472,
-        473,
-        474
+        478,
+        479
       ],
-      "route": "direct to main, primary checkout",
-      "gates": "mock + live (-m requires_flex, FLEXLIBS_REQUIRE_LIVE=1) + lex-qc + lex-domain",
-      "status": "CONDITIONAL (cycle 5). Gates G6/G7 passed. Cycle 6: T010.10 close-out (E225, CHANGELOG, TOOL-CONTRACT rows, parity-test session leak, lost docstring reason); mock gate only. Duplicated Gate 14-16 rule + order drift routed to 1b (CAMPAIGN.md 1b G: items)."
-    },
-    "T030": {
-      "item": "4",
-      "lane": "C",
-      "tickets": [
-        475,
-        476,
-        477
-      ],
-      "route": "worktree retired; close-out lands in the primary checkout direct to main",
-      "gates": "mock + lex-qc (off write path, D7a)",
-      "status": "CONDITIONAL (cycle 5). Cycle 6: T030.6 name_key for scope.py name matching, :251 display raw; mock gate. Worktree retired after cycle 6."
+      "route": "direct to main, primary checkout, one commit per ticket with closes #N",
+      "gates": "mock (x2 random order + module alone -p no:randomly) + index guard + lex-qc + /code-review (off write path, no live gate)",
+      "status": "dispatched cycle 7: #478 then #479 (lex-programmer /tdd), then lex-verification + lex-qc in parallel"
     }
   },
   "gate_labels_1a": {
@@ -69,8 +59,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "Wave 1 lanes A (1a) and C (4) approved: T010.9 + T030.5 final",
-  "next_entry": "Cycle 6: lex-programmer T010.10 + T030.6 close-out commits (refs #470-#473, #477), then lex-verification mock gate; then lex-lead final approval and handoff (next grill 2a needs the user).",
+  "next_checkpoint": "Wave 1 lane B (2a) approved: T020.4",
+  "next_entry": "Cycle 7 reports back: lex-lead synthesizes T020.1/T020.2 programmer + T020.3 verification/qc/code-review, then approves 2a or dispatches red-test-first fixes.",
   "grill_order": [
     "1a",
     "4",
@@ -86,12 +76,30 @@
   ],
   "grilled": {
     "1a": "2026-12-02",
-    "4": "2026-12-03"
+    "4": "2026-12-03",
+    "2a": "2026-12-03",
+    "7": "2026-12-03"
   },
   "baseline": {
     "stale": "c1c751f",
     "current": "cdf1c83",
     "delta": "c1c751f..9b0ecd2 (92 commits)"
   },
-  "updated": "2026-12-03"
+  "updated": "2026-12-03",
+  "approved": {
+    "T010": "APPROVED 2026-12-03 (cycle 6 reports)",
+    "T030": "APPROVED 2026-12-03 (cycle 6 reports)"
+  },
+  "blocked": {
+    "T050": "item 7 grilled; awaiting the user's /to-spec then /to-tickets; no dispatch until tickets exist (D0)"
+  },
+  "next_grills": [
+    "1b",
+    "5",
+    "8",
+    "6",
+    "3",
+    "9",
+    "2b"
+  ]
 }

@@ -1,5 +1,28 @@
 # Project Status
 
+### UPDATE 2026-12-03 -- arch-deepening cycles 5-7: 1a and 4 APPROVED; 2a dispatched -- `in_progress`
+
+- **1a (T010) and 4 (T030) are APPROVED.** Cycle 5 left both CONDITIONAL.
+  Cycle 6 close-out commits fixed that: e6b7fb1 (1a: E225, parity-test
+  session leak, TOOL-CONTRACT rows, CHANGELOG), dc62ea7 (4: `name_key` for
+  non-wordform names, raw names in the ambiguity message) and 9b2036e (fast
+  path: restored sticky auto-discovery docstring; the programmer report had
+  wrongly said e6b7fb1 carried it). Verify PASS 6/6, mock 5731/3/0. #469-#477
+  are closed; the item-4 worktree is removed.
+- Routed to 1b, not fixed: the duplicated Gate 14-16 severity rule and its
+  order drift, plus the 1a test P2s (tasks.md T010). Item-4 P2s go to 5 or a
+  fast-path ticket.
+- **Grills done 2026-12-03:** 2a (tickets #478, #479) and 7 (decisions in
+  CAMPAIGN.md; no tickets yet).
+- **2a (T020) dispatched in cycle 7.** It is test-only, so no production
+  change. Work order: #478 isolated-index fixture + tripwire + error-path
+  sweep, then #479 success path + structured output + parse_sandbox re-emit
+  cases. Then lex-verification and lex-qc + /code-review. Direct to `main`.
+- **Blocked on the user:** item 7 needs `/to-spec` then `/to-tickets` before
+  any dispatch. Next grills, in order: 1b, 5, 8, 6, 3, 9, 2b.
+- **Next pickup:** lex-lead synthesizes the cycle-7 reports
+  (`specs/arch-deepening-2026-12/reviews/cycle7-*.md`).
+
 ### UPDATE 2026-12-03 -- arch-deepening cycle 4: wave 1 implementation dispatched -- `in_progress`
 
 - **E1 and E2 are resolved.** `.venv` exists with pyflexicon 4.13.0, which is

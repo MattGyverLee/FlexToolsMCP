@@ -210,7 +210,7 @@ the gate, the lanes still implement in parallel.
 | 2a | T005 | TEST-ONLY: no non-conforming tool; no sweep test exists | -- | n/a | -- |
 | 2b | T005, T006a | SCOPE CHANGED: per-handler stamping half-adopted; call_tool re-parses 2x | -- | n/a | -- |
 | 3 | T006a (+T004) | STILL REAL: 4 open impls, 28 fake-RESULT_JSON tests | -- | see Q1 | -- |
-| 4 | T002 | STILL REAL; D2 holds + key-only clarification; D7a confirmed | -- | n/a | -- |
+| 4 | T002 | STILL REAL; D2 holds + key-only clarification; D7a confirmed | 2026-12-03 | n/a | #475 (rule + sandbox list fix), #476 (store dedupe; blk #475), #477 (scope/stub consolidation; blk #475) |
 | 5 | T006c | SCOPE CHANGED: `_dispatch` override is in filing/client.py, not runner.py | -- | required | -- |
 | 6 | T006c | STILL REAL: 376-line handler; import-order role registration confirmed | -- | required | -- |
 | 7 | T003 | STILL REAL; both cycle-1 claims CONFIRMED; scope widened | -- | n/a | -- |
@@ -455,6 +455,31 @@ stripped `word` into the in-memory assertions.
 The one visible behaviour change: two stored assertions that differ only by
 padding now dedupe (they show up in `duplicates`/`excluded`). That is not
 data loss.
+**Grilled 2026-12-03 (all recommendations accepted):**
+- The sandbox word-list input keys on the stripped form, so new runs write
+  `abc` rather than `" abc"` to the record and words.txt. Files on disk are
+  never rewritten.
+- The shared rule (NFC + strip) builds dedupe and lookup keys only. Stored
+  text stays as it was, including the in-memory `word` set on corpus load.
+- Padding-only duplicate assertions now merge. The first one wins, and the
+  rest show under `duplicates`/`excluded`.
+- Migrated to the shared rule:
+  - scope;
+  - the store build and load keys;
+  - the sandbox word-list input;
+  - the stub backend.
+- Left as is:
+  - the record words.txt writer, which receives keyed words;
+  - classify;
+  - the filing and real-worker sites, which move under #6/#3.
+- Tests:
+  - a red test through `flextools_parse_sandbox` (`[" abc","abc"]` counts
+    once);
+  - store build/load dedupe tests that also show `word` is unchanged;
+  - unit tests for the rule.
+- Glossary: Wordform, Same wordform.
+- Route: grill, then `/to-tickets`. `_now_iso` stays deferred.
+
 **Out of scope:**
 - `classify.py:414`: it handles morph form/gloss, not wordforms, and
   stripping glosses would change meaning.

@@ -37,3 +37,13 @@ _Avoid_: missed gate
 **False failure**:
 A validate-only run reports a gate as failing where the real run would let the module run.
 _Avoid_: spurious reject
+
+## Parsing
+
+**Wordform**:
+A word as it appears in text, which is the unit the parser analyses.
+_Avoid_: token, word string
+
+**Same wordform**:
+Two wordforms are the same when they match after Unicode NFC normalization and trimming surrounding whitespace. Internal spaces still count.
+_Avoid_: equal word, matching token

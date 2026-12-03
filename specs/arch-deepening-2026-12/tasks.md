@@ -75,7 +75,8 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
       no live gate. Grill narrowed the routing: scope, store build/load keys,
       sandbox word-list input, stub backend. The record words.txt writer,
       classify, and the filing / real-worker sites stay as they are.
-      Merge route (cycle 4): developed in worktree
+      Merge route (cycle 4; lex-lead extension of the user's 1a route,
+      pending main-session confirmation, fallback D4 PR): developed in worktree
       `.claude/worktrees/arch-4-wordform-identity` (branch
       `arch/4-wordform-identity`) so it does not share the primary checkout
       with lane A. Each ticket is rebased onto `origin/main` and pushed

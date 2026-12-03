@@ -167,9 +167,11 @@ Anchors are as of cdf1c83.
 item's `ready-for-agent` ticket(s) (D4). Items merge one at a time. Each merge
 is followed by a full mock suite run on `main`.
 
-**Merge deviation, wave 1 (cycle 4, at the user's direction).** 1a and 4 do
-not use PRs. Each ticket lands as its own commit on `main` with `closes #N`,
-and is pushed straight away. 1a works in the primary checkout. 4 works in
+**Merge deviation, wave 1 (cycle 4).** The user directed that 1a goes direct
+to `main`. lex-lead extended the same route to 4; the main session confirms
+that with the user, and the fallback is D4 (push the `arch/4` branch and open a
+PR). Neither item uses a PR. Each ticket lands as its own commit on `main` with
+`closes #N`, and is pushed straight away. 1a works in the primary checkout. 4 works in
 `.claude/worktrees/arch-4-wordform-identity` and pushes fast-forward with
 `git push origin HEAD:main` after rebasing onto `origin/main`. A rejected push
 is resolved with `git pull --rebase` (or `git rebase origin/main`) and a

@@ -48,6 +48,9 @@ sorted position, not the top). Changes without an issue go under Other.
   Unicode normalisation or surrounding whitespace is no longer counted
   twice in the sandbox word list. Genre and text-title matching now uses a
   separate `name_key` rather than the wordform rule (#477).
+- **`flextools_resolve_property` success envelope carries `status` (#480)**: all
+  three success returns (kclsid short-circuit, not found, found) now include
+  `status: "ok"` as TOOL-CONTRACT 1.0 guarantees.
 
 ### Added
 

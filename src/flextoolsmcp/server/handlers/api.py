@@ -1977,6 +1977,7 @@ async def handle_resolve_property(args: dict) -> list[TextContent]:
         class_name = property_name[len("kclsid"):] or "WfiGloss"
         on_type = context_entity or "the interface"
         return json_response(build_response_with_context({
+            KEY_STATUS: "ok",
             KEY_PROPERTY_NAME: property_name,
             KEY_CONTEXT_ENTITY: context_entity,
             KEY_FOUND: False,
@@ -2008,6 +2009,7 @@ async def handle_resolve_property(args: dict) -> list[TextContent]:
 
     if not matches:
         result = {
+            KEY_STATUS: "ok",
             KEY_PROPERTY_NAME: property_name,
             KEY_CONTEXT_ENTITY: context_entity,
             KEY_FOUND: False,
@@ -2040,6 +2042,7 @@ async def handle_resolve_property(args: dict) -> list[TextContent]:
                 result["casting_info"] = casting_props[property_name]
     else:
         result = {
+            KEY_STATUS: "ok",
             KEY_PROPERTY_NAME: property_name,
             KEY_CONTEXT_ENTITY: context_entity,
             KEY_FOUND: True,

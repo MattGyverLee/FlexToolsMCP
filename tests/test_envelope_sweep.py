@@ -500,26 +500,33 @@ def test_success_args_cover_exactly_the_success_checked_set():
     assert set(SUCCESS_ARGS) == set(SUCCESS_CHECKED)
 
 
-def _success_params():
-    for name in sorted(SUCCESS_CHECKED):
-        if name == "flextools_resolve_property":
-            yield pytest.param(
-                name,
-                marks=pytest.mark.xfail(
-                    strict=True, reason="#480: success payload lacks status"
-                ),
-            )
-        else:
-            yield name
-
-
-@pytest.mark.parametrize("tool", list(_success_params()))
+@pytest.mark.parametrize("tool", sorted(SUCCESS_CHECKED))
 def test_valid_arguments_return_conforming_success_envelope(srv, success_env, tool):
     parsed = call(srv, tool, SUCCESS_ARGS[tool])
     assert parsed.get("_contract") == CONTRACT_VERSION, (tool, parsed.get("_contract"))
     assert parsed.get("status") in ALLOWED_STATUS, (tool, "status", parsed.get("status"))
     assert parsed.get("status") == "ok", (tool, parsed.get("status"), parsed.get("error_code"))
     assert "error_code" not in parsed and "error" not in parsed, tool
+
+
+# -- resolve_property: all three success branches carry status (#480) -------
+
+@pytest.mark.parametrize(
+    ("property_name", "expect_found", "branch"),
+    [
+        ("kclsidWfiGloss", False, "kclsid"),
+        ("ZzzNoSuchProp", False, "not_found"),
+        ("Gloss", True, "found"),
+    ],
+)
+def test_resolve_property_every_success_branch_carries_status(
+    srv, success_env, property_name, expect_found, branch
+):
+    parsed = call(srv, "flextools_resolve_property", {"property_name": property_name})
+    assert parsed.get("found") is expect_found, (branch, parsed)
+    assert parsed.get("_contract") == CONTRACT_VERSION, (branch, parsed.get("_contract"))
+    assert parsed.get("status") == "ok", (branch, parsed.get("status"))
+    assert "error_code" not in parsed and "error" not in parsed, branch
 
 
 # -- structured output ------------------------------------------------------

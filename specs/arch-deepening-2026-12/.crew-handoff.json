@@ -1,8 +1,8 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 6,
-  "spurts_completed": 3,
+  "last_cycle": 8,
+  "spurts_completed": 4,
   "tasks_done": [
     "T000",
     "T000b",
@@ -37,7 +37,10 @@
     "T010",
     "T030.6",
     "T030.5",
-    "T030"
+    "T030",
+    "T020.1",
+    "T020.2",
+    "T020.2b"
   ],
   "in_flight": {
     "T020": {
@@ -45,11 +48,12 @@
       "lane": "B",
       "tickets": [
         478,
-        479
+        479,
+        480
       ],
       "route": "direct to main, primary checkout, one commit per ticket with closes #N",
-      "gates": "mock (x2 random order + module alone -p no:randomly) + index guard + lex-qc + /code-review (off write path, no live gate)",
-      "status": "dispatched cycle 7: #478 then #479 (lex-programmer /tdd), then lex-verification + lex-qc in parallel"
+      "gates": "mock (module-level shuffle seeds 1111/2222 via scratchpad plugin + module alone) + index guard + lex-qc + /code-review (off write path, no live gate)",
+      "status": "cycle 8 synthesized: 8d5a105/d45840d/2d78609 landed; QC 88 APPROVE; 3 code-review P1s confirmed; random-order failures unbisected. Cycle 9 planned in tasks.md T020.3b (G1 bisect THEN G2 P1 fixes, sequential)."
     }
   },
   "gate_labels_1a": {
@@ -60,7 +64,7 @@
     "473": "in-place edit of Gates 6+7"
   },
   "next_checkpoint": "Wave 1 lane B (2a) approved: T020.4",
-  "next_entry": "Cycle 7 reports back: lex-lead synthesizes T020.1/T020.2 programmer + T020.3 verification/qc/code-review, then approves 2a or dispatches red-test-first fixes.",
+  "next_entry": "Dispatch cycle 9 exactly as tasks.md T020.3b: G1 lex-verification bisect (module-level shuffle, order replay minus test_envelope_sweep, 743581d worktree), THEN G2 lex-programmer P1-a/b/c fixes; then cycle 10 re-gate + qc delta, then T020.4.",
   "grill_order": [
     "1a",
     "4",
@@ -101,5 +105,8 @@
     "3",
     "9",
     "2b"
+  ],
+  "open_user_questions": [
+    "Add pytest-randomly to dev requirements? (cycles 7-8 plans assumed it; non-blocking)"
   ]
 }

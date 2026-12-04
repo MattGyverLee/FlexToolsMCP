@@ -124,14 +124,14 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
       ticket with `closes #N` (same as 1a/4). Off the write path: mock gate +
       lex-qc + /code-review, no live gate. Holds the test-infra lease
       (isolated-index fixture only; prefer keeping it in the new module).
-  - [ ] T020.1 #478 tracer: isolated index + tripwire + error-path sweep over every registered tool; unclassified tool fails
-  - [ ] T020.2 #479 success path (cold-start-safe read tools) + structured output == text JSON + parse_sandbox re-emit cases (blk #478).
+  - [x] T020.1 #478 tracer: isolated index + tripwire + error-path sweep over every registered tool; unclassified tool fails (8d5a105)
+  - [x] T020.2 #479 success path (cold-start-safe read tools) + structured output == text JSON + parse_sandbox re-emit cases (blk #478).
         Cycle 7: built, but the success check found a real non-conformance
         (`flextools_resolve_property` success payload has `_contract` but no
         `status`). T005's "no non-conforming tool" was a static-only claim and
         was wrong for this tool. Cycle 8: land #479 test-only, with that one
         case as strict xfail referencing a new bug ticket.
-  - [ ] T020.2b (new bug ticket, filed cycle 8) resolve_property: `status: "ok"` on all
+  - [x] T020.2b (#480, 2d78609; filed cycle 8) resolve_property: `status: "ok"` on all
         three success returns (kclsid short-circuit, not-found, found). The
         fix is local in api.py, not a `setdefault` in `build_response_with_context`.
         Its own commit removes the strict xfail, so XPASS is the
@@ -144,8 +144,92 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
     (pinned by test_issue318 / test_start_envelope) and `refresh_indexes`
     returns `"partial"` (USAGE.md:81). Document the deliberate non-"ok"
     success statuses; no behaviour change.
-  - [ ] T020.3 lex-verification (mock suite x2 random order, module alone with -p no:randomly, index guard, self-tests) and lex-qc + /code-review, in parallel
+  - [ ] T020.3 (cycle 8 ran; not closed): QC 88/100 APPROVE (P2 only); module alone 97/1/0,
+        index guard clean, self-tests pass. NOT met: "0 failed x2 random
+        order". pytest-randomly is NOT installed. The verifier used an ad-hoc
+        ITEM-level shuffle: seed 1111 failed 5, seed 2222 failed 8, all in
+        test_preflight_parity / test_canonical_intents / test_list_recipes.
+        Not bisected. An item-level shuffle splits module-scoped fixtures, and
+        pytest-randomly never interleaves modules, so the gate is restated below.
+        /code-review: three P1s, all confirmed by lex-lead against the source:
+        - P1-a: `home_tripwire` stats the real ~/.flextoolsmcp, so a live MCP
+          server writing there blames this module.
+        - P1-b: `_assert_reemit` checks only `after["error"]["code"]`. The
+          extras error_response copies into the nested `error` are unchecked,
+          a spec gap. The duplicate-key check cannot fail on json.dumps output.
+        - P1-c: `assert_unchanged` hard-codes "src/flextoolsmcp/index/" but is
+          reused by `home_tripwire` and `loaded_index`.
+  - [ ] T020.3b cycle 9 (lex-lead decision, cycle-8 synthesis). Two groups, run
+        in SEQUENCE, never in parallel: both use the real ~/.flextoolsmcp, and
+        the bisect's full runs would trip P1-a in the programmer's runs.
+        - G1 lex-verification, bisect, read-only:
+          - Build a scratchpad shuffle plugin (not committed) with a MODULE
+            shuffle, then a within-module shuffle, as pytest-randomly does.
+          - It dumps the collected nodeid order to a file and can replay an
+            order file.
+          - At HEAD, run seeds 1111, 2222, 3333 and 4444.
+          - For every failing seed, replay its order with the
+            test_envelope_sweep.py items removed and the rest in the same
+            relative order.
+          - Run the same seeds at 743581d (pre-2a) in a worktree, with
+            PYTHONPATH=<worktree>/src. Assert that `flextoolsmcp.__file__` is
+            in the worktree, and check the index guard in both trees after.
+          - Also replay the cycle-8 ITEM-level orders for seeds 1111 and 2222,
+            with and without the sweep items, at HEAD. These are secondary.
+          - DECISION RULE, fixed now, applied PER VICTIM TEST:
+            - Primary evidence is the same-seed replay without the
+              test_envelope_sweep.py items. 743581d only corroborates.
+            - A victim that passes in the replay without 2a is a 2a leak and a
+              BLOCKER, whatever 743581d shows. Name the leaked state for G2.
+              Suspects: the `server.*` dual-import modules left in sys.modules,
+              or env/HOME.
+            - A victim that still fails without 2a is pre-existing. File ONE
+              needs-triage issue naming the victims and the polluting order. It
+              is not a T020 blocker.
+            - Zero module-level failures at HEAD across all 4 seeds: the
+              T020.3 shuffle gate is MET. The item-level failures are then an
+              artifact of the shuffle mode, not a blocker. Apply the per-victim
+              rule to them anyway, and file an issue only if they also
+              reproduce at item level without 2a or at 743581d.
+        - G2 lex-programmer (/tdd, test-only, tests/test_envelope_sweep.py, one
+          commit, refs #479):
+          - P1-c: pass a label into `assert_unchanged`.
+          - P1-b: write the red self-test first, which must fail when a NESTED
+            `error` extra is dropped. Then assert that every extra
+            (`next_step`, `json_path`, reason, hint, ...) is present in BOTH
+            the top level and `after["error"]`, at both re-emit sites. Delete
+            the dup-key assertions, or relabel them honestly as a
+            parser-sanity check.
+          - P1-a, primary fix: redirect. Monkeypatch the module-level
+            ~/.flextoolsmcp path constants, which the fixture docstring names
+            as import-time bound, into the isolated home. The real home is then
+            out of reach, so the tripwire becomes a backstop.
+            - Narrowing the guarded set is allowed only if it excludes
+              everything a running MCP server writes (config, recipes,
+              backups, session state). The programmer must state that this
+              holds.
+            - Do not guard only the import-time paths: a live server writes
+              those same files, so that would keep the flake.
+            - Prune `hf`/`logs` during the walk.
+          - Spec gap: assert `SUCCESS_CHECKED <= srv.COLD_START_SAFE_TOOLS`.
+          - Docs: lazy-fingerprint note on the tripwire, run_module case
+            labelled as an adapter check, symbol names replacing line numbers.
+          - Fix the G1 leak if G1 blames 2a.
+          - Leave `_load_server_module` to conftest, message chains, and the
+            hashing runtime to 1b / a follow-up issue.
+  - [ ] T020.3c cycle 10: lex-verification re-gate (module-level shuffle,
+        seeds 1111/2222, 0 failed OR only the failures G1 proved pre-existing
+        and filed; module alone; index guard), plus a lex-qc delta review of the
+        G2 commit.
   - [ ] T020.4 lex-lead approval
+  - Deferred P2 (file one follow-up issue at approval): `_load_server_module`
+    third copy -> conftest [1b]; handler `__globals__` message chains; ~460 MB
+    sha256 per run; per-tool exclusion rationale for start/start_module/
+    try_word; tripwire culprit attribution; `assert_success_envelope` extract;
+    error sweep checks only invalid_input.
+  - OPEN USER QUESTION (non-blocking): add pytest-randomly to the dev
+    requirements? Plans in cycles 7 and 8 assumed it. Until then the
+    random-order gate uses the scratchpad module-shuffle plugin.
 - [x] T030 [C] 4 wordform-identity (grilled 2026-12-03; dispatched cycle 4, in
       parallel with T010; APPROVED cycle 7 synthesis). Off the write path under D7(a): mock suite + lex-qc,
       no live gate. Grill narrowed the routing: scope, store build/load keys,

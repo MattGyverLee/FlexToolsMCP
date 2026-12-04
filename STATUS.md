@@ -1,5 +1,28 @@
 # Project Status
 
+### UPDATE 2026-12-03 -- arch-deepening cycle 8 synthesized: 2a landed, approval HELD -- `in_progress`
+
+- **Landed and pushed:** 8d5a105 (#478), d45840d (#479), 2d78609 (#480, the
+  resolve_property `status: "ok"` fix).
+- **Gates:** QC 88/100 APPROVE, P2 only. Module alone: 97 passed, 0 xfailed.
+  Index guard clean.
+- **T020.4 HELD**, for two reasons:
+  - Random-order failures: 5 with seed 1111 and 8 with seed 2222, all in
+    preflight_parity, canonical_intents and list_recipes. They came from an
+    ad-hoc item-level shuffle and are not bisected.
+  - /code-review raised three P1s, all confirmed:
+    - the home tripwire flakes when a live server writes there;
+    - the extras in the nested `error` are unchecked at the re-emit sites;
+    - `assert_unchanged` has the wrong label for 2 of its 3 callers.
+- **Cycle 9 plan** (tasks.md T020.3b): bisect first, read-only, using a
+  module-level shuffle, an order replay without the sweep module, and the
+  pre-2a commit 743581d. The decision rule is fixed in advance. Then the
+  test-only P1 fixes. Cycle 10 re-runs the gate, then T020.4.
+- **User question (non-blocking):** should pytest-randomly go into the dev
+  requirements? The cycle 7 and 8 plans assumed it was installed.
+- **Next pickup:** dispatch cycle 9 as written in tasks.md T020.3b. Grill
+  queue: 1b next. Item 7 still awaits `/to-spec`.
+
 ### UPDATE 2026-12-03 -- arch-deepening cycles 5-7: 1a and 4 APPROVED; 2a dispatched -- `in_progress`
 
 - **1a (T010) and 4 (T030) are APPROVED.** Cycle 5 left both CONDITIONAL.

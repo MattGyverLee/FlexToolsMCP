@@ -262,6 +262,36 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
             issue.
         - A home_tripwire hit is now a BLOCKER, because the redirect should
           make it unreachable.
+        - RESULT (synthesized 2026-12-06): GATE NOT MET.
+          - QC 91/100 APPROVE, no P0 or P1.
+          - Module alone 99/1. Seeds 1111 and 2222 failed only the #481
+            allowlist.
+          - Seed 1111 hit home_tripwire twice, the second time in a solo rerun:
+            the real `update-check.json` was rewritten.
+          - Cause: `update_check.refresh_cache` resolves `Path.home()` on load
+            and again on save, and the home-redirect monkeypatch reverts
+            between the two. The solo rerun found the real cache fresh, which
+            proves the writer loaded from a redirected home: the sweep, or
+            test_recipe_cli:117.
+          - Decision: a suite-wide opt-out in conftest under a new issue, with
+            no sweep-local fix. Reports:
+            `reviews/cycle10-T020.3c-{lex-verification,lex-qc}.md`.
+  - [ ] T020.3d cycle 11 (DISPATCHED 2026-12-06):
+        - lex-programmer, first:
+          - Open a NEW issue, "tests: suite-wide update-check opt-out".
+            - Its body attributes the thread start from `c10-s1111.order`.
+            - It notes the double resolution as context only; `src` is not
+              touched.
+          - Commit with closes #N: conftest sets `FLEXTOOLSMCP_NO_UPDATE_CHECK=1`
+            at session start, and test_update_check's autouse fixture calls
+            `delenv`.
+          - Separate commit, refs #479: site 1 checks nested `next_step`.
+        - Then lex-verification and lex-qc, in parallel:
+          - Verification: seeds 1111 then 2222, one at a time; the dumped
+            c10-s1111 order replayed; module alone; test_update_check alone;
+            the index guard.
+          - QC: a delta review.
+        - Pass bar: unchanged. A home_tripwire hit is still a BLOCKER.
   - [ ] T020.4 lex-lead approval
   - Deferred P2 (file one follow-up issue at approval): `_load_server_module`
     third copy -> conftest [1b]; handler `__globals__` message chains; ~460 MB
@@ -269,7 +299,10 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
     try_word; tripwire culprit attribution; `assert_success_envelope` extract;
     error sweep checks only invalid_input; `server.sandbox.store` left in
     sys.modules after the sweep (G1 observation, G2 skipped the teardown as
-    non-trivial; harmless today).
+    non-trivial; harmless today). Cycle 10 QC P2s added: the redirect
+    patches only modules already loaded (a late dual-spelling import binds
+    the real path); `redirect_home_constants` walk not hardened with
+    `except Exception`.
   - OPEN USER QUESTION (non-blocking): add pytest-randomly to the dev
     requirements? Plans in cycles 7 and 8 assumed it. Until then the
     random-order gate uses the scratchpad module-shuffle plugin.

@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 9,
+  "last_cycle": 10,
   "spurts_completed": 4,
   "tasks_done": [
     "T000",
@@ -53,8 +53,8 @@
         480
       ],
       "route": "direct to main, primary checkout, one commit per ticket with closes #N",
-      "gates": "mock (module-level shuffle seeds 1111/2222 via scratchpad plugin + module alone) + index guard + lex-qc + /code-review (off write path, no live gate)",
-      "status": "cycle 9 synthesized: G1 PRE-EXISTING-ONLY (no 2a leak; victims filed #481); G2 159e19b fixed P1-a/b/c + cold-start spec gap (99p/1s module, 5830p/0f full). Cycle 10 (T020.3c) dispatched: lex-verification re-gate + lex-qc delta of 159e19b, parallel.",
+      "gates": "mock (module-level shuffle seeds 1111/2222 via scratchpad plugin + module alone) + index guard + lex-qc + /code-review (off write path, no live gate); home_tripwire hit = BLOCKER; seeds run sequentially (shared real home)",
+      "status": "cycle 10 synthesized: GATE NOT MET. QC 91/100 APPROVE (P2 only); module 99/1; seeds 1111/2222 only #481 allowlist; but home_tripwire hit on seed 1111 twice (real update-check.json rewritten). Cause: update_check.refresh_cache resolves Path.home() on load AND save, home-redirect monkeypatch reverts between them (writer loaded from redirected home: sweep or test_recipe_cli:117). Decision: suite-wide FLEXTOOLSMCP_NO_UPDATE_CHECK=1 in conftest under a NEW issue, no sweep-local fix. Cycle 11 (T020.3d) dispatched: lex-programmer, then lex-verification (sequential seeds) + lex-qc delta in parallel.",
       "filed_issues": [
         481
       ]
@@ -68,7 +68,7 @@
     "473": "in-place edit of Gates 6+7"
   },
   "next_checkpoint": "Wave 1 lane B (2a) approved: T020.4",
-  "next_entry": "Synthesize cycle 10 reports (reviews/cycle10-T020.3c-lex-verification.md, cycle10-T020.3c-lex-qc.md); if green, T020.4 approval + file the deferred-P2 follow-up issue.",
+  "next_entry": "Synthesize cycle 11 reports (reviews/cycle11-T020.3d-{lex-programmer,lex-verification,lex-qc}.md); if green, T020.4 approval + file the deferred-P2 follow-up issue.",
   "grill_order": [
     "1a",
     "4",

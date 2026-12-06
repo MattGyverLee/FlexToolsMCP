@@ -1,5 +1,36 @@
 # Project Status
 
+### UPDATE 2026-12-06 -- arch-deepening cycle 10 synthesized: tripwire hit traced to the update-check thread; cycle 11 fix dispatched -- `in_progress`
+
+- **Cycle 10 gate NOT met (T020.3c).** lex-qc delta on 159e19b gave 91/100
+  APPROVE, no P0 or P1. Verification: module alone 99 passed, 1 skipped.
+  Seeds 1111 and 2222 failed only the 4 #481 allowlist tests. But seed 1111
+  hit home_tripwire, and a solo rerun of the same order hit it again: the real
+  `~/.flextoolsmcp/update-check.json` was rewritten.
+- **Cause (lex-lead analysis).** `update_check.refresh_cache` resolves
+  `Path.home()` twice, once on load and once on save, with a PyPI fetch of up
+  to 3 s between them.
+  - A daemon thread starts while a test redirects home. It loads from the
+    empty tmp cache, finds it stale, and fetches. By the time it saves, the
+    function-scoped monkeypatch has reverted, so it writes the real home.
+  - The solo rerun proves the writer loaded from a redirected home. The real
+    cache was 30 minutes old (fresh under the 24 h TTL), so a thread reading
+    the real home would have written nothing.
+  - Only two tests redirect home: the sweep's `isolated_home` and
+    `test_recipe_cli.py:117`.
+- **There is also a pre-existing hazard.** Any envelope-producing test, run
+  while the real cache is stale, fetches from PyPI and writes the real home.
+- **Decision: one suite-wide fix under a NEW issue, not a fix inside the
+  sweep.** `tests/conftest.py` sets `FLEXTOOLSMCP_NO_UPDATE_CHECK=1` at session
+  start, and `test_update_check`'s autouse fixture unsets it. The sweep and its
+  tripwire stay as they are. QC P2 site-1 nested `next_step` folds into 2a
+  (refs #479). The other two QC P2s go to the deferred-P2 follow-up.
+- **Cycle 11 (T020.3d) dispatched.** lex-programmer files the issue and lands
+  the fix. Then, in parallel: a lex-verification re-gate (seeds run one at a
+  time, never at once) and a lex-qc delta.
+- **Next pickup:** synthesize cycle 11; if it is green, the T020.4 approval
+  and the deferred-P2 follow-up issue.
+
 ### UPDATE 2026-12-06 -- arch-deepening cycle 9 synthesized: no 2a leak, P1s fixed; cycle 10 re-gate dispatched -- `in_progress`
 
 - **G1 bisect** (1742dad): PRE-EXISTING-ONLY, so 2a does not leak.

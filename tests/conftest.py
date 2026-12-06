@@ -47,6 +47,9 @@ def pytest_configure(config):
         "markers",
         "windows_only: test needs Windows (skipped when sys.platform != 'win32')",
     )
+    # Issue #482: no test may start the update-check thread (real-home write +
+    # PyPI egress). Must precede the early return below.
+    os.environ.setdefault("FLEXTOOLSMCP_NO_UPDATE_CHECK", "1")
     if os.environ.get("FLEXTOOLSMCP_LOG_DIR"):
         return
     _PYTEST_LOG_DIR = Path(tempfile.mkdtemp(prefix="flextoolsmcp_pytest_logs_"))

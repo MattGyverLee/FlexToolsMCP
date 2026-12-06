@@ -15,8 +15,13 @@ from flextoolsmcp import update_check as uc
 
 
 @pytest.fixture(autouse=True)
-def _reset_process_guards():
-    """Each test starts with the once-per-process guards cleared."""
+def _reset_process_guards(monkeypatch):
+    """Each test starts with the once-per-process guards cleared.
+
+    Also lifts the suite-wide opt-out set in conftest (#482) so these tests
+    exercise refresh and notice; the opt-out tests setenv it themselves.
+    """
+    monkeypatch.delenv(uc._ENV_OPT_OUT, raising=False)
     uc._notice_emitted = False
     uc._refresh_started = False
     yield

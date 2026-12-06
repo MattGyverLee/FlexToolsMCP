@@ -574,6 +574,14 @@ def test_isolated_home_redirects_import_time_constants(isolated_home):
     assert bk.BACKUP_ROOT == data / "backups"
 
 
+def test_update_check_is_opted_out_under_isolated_home(isolated_home):
+    """#482: conftest opts the whole suite out of update checks, so no
+    update-check thread can start (and write the real home) in the sweep."""
+    from flextoolsmcp import update_check
+
+    assert update_check.opted_out() is True
+
+
 @pytest.mark.parametrize("tool", sorted(SUCCESS_CHECKED))
 def test_valid_arguments_return_conforming_success_envelope(srv, success_env, tool):
     parsed = call(srv, tool, SUCCESS_ARGS[tool])
@@ -718,9 +726,12 @@ def test_reemit_site_ensure_next_step_keeps_envelope_and_extras(srv, isolated_ho
     before_text, site_output = calls[0]
     assert "next_step" not in json.loads(before_text)
     assert json.loads(site_output) == json.loads(result[0].text)
-    after = _assert_reemit(before_text, result[0].text, dict(refusal_fields))
+    # next_step is the added extra: it must be the same, non-empty, at the top
+    # level and in after["error"] (checked by _assert_reemit's extras loop).
+    added = json.loads(result[0].text)["next_step"]
+    assert isinstance(added, list) and added
+    after = _assert_reemit(before_text, result[0].text, dict(refusal_fields, next_step=added))
     assert after["error_code"] == "project_not_found"
-    assert isinstance(after["next_step"], list) and after["next_step"]
 
 
 def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, monkeypatch):

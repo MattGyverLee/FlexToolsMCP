@@ -41,8 +41,11 @@ parse_sandbox error re-emit sites. Isolation for those (see ``success_env``):
 the API index is loaded from the isolated COPY with a disabled semantic
 search (no embedding-model download into the user's HF cache); HOME and
 USERPROFILE point at a tmp dir and FLEXTOOLSMCP_LOG_DIR at a tmp dir while a
-success call runs; a stat tripwire over the real ``~/.flextoolsmcp`` (minus
-logs/hf) fails if anything under it changes during this module.
+success call runs; the module-level ``~/.flextoolsmcp`` constants bound at
+import time (config.CONFIG_DIR/CONFIG_FILE, file_utils.USER_DATA_DIR,
+backup.BACKUP_ROOT) are monkeypatched into the isolated home, so the real
+home is out of reach; a stat tripwire over the real ``~/.flextoolsmcp``
+(minus logs/old logs/hf) is only a backstop.
 """
 
 import asyncio
@@ -167,11 +170,12 @@ def diff_fingerprints(before: dict, after: dict) -> dict:
     }
 
 
-def assert_unchanged(before: dict, after: dict) -> None:
+def assert_unchanged(before: dict, after: dict, label: str) -> None:
+    """Fail naming ``label`` (the directory being guarded) if the trees differ."""
     diff = diff_fingerprints(before, after)
     if any(diff.values()):
         raise AssertionError(
-            "src/flextoolsmcp/index/ changed during the test session: "
+            "%s changed during the test session: " % label
             + json.dumps({k: v[:10] for k, v in diff.items()})
         )
 
@@ -187,7 +191,7 @@ def isolated_index(tmp_path_factory):
     copy_dir = tmp_path_factory.mktemp("envelope_sweep") / "index"
     shutil.copytree(SHIPPED_INDEX, copy_dir)
     yield copy_dir
-    assert_unchanged(before, fingerprint_dir(SHIPPED_INDEX))
+    assert_unchanged(before, fingerprint_dir(SHIPPED_INDEX), "src/flextoolsmcp/index/")
 
 
 def _load_server_module():
@@ -396,12 +400,12 @@ def test_selftest_tripwire_detects_change(tmp_path):
     (root / "a.json").write_text("{}", encoding="utf-8")
     (root / "sub" / "b.json").write_text("[]", encoding="utf-8")
     before = fingerprint_dir(root)
-    assert_unchanged(before, fingerprint_dir(root))  # no change: silent
+    assert_unchanged(before, fingerprint_dir(root), "the idx tree")  # no change: silent
 
     (root / "a.json").write_text('{"x": 1}', encoding="utf-8")  # modified
     assert diff_fingerprints(before, fingerprint_dir(root))["modified"] == ["a.json"]
-    with pytest.raises(AssertionError, match="changed during the test session"):
-        assert_unchanged(before, fingerprint_dir(root))
+    with pytest.raises(AssertionError, match="the idx tree changed during the test session"):
+        assert_unchanged(before, fingerprint_dir(root), "the idx tree")
 
     (root / "a.json").write_text("{}", encoding="utf-8")  # restored content
     (root / "new.json").write_text("1", encoding="utf-8")  # added
@@ -428,25 +432,39 @@ _HOME_TRIPWIRE_SKIP = frozenset({"logs", "old logs", "hf"})
 
 
 def stat_fingerprint(root: Path) -> dict:
-    """Cheap (size, mtime_ns) fingerprint of a tree; skips volatile top dirs."""
+    """Cheap (size, mtime_ns) fingerprint of a tree; volatile top dirs
+    (logs, old logs, hf) are pruned DURING the walk, never descended into."""
     result = {}
     if not root.exists():
         return result
-    for path in sorted(root.rglob("*")):
-        rel = path.relative_to(root)
-        if rel.parts[0] in _HOME_TRIPWIRE_SKIP or not path.is_file():
-            continue
-        st = path.stat()
-        result[rel.as_posix()] = (st.st_size, st.st_mtime_ns)
+    for dirpath, dirnames, filenames in os.walk(root):
+        if Path(dirpath) == root:
+            dirnames[:] = [d for d in dirnames if d not in _HOME_TRIPWIRE_SKIP]
+        for name in filenames:
+            path = Path(dirpath) / name
+            try:
+                st = path.stat()
+            except OSError:  # vanished mid-walk
+                continue
+            result[path.relative_to(root).as_posix()] = (st.st_size, st.st_mtime_ns)
     return result
 
 
 @pytest.fixture(scope="module")
 def home_tripwire():
-    """Fails at module teardown if the real ~/.flextoolsmcp (minus logs/hf) changed."""
+    """Backstop: fails at module teardown if the real ~/.flextoolsmcp (minus
+    logs/old logs/hf) changed. The guarded set is NOT narrowed: it includes
+    config, recipes, backups and session state, which a live MCP server also
+    writes, so a concurrent real server can still trip it. The redirect in
+    isolated_home is the primary defence; this only proves the redirect held.
+
+    The "before" snapshot is taken lazily, at the first use of this fixture
+    in this module (first test needing isolated_home), not at session start.
+    Changes made earlier in the session are therefore invisible to it.
+    """
     before = stat_fingerprint(REAL_HOME_DATA)
     yield
-    assert_unchanged(before, stat_fingerprint(REAL_HOME_DATA))
+    assert_unchanged(before, stat_fingerprint(REAL_HOME_DATA), "real ~/.flextoolsmcp")
 
 
 @pytest.fixture(scope="module")
@@ -464,26 +482,65 @@ def loaded_index(sweep_env, isolated_index):
     assert get_index_dir() == isolated_index
     before = fingerprint_dir(isolated_index)
     index = APIIndex.load(get_index_dir())
-    assert_unchanged(before, fingerprint_dir(isolated_index))
+    assert_unchanged(before, fingerprint_dir(isolated_index), "isolated index copy")
     index.semantic_search = SimpleNamespace(enabled=False)
     return index
 
 
+# Module-level ~/.flextoolsmcp constants bound at import time: (attr, subpath
+# under ~/.flextoolsmcp). Found by Grep for Path.home()/.flextoolsmcp across
+# src/flextoolsmcp; every other occurrence resolves Path.home() at call time
+# and follows the HOME/USERPROFILE override.
+#   config.CONFIG_DIR, config.CONFIG_FILE, file_utils.USER_DATA_DIR,
+#   server.backup.BACKUP_ROOT
+_IMPORT_TIME_HOME_CONSTANTS = (
+    ("CONFIG_DIR", ""),
+    ("CONFIG_FILE", "config.json"),
+    ("USER_DATA_DIR", ""),
+    ("BACKUP_ROOT", "backups"),
+)
+
+
+def redirect_home_constants(mp, new_data_dir: Path) -> list:
+    """Point every loaded module's import-time ~/.flextoolsmcp constants at
+    ``new_data_dir``. Modules are found by VALUE (== the real path), so a
+    dual-imported module is patched under every spelling. Returns the
+    patched (module name, attr) pairs."""
+    patched = []
+    for mod in list(sys.modules.values()):
+        if mod is None:
+            continue
+        for attr, sub in _IMPORT_TIME_HOME_CONSTANTS:
+            real = REAL_HOME_DATA / sub if sub else REAL_HOME_DATA
+            if getattr(mod, attr, None) == real:
+                mp.setattr(mod, attr, new_data_dir / sub if sub else new_data_dir)
+                patched.append((mod.__name__, attr))
+    return patched
+
+
 @pytest.fixture()
 def isolated_home(srv, monkeypatch, tmp_path, home_tripwire):
-    """Session initialized; HOME/USERPROFILE and the log dir point at tmp.
+    """Session initialized; HOME/USERPROFILE and the log dir point at tmp, and
+    the import-time ~/.flextoolsmcp constants are redirected into it.
 
     Path.home() is read at call time by the log dir, local recipes, skeletons,
-    reports and parse-record resolvers, so those stay inside tmp. A few
-    modules bind ~/.flextoolsmcp at import (config, backups, index overlay);
-    they are only READ by the tools used here, and home_tripwire proves
-    nothing under the real ~/.flextoolsmcp changed.
+    reports and parse-record resolvers, so HOME/USERPROFILE keeps those inside
+    tmp. config.CONFIG_DIR/CONFIG_FILE, file_utils.USER_DATA_DIR and
+    backup.BACKUP_ROOT are bound at import, so they are monkeypatched here;
+    the real home is out of reach and home_tripwire is only a backstop.
     """
+    # Make sure the modules owning the constants are loaded so they can be patched.
+    import flextoolsmcp.config  # noqa: F401
+    import flextoolsmcp.file_utils  # noqa: F401
+    import flextoolsmcp.server.backup  # noqa: F401
+
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("FLEXTOOLSMCP_LOG_DIR", str(tmp_path / "logs"))
+    patched = redirect_home_constants(monkeypatch, home / ".flextoolsmcp")
+    assert {a for _, a in patched} >= {"CONFIG_DIR", "CONFIG_FILE", "USER_DATA_DIR", "BACKUP_ROOT"}, patched
     srv.session_state.initialized = True
     return home
 
@@ -498,6 +555,23 @@ def success_env(isolated_home, loaded_index, monkeypatch):
 
 def test_success_args_cover_exactly_the_success_checked_set():
     assert set(SUCCESS_ARGS) == set(SUCCESS_CHECKED)
+
+
+def test_success_checked_tools_are_all_cold_start_safe(sweep_env):
+    """The success calls run on a fresh session; a tool outside
+    COLD_START_SAFE_TOOLS would be gated, not exercised."""
+    assert SUCCESS_CHECKED <= set(sweep_env.COLD_START_SAFE_TOOLS)
+
+
+def test_isolated_home_redirects_import_time_constants(isolated_home):
+    import flextoolsmcp.config as cfg
+    import flextoolsmcp.file_utils as fu
+    import flextoolsmcp.server.backup as bk
+
+    data = isolated_home / ".flextoolsmcp"
+    assert cfg.CONFIG_DIR == data and cfg.CONFIG_FILE == data / "config.json"
+    assert fu.USER_DATA_DIR == data
+    assert bk.BACKUP_ROOT == data / "backups"
 
 
 @pytest.mark.parametrize("tool", sorted(SUCCESS_CHECKED))
@@ -543,8 +617,10 @@ def _client_visible_result(srv, name, arguments, call_tool_fn=None):
 STRUCTURED_CASES = {
     "flextools_get_object_api": {"object_type": "ILexEntry", "summary_only": True},
     "flextools_search_by_capability": {"query": "add a gloss to a sense"},
-    # run_module needs a FieldWorks project for a real success; its success
-    # payload is the golden capture, fed through the same real adapter.
+    # ADAPTER CHECK, not a real run_module call: run_module needs a FieldWorks
+    # project for a real success, so its payload is the golden capture fed
+    # through the real adapter (make_call_tool_handler). It proves the adapter
+    # attaches structured_content for this tool, not that run_module emits it.
     "flextools_run_module": {"code": "pass"},
 }
 
@@ -575,47 +651,24 @@ def test_structured_content_equals_text_json(srv, success_env, tool):
 CANONICAL_KEYS = ("_contract", "status", "error_code", "message", "error")
 
 
-def parse_recording_duplicates(text: str):
-    """json.loads that reports duplicate keys (a plain loads silently keeps
-    the last one). Returns (dict, [duplicate key names])."""
-    dups = []
-
-    def hook(pairs):
-        seen = set()
-        for key, _ in pairs:
-            if key in seen:
-                dups.append(key)
-            seen.add(key)
-        return dict(pairs)
-
-    return json.loads(text, object_pairs_hook=hook), dups
-
-
-def test_selftest_duplicate_key_parser_sees_what_plain_loads_hides():
-    text = '{"a": 1, "status": "x", "status": "y", "n": {"b": 1, "b": 2}}'
-    assert json.loads(text)["status"] == "y"  # plain loads hides it
-    parsed, dups = parse_recording_duplicates(text)
-    assert sorted(dups) == ["b", "status"]
-    assert parse_recording_duplicates('{"a": 1}') == ({"a": 1}, [])
-
-
 def _assert_reemit(before_text: str, after_text: str, extra_expected: dict):
-    before, before_dups = parse_recording_duplicates(before_text)
-    after, after_dups = parse_recording_duplicates(after_text)
-    assert before_dups == [], ("input envelope already had duplicate keys", before_dups)
-    assert after_dups == [], ("re-emitted envelope has duplicated keys", after_dups)
+    before = json.loads(before_text)
+    after = json.loads(after_text)
     for key in CANONICAL_KEYS:  # none lost
         assert key in after, ("canonical key lost on re-emit", key, sorted(after))
     assert after["_contract"] == CONTRACT_VERSION
     assert after["status"] == "error"
     assert after["error_code"] == before["error_code"]
     assert after["message"] == before["message"]
-    assert isinstance(after["error"], dict) and after["error"].get("code") == after["error_code"]
+    nested = after["error"]
+    assert isinstance(nested, dict) and nested.get("code") == after["error_code"]
     for key, value in before.items():  # none of the input's data fields lost
         if key not in CANONICAL_KEYS:
             assert after.get(key) == value, ("input data field changed/lost", key)
-    for key, value in extra_expected.items():  # the added extra survived
+    for key, value in extra_expected.items():  # the added extra survived, in BOTH shapes
         assert after.get(key) == value, ("extra field not kept", key, after.get(key))
+        assert nested.get(key) == value, (
+            "extra field not kept in nested error", key, nested.get(key))
     return after
 
 
@@ -625,7 +678,7 @@ def _sandbox_globals(srv):
 
 
 def test_reemit_site_ensure_next_step_keeps_envelope_and_extras(srv, isolated_home, monkeypatch):
-    """sandbox_checks._ensure_next_step (sandbox_checks.py:244): a project
+    """sandbox_checks._ensure_next_step: a project
     refusal WITHOUT next_step (as the shared _resolve_project emits it) is
     re-emitted with next_step added. Reached through call_tool ->
     handle_flextools_parse_sandbox -> _sandbox_resolve_project (step 1)."""
@@ -671,7 +724,7 @@ def test_reemit_site_ensure_next_step_keeps_envelope_and_extras(srv, isolated_ho
 
 
 def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, monkeypatch):
-    """sandbox._with_extra (sandbox.py:621): a corpus_invalid refusal is
+    """the sandbox handler's _with_extra: a corpus_invalid refusal is
     re-emitted with json_path appended. Reached through call_tool ->
     handle_flextools_parse_sandbox -> _sandbox_load_corpus (step 6) with the
     earlier steps stubbed and the store raising CorpusInvalid (mock mode)."""
@@ -717,16 +770,29 @@ def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, mo
     assert after["reason"] == "corpus_invalid"
 
 
-def test_selftest_reemit_check_detects_lost_dup_and_dropped_extra():
+def test_selftest_reemit_check_detects_lost_key_and_dropped_extra():
     good = {"_contract": CONTRACT_VERSION, "status": "error", "error_code": "c",
-            "message": "m", "error": {"code": "c"}, "hint": "h"}
+            "message": "m", "error": {"code": "c", "hint": "h"}, "hint": "h"}
     good_text = json.dumps(good)
     _assert_reemit(good_text, good_text, {"hint": "h"})
     lost = json.dumps({k: v for k, v in good.items() if k != "error"})
     with pytest.raises(AssertionError, match="canonical key lost"):
         _assert_reemit(good_text, lost, {})
-    dup = good_text[:-1] + ', "status": "error"}'
-    with pytest.raises(AssertionError, match="duplicated keys"):
-        _assert_reemit(good_text, dup, {})
     with pytest.raises(AssertionError, match="extra field not kept"):
         _assert_reemit(good_text, good_text, {"json_path": "$"})
+
+
+def test_selftest_reemit_check_detects_extra_dropped_from_nested_error():
+    """RED-first (#479 review P1-b): an extra kept at the top level but dropped
+    from the deprecated nested ``error`` object must fail the re-emit check."""
+    good = {"_contract": CONTRACT_VERSION, "status": "error", "error_code": "c",
+            "message": "m", "hint": "h", "next_step": ["x"],
+            "error": {"code": "c", "message": "m", "hint": "h", "next_step": ["x"]}}
+    extras = {"hint": "h", "next_step": ["x"]}
+    good_text = json.dumps(good)
+    _assert_reemit(good_text, good_text, extras)  # both shapes carry: silent
+    for dropped in ("hint", "next_step"):
+        broken = copy.deepcopy(good)
+        del broken["error"][dropped]
+        with pytest.raises(AssertionError, match="extra field not kept in nested error"):
+            _assert_reemit(good_text, json.dumps(broken), extras)

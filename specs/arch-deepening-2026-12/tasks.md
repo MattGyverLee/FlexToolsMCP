@@ -159,7 +159,38 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
           a spec gap. The duplicate-key check cannot fail on json.dumps output.
         - P1-c: `assert_unchanged` hard-codes "src/flextoolsmcp/index/" but is
           reused by `home_tripwire` and `loaded_index`.
-  - [ ] T020.3b cycle 9 (lex-lead decision, cycle-8 synthesis). Two groups, run
+  - [x] T020.3b cycle 9 DONE (synthesized 2026-12-06).
+        - G1 (reviews/cycle9-G1-lex-verification.md, 1742dad):
+          - Verdict PRE-EXISTING-ONLY: no 2a leak, no BLOCKER.
+          - Every module-level victim still fails without the sweep items and
+            at 743581d: canonical_intents x1 and list_recipes x3. So do the
+            item-level victims (preflight_parity x4).
+          - Polluters: test_tool_poisoning_regression.py leaves the kernel
+            api_index installed, which breaks canonical_intents. Local-recipe
+            state from test_local_recipes.py breaks list_recipes. The
+            preflight_parity polluter is not bisected.
+          - Filed as needs-triage #481.
+          - The "zero module-level failures" bar was not met, but the decision
+            rule makes those failures non-blocking.
+          - Observation: `server.sandbox.store` stays in sys.modules after the
+            sweep. No test fails from it.
+        - G2 (reviews/cycle9-G2-lex-programmer.md, 159e19b, refs #479,
+          test-only):
+          - P1-a: `redirect_home_constants` patches CONFIG_DIR, CONFIG_FILE,
+            USER_DATA_DIR and BACKUP_ROOT by value. The tripwire is not
+            narrowed and is now a backstop. logs/old logs/hf are pruned at the
+            root.
+          - P1-b: the nested-extra self-test was red first (DID NOT RAISE).
+            The dup-key check is deleted.
+          - P1-c: `assert_unchanged` takes a label.
+          - Spec gap closed: `SUCCESS_CHECKED <= COLD_START_SAFE_TOOLS`.
+          - Doc items done.
+          - Counts: module 99 passed, 1 skipped (zero-param skip). Full
+            non-flex suite 5830 passed, 4 skipped, 0 failed (default order).
+          - Skipped: the `server.sandbox.store` teardown (moved to Deferred P2
+            below).
+        Plan as dispatched:
+        Two groups, run
         in SEQUENCE, never in parallel: both use the real ~/.flextoolsmcp, and
         the bisect's full runs would trip P1-a in the programmer's runs.
         - G1 lex-verification, bisect, read-only:
@@ -217,16 +248,28 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
           - Fix the G1 leak if G1 blames 2a.
           - Leave `_load_server_module` to conftest, message chains, and the
             hashing runtime to 1b / a follow-up issue.
-  - [ ] T020.3c cycle 10: lex-verification re-gate (module-level shuffle,
-        seeds 1111/2222, 0 failed OR only the failures G1 proved pre-existing
-        and filed; module alone; index guard), plus a lex-qc delta review of the
-        G2 commit.
+  - [ ] T020.3c cycle 10 (DISPATCHED 2026-12-06, one parallel group):
+        lex-verification re-gate plus a lex-qc delta review of 159e19b.
+        - Re-gate: module-level shuffle at seeds 1111 and 2222; module alone
+          (expect 99 passed, 1 skipped); index guard.
+        - Pass bar: 0 failed, or only the #481 allowlist by exact nodeid, which
+          MAY fail but need not. 159e19b changed the sweep's item count, so the
+          seed orders differ from G1's.
+        - Any failure NOT on the allowlist: replay the order without the sweep.
+          - Passes there: a 2a leak and a BLOCKER.
+          - Still fails: rerun once. A one-off in an async/process test, after
+            the machine slept, is noise. Otherwise it is pre-existing: draft an
+            issue.
+        - A home_tripwire hit is now a BLOCKER, because the redirect should
+          make it unreachable.
   - [ ] T020.4 lex-lead approval
   - Deferred P2 (file one follow-up issue at approval): `_load_server_module`
     third copy -> conftest [1b]; handler `__globals__` message chains; ~460 MB
     sha256 per run; per-tool exclusion rationale for start/start_module/
     try_word; tripwire culprit attribution; `assert_success_envelope` extract;
-    error sweep checks only invalid_input.
+    error sweep checks only invalid_input; `server.sandbox.store` left in
+    sys.modules after the sweep (G1 observation, G2 skipped the teardown as
+    non-trivial; harmless today).
   - OPEN USER QUESTION (non-blocking): add pytest-randomly to the dev
     requirements? Plans in cycles 7 and 8 assumed it. Until then the
     random-order gate uses the scratchpad module-shuffle plugin.

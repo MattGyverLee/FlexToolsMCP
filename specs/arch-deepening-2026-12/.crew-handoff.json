@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 8,
+  "last_cycle": 9,
   "spurts_completed": 4,
   "tasks_done": [
     "T000",
@@ -40,7 +40,8 @@
     "T030",
     "T020.1",
     "T020.2",
-    "T020.2b"
+    "T020.2b",
+    "T020.3b"
   ],
   "in_flight": {
     "T020": {
@@ -53,7 +54,10 @@
       ],
       "route": "direct to main, primary checkout, one commit per ticket with closes #N",
       "gates": "mock (module-level shuffle seeds 1111/2222 via scratchpad plugin + module alone) + index guard + lex-qc + /code-review (off write path, no live gate)",
-      "status": "cycle 8 synthesized: 8d5a105/d45840d/2d78609 landed; QC 88 APPROVE; 3 code-review P1s confirmed; random-order failures unbisected. Cycle 9 planned in tasks.md T020.3b (G1 bisect THEN G2 P1 fixes, sequential)."
+      "status": "cycle 9 synthesized: G1 PRE-EXISTING-ONLY (no 2a leak; victims filed #481); G2 159e19b fixed P1-a/b/c + cold-start spec gap (99p/1s module, 5830p/0f full). Cycle 10 (T020.3c) dispatched: lex-verification re-gate + lex-qc delta of 159e19b, parallel.",
+      "filed_issues": [
+        481
+      ]
     }
   },
   "gate_labels_1a": {
@@ -64,7 +68,7 @@
     "473": "in-place edit of Gates 6+7"
   },
   "next_checkpoint": "Wave 1 lane B (2a) approved: T020.4",
-  "next_entry": "Dispatch cycle 9 exactly as tasks.md T020.3b: G1 lex-verification bisect (module-level shuffle, order replay minus test_envelope_sweep, 743581d worktree), THEN G2 lex-programmer P1-a/b/c fixes; then cycle 10 re-gate + qc delta, then T020.4.",
+  "next_entry": "Synthesize cycle 10 reports (reviews/cycle10-T020.3c-lex-verification.md, cycle10-T020.3c-lex-qc.md); if green, T020.4 approval + file the deferred-P2 follow-up issue.",
   "grill_order": [
     "1a",
     "4",
@@ -89,7 +93,7 @@
     "current": "cdf1c83",
     "delta": "c1c751f..9b0ecd2 (92 commits)"
   },
-  "updated": "2026-12-03",
+  "updated": "2026-12-06",
   "approved": {
     "T010": "APPROVED 2026-12-03 (cycle 6 reports)",
     "T030": "APPROVED 2026-12-03 (cycle 6 reports)"

@@ -1,5 +1,31 @@
 # Project Status
 
+### UPDATE 2026-12-06 -- arch-deepening cycle 9 synthesized: no 2a leak, P1s fixed; cycle 10 re-gate dispatched -- `in_progress`
+
+- **G1 bisect** (1742dad): PRE-EXISTING-ONLY, so 2a does not leak.
+  - It ran a module-level shuffle at seeds 1111-4444. The canonical_intents
+    and list_recipes x3 victims still fail with the sweep removed and at
+    743581d. So do the item-level preflight_parity x4.
+  - Polluters found: the poisoning test's kernel api_index, and local-recipe
+    state. Filed as needs-triage #481; not a T020 blocker.
+- **G2 P1 fixes** (159e19b, test-only, refs #479):
+  - The home constants are now redirected, so the tripwire is a backstop.
+  - The nested `error` extras are checked at both re-emit sites (red-first).
+  - `assert_unchanged` takes a label.
+  - `SUCCESS_CHECKED <= COLD_START_SAFE_TOOLS` is asserted.
+  - Counts: module 99 passed, 1 skipped; full non-flex suite 5830 passed,
+    0 failed.
+  - The `server.sandbox.store` teardown is deferred to the T020 follow-up
+    issue.
+- **Cycle 10 (T020.3c) dispatched**: a lex-verification re-gate (module
+  shuffle at seeds 1111 and 2222, module alone, index guard) and a lex-qc
+  delta review of 159e19b. Failures on the #481 allowlist do not block. A
+  home_tripwire hit or a 2a leak does.
+- **Next pickup:** synthesize cycle 10, then the T020.4 approval and the
+  follow-up issue for the deferred P2s. pytest-randomly is still an open,
+  non-blocking user question. Grill queue: 1b next. Item 7 still awaits
+  `/to-spec`.
+
 ### UPDATE 2026-12-03 -- arch-deepening cycle 8 synthesized: 2a landed, approval HELD -- `in_progress`
 
 - **Landed and pushed:** 8d5a105 (#478), d45840d (#479), 2d78609 (#480, the

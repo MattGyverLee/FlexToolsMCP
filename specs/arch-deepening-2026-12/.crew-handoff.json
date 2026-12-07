@@ -1,8 +1,8 @@
 {
   "feature": "arch-deepening-2026-12",
-  "status": "in_progress",
-  "last_cycle": 10,
-  "spurts_completed": 4,
+  "status": "needs_human",
+  "last_cycle": 11,
+  "spurts_completed": 5,
   "tasks_done": [
     "T000",
     "T000b",
@@ -41,25 +41,13 @@
     "T020.1",
     "T020.2",
     "T020.2b",
-    "T020.3b"
+    "T020.3b",
+    "T020.3",
+    "T020.3c",
+    "T020.3d",
+    "T020.4",
+    "T020"
   ],
-  "in_flight": {
-    "T020": {
-      "item": "2a",
-      "lane": "B",
-      "tickets": [
-        478,
-        479,
-        480
-      ],
-      "route": "direct to main, primary checkout, one commit per ticket with closes #N",
-      "gates": "mock (module-level shuffle seeds 1111/2222 via scratchpad plugin + module alone) + index guard + lex-qc + /code-review (off write path, no live gate); home_tripwire hit = BLOCKER; seeds run sequentially (shared real home)",
-      "status": "cycle 10 synthesized: GATE NOT MET. QC 91/100 APPROVE (P2 only); module 99/1; seeds 1111/2222 only #481 allowlist; but home_tripwire hit on seed 1111 twice (real update-check.json rewritten). Cause: update_check.refresh_cache resolves Path.home() on load AND save, home-redirect monkeypatch reverts between them (writer loaded from redirected home: sweep or test_recipe_cli:117). Decision: suite-wide FLEXTOOLSMCP_NO_UPDATE_CHECK=1 in conftest under a NEW issue, no sweep-local fix. Cycle 11 (T020.3d) dispatched: lex-programmer, then lex-verification (sequential seeds) + lex-qc delta in parallel.",
-      "filed_issues": [
-        481
-      ]
-    }
-  },
   "gate_labels_1a": {
     "13": "nested_unit_of_work",
     "14": "hvo_literal_write_risk",
@@ -67,8 +55,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "Wave 1 lane B (2a) approved: T020.4",
-  "next_entry": "Synthesize cycle 11 reports (reviews/cycle11-T020.3d-{lex-programmer,lex-verification,lex-qc}.md); if green, T020.4 approval + file the deferred-P2 follow-up issue.",
+  "next_checkpoint": "Wave 2 entry: item 1b grilled (T040), then design-it-twice + /to-spec + /to-tickets",
+  "next_entry": "Wave 1 complete. User runs /grill-with-docs on item 1b (preflight-module) with the main session; no Wave 2 dispatch until a Gate-log row is complete (D0).",
   "grill_order": [
     "1a",
     "4",
@@ -93,10 +81,11 @@
     "current": "cdf1c83",
     "delta": "c1c751f..9b0ecd2 (92 commits)"
   },
-  "updated": "2026-12-06",
+  "updated": "2026-12-07",
   "approved": {
     "T010": "APPROVED 2026-12-03 (cycle 6 reports)",
-    "T030": "APPROVED 2026-12-03 (cycle 6 reports)"
+    "T030": "APPROVED 2026-12-03 (cycle 6 reports)",
+    "T020": "APPROVED 2026-12-07 (cycle 11 synthesis; #478 #479 #480 #482 closed)"
   },
   "blocked": {
     "T050": "item 7 grilled; awaiting the user's /to-spec then /to-tickets; no dispatch until tickets exist (D0)"
@@ -111,6 +100,13 @@
     "2b"
   ],
   "open_user_questions": [
-    "Add pytest-randomly to dev requirements? (cycles 7-8 plans assumed it; non-blocking)"
-  ]
+    "Add pytest-randomly to dev requirements? (cycles 7-8 plans assumed it; non-blocking)",
+    "Triage #481 and #483 (both needs-triage; non-blocking)"
+  ],
+  "filed_issues": {
+    "481": "order-dependent mock victims (needs-triage, open)",
+    "482": "suite-wide update-check opt-out (closed by fa1a90f)",
+    "483": "T020 deferred-P2 follow-up (needs-triage, open)"
+  },
+  "blocker": "Wave 2 needs the user: grill 1b (next in grill order), and /to-spec + /to-tickets for item 7 (T050). D0 forbids dispatch until then."
 }

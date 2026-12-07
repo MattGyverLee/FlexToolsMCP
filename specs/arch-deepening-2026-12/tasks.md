@@ -116,8 +116,9 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
     bare-boolean `_run` args, define-before-use) [1b characterization];
     `TEST_TEST_seed_*` doubled prefix [1b]; correct #473's issue text
     (edit-in-place, not next Gate label) [main session, gh comment].
-- [ ] T020 [B] 2a envelope-conformance (TEST-ONLY; grilled 2026-12-03;
-      dispatched cycle 7). E3 fix = session-scoped isolated-index fixture via
+- [x] T020 [B] 2a envelope-conformance (TEST-ONLY; grilled 2026-12-03;
+      dispatched cycle 7; APPROVED cycle 11 synthesis 2026-12-07; #478 #479
+      #480 #482 closed; deferred P2s in #483). E3 fix = session-scoped isolated-index fixture via
       the existing `FLEXTOOLSMCP_INDEX_DIR` override + fingerprint tripwire on
       `src/flextoolsmcp/index/`; no production change (kill switch stays with
       7). Route: direct to `main` from the primary checkout, one commit per
@@ -139,12 +140,12 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         TEST-ONLY scope. It is admitted because it repairs a defect against
         the existing TOOL-CONTRACT.md:20 guarantee and changes no contract.
         Same gates as T020 (mock + lex-qc + /code-review); not the fast path.
-  - Deferred P2 [2a follow-up, doc only]: TOOL-CONTRACT.md says success
+  - Deferred P2 [2a follow-up, doc only; FILED as #483 section C]: TOOL-CONTRACT.md says success
     `status` is `"ok"`, but `flextools_start` returns `"session_initialized"`
     (pinned by test_issue318 / test_start_envelope) and `refresh_indexes`
     returns `"partial"` (USAGE.md:81). Document the deliberate non-"ok"
     success statuses; no behaviour change.
-  - [ ] T020.3 (cycle 8 ran; not closed): QC 88/100 APPROVE (P2 only); module alone 97/1/0,
+  - [x] T020.3 (cycle 8 ran; closed by T020.3b-3d): QC 88/100 APPROVE (P2 only); module alone 97/1/0,
         index guard clean, self-tests pass. NOT met: "0 failed x2 random
         order". pytest-randomly is NOT installed. The verifier used an ad-hoc
         ITEM-level shuffle: seed 1111 failed 5, seed 2222 failed 8, all in
@@ -248,7 +249,7 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
           - Fix the G1 leak if G1 blames 2a.
           - Leave `_load_server_module` to conftest, message chains, and the
             hashing runtime to 1b / a follow-up issue.
-  - [ ] T020.3c cycle 10 (DISPATCHED 2026-12-06, one parallel group):
+  - [x] T020.3c cycle 10 (ran 2026-12-06, one parallel group; gate not met, fixed in 3d):
         lex-verification re-gate plus a lex-qc delta review of 159e19b.
         - Re-gate: module-level shuffle at seeds 1111 and 2222; module alone
           (expect 99 passed, 1 skipped); index guard.
@@ -276,7 +277,54 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
           - Decision: a suite-wide opt-out in conftest under a new issue, with
             no sweep-local fix. Reports:
             `reviews/cycle10-T020.3c-{lex-verification,lex-qc}.md`.
-  - [ ] T020.3d cycle 11 (DISPATCHED 2026-12-06):
+  - [x] T020.3d cycle 11 (ran 2026-12-06; synthesized 2026-12-07; GATE MET):
+        - RESULT:
+          - Programmer: filed #482. fa1a90f (closes #482): conftest sets
+            `FLEXTOOLSMCP_NO_UPDATE_CHECK=1` via setdefault, before the
+            LOG_DIR early return. test_update_check's autouse fixture calls
+            delenv. The sweep adds a regression test that `opted_out()` is
+            True under `isolated_home`. d721275 (refs #479): site 1 checks
+            the nested `next_step`.
+            - `git diff --stat 15f72fe d721275` touches only
+              tests/conftest.py, tests/test_envelope_sweep.py and
+              tests/test_update_check.py. src/ is untouched.
+            - Attribution is undecidable statically: the thread started in
+              the sweep or in one of about 151 earlier items.
+              test_recipe_cli is excluded. The fix covers both cases.
+          - QC: 93/100 APPROVE, no P0 or P1. Its two P2s are in #483
+            (sections A and B).
+          - Verification: lex-verification's report FILE WAS NEVER WRITTEN.
+            lex-lead read the raw scratchpad logs, which are session-local,
+            so the exact lines are recorded here.
+            - The three runs were chained one after another (c11chain.sh):
+              - replay of the c10-s1111 order: diffed, it is identical to
+                that order plus exactly the one new sweep item;
+                `4 failed, 5827 passed, 4 skipped, 120 deselected`
+              - module shuffle seed 1111: the same counts
+              - module shuffle seed 2222: the same counts
+            - Each run failed only the 4 #481 allowlist nodeids:
+              - list_recipes `TestListRecipesFilters::test_source_local_only`
+              - list_recipes `TestListRecipesFilters::test_source_all`
+              - list_recipes `TestListSkeletonsAlias::test_alias_shape_and_deprecation`
+              - canonical_intents `TestCanonicalIntents::test_rows_are_flagged_and_ready_to_import`
+            - No run had an `error` count, so there was no home_tripwire
+              teardown ERROR.
+            - The real `~/.flextoolsmcp/update-check.json` mtime was still
+              2026-12-06 01:13:03 after every run. lex-lead re-checked it on
+              2026-12-07.
+            - Full suite in default order (main session): 5831 passed,
+              4 skipped, 0 failed.
+            - Index guard: empty, re-checked by lex-lead after all runs.
+            - Covered, not run separately: "module alone" and
+              "test_update_check alone". The programmer's three-file run
+              (sweep + update_check + recipe_cli) gave 140 passed, 1 skipped,
+              0 failed, and neither module failed in any full run.
+              Non-blocking.
+          - Lease note: fa1a90f edited tests/conftest.py, outside the 2a
+            lease (isolated-index fixture only). It was admitted under #482
+            as a suite-wide fix. T040 (1b) plans to move `_load_server_module`
+            into conftest too (#483 A), so coordinate there.
+        Plan as dispatched:
         - lex-programmer, first:
           - Open a NEW issue, "tests: suite-wide update-check opt-out".
             - Its body attributes the thread start from `c10-s1111.order`.
@@ -292,8 +340,23 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
             the index guard.
           - QC: a delta review.
         - Pass bar: unchanged. A home_tripwire hit is still a BLOCKER.
-  - [ ] T020.4 lex-lead approval
-  - Deferred P2 (file one follow-up issue at approval): `_load_server_module`
+  - [x] T020.4 lex-lead approval: APPROVED 2026-12-07 (cycle 11 synthesis).
+        - Gates:
+          - mock: module-level shuffle seeds 1111 and 2222 plus the c10
+            replay. Only the #481 allowlist failed, and there was no tripwire
+            hit.
+          - index guard: clean.
+          - lex-qc: cycle 8 88/100, cycle 10 91/100, cycle 11 93/100, all
+            APPROVE.
+          - /code-review: ran on the cycle 8 diff. Its three P1s were fixed
+            in 159e19b and confirmed by the cycle 10 lex-qc delta. Later
+            deltas (159e19b, fa1a90f, d721275) were reviewed by lex-qc only;
+            no full /code-review was run on the final diff. Accepted because
+            every change after cycle 8 is test-only and small.
+          - live gate: none (off the write path).
+        - Follow-up issue: #483.
+  - Deferred P2 (FILED as #483 at approval; #483 also carries the cycle 11
+    QC P2s and the doc-only item above): `_load_server_module`
     third copy -> conftest [1b]; handler `__globals__` message chains; ~460 MB
     sha256 per run; per-tool exclusion rationale for start/start_module/
     try_word; tripwire culprit attribution; `assert_success_envelope` extract;

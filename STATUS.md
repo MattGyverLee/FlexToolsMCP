@@ -1,5 +1,44 @@
 # Project Status
 
+### UPDATE 2026-12-07 -- arch-deepening cycle 11 synthesized: T020 (2a) APPROVED, Wave 1 complete; follow-up #483 filed -- `needs_human`
+
+- **Cycle 11 gate MET (T020.3d).**
+  - fa1a90f (closes #482): `tests/conftest.py` sets
+    `FLEXTOOLSMCP_NO_UPDATE_CHECK=1` for the whole suite, and
+    test_update_check unsets it.
+  - d721275 (refs #479): the site-1 nested `next_step` check.
+  - Nothing under src/ changed.
+  - lex-qc: 93/100 APPROVE, no P0 or P1.
+  - Verification ran the cycle-10 seed-1111 order replayed, then module
+    shuffles at seeds 1111 and 2222, one after another. Each run had
+    5827 passed and 4 failed, and the 4 failures are exactly the #481
+    allowlist.
+  - No run had a tripwire error, and the real `update-check.json` mtime
+    stayed at Dec 6 01:13 throughout.
+  - The default-order full suite gave 5831 passed and 0 failed. The index
+    guard is clean.
+- **lex-verification's report file was never written.** lex-lead approved
+  on the raw scratchpad run logs and recorded the exact summary lines in
+  tasks.md T020.3d.
+- **T020.4: APPROVED.** #478, #479, #480 and #482 are closed.
+  - /code-review covered the cycle 8 diff.
+  - The later test-only deltas got lex-qc reviews only. This is noted in
+    tasks.md.
+- **#483 filed** (needs-triage). It holds every deferred T020 P2:
+  - A: 2a sweep items, including the cycle 11 site-1 independent-expectation
+    P2.
+  - B: #482 scope, the conftest `setdefault` P2. A pointer comment was added
+    on #482.
+  - C: the doc-only TOOL-CONTRACT note on non-"ok" success statuses. It
+    qualifies for the fast path.
+- **Wave 1 is complete** (T010, T020, T030).
+- **Next pickup (needs the user):** grill item 1b (T040, preflight-module)
+  with `/grill-with-docs`, then design-it-twice, `/to-spec` and
+  `/to-tickets`. Item 7 (T050) still needs `/to-spec` and `/to-tickets`.
+- D0 blocks every Wave 2 dispatch until those steps are done.
+- Non-blocking: should pytest-randomly go into the dev requirements, and
+  triage #481 and #483.
+
 ### UPDATE 2026-12-06 -- arch-deepening cycle 10 synthesized: tripwire hit traced to the update-check thread; cycle 11 fix dispatched -- `in_progress`
 
 - **Cycle 10 gate NOT met (T020.3c).** lex-qc delta on 159e19b gave 91/100

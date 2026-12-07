@@ -217,7 +217,7 @@ the gate, the lanes still implement in parallel.
 | item | Wave 0 report | Wave 0 verdict | grilled | design-it-twice | tickets (ready-for-agent) |
 |---|---|---|---|---|---|
 | 1a | T001 (+T004) | STILL REAL: 4 false-pass gates + undiscovered_entity read-only false failure (5 total) | 2026-12-02 | n/a (Q2) | #469 (P-A1), #470 (parity test + nested_uow), #471 (hvo/addcustomfield; blk #470), #472 (getall; blk #470), #473 (undiscovered_entity; blk #470), #474 (P-A2; blk #469) |
-| 1b | T001 | STILL REAL; 3rd mirror (evals preflight_runner) in scope | 2026-12-07 | required; pending | pending design-it-twice, then /to-spec, then /to-tickets |
+| 1b | T001 | STILL REAL; 3rd mirror (evals preflight_runner) in scope | 2026-12-07 | 2026-12-07: hybrid of minimal + ports + common-caller (ADR-0001) | pending /to-spec, then /to-tickets |
 | 2a | T005 | TEST-ONLY: no non-conforming tool; no sweep test exists | 2026-12-03 | n/a | #478 (isolated index + tripwire + error-path sweep), #479 (success path + structured output + sandbox re-emit; blk #478) |
 | 2b | T005, T006a | SCOPE CHANGED: per-handler stamping half-adopted; call_tool re-parses 2x | -- | n/a | -- |
 | 3 | T006a (+T004) | STILL REAL: 4 open impls, 28 fake-RESULT_JSON tests | -- | see Q1 | -- |
@@ -477,6 +477,57 @@ behaviour and contract. The interface shape is left to design-it-twice.
   - The #483 items, except moving `_load_server_module` into conftest.
 - **Route:** design-it-twice (about three interface shapes within these
   limits), then `/to-spec`, then `/to-tickets`.
+
+**Design-it-twice 2026-12-07 (user accepted the recommended hybrid).** Four
+designs were drafted: minimal, flexible, common-caller, and ports & adapters.
+The hybrid takes parts from three of them; the flexible design was not used.
+The decision and the rejected options are in
+`docs/adr/0001-shared-preflight-module.md`. Summary:
+- **Package `server/preflight/`.** The detectors stay in validators.py.
+- **One entry point, `preflight(request, env) -> report`** (from minimal).
+  Auto-fix is inside the call, switched on by `request.auto_fix`. The evals
+  runner passes `auto_fix=False`.
+- **Ports** (from ports & adapters):
+  - A read-only `SessionView` protocol with no write methods, so #49 is
+    enforced by the type.
+  - `HostProbe` with three reads (`server_health`, `per_operation_uow`,
+    `stateless_mode`), with `LiveHost` and `StaticHost` adapters.
+  - `effects.py` is the only code that writes the session, and only RM
+    imports it.
+  - The API index is a pass-through value, not a port.
+- **Rendering** (from common-caller):
+  - Each gate outcome carries a verdict, a validate_only check and an RM
+    rejection, all built lazily.
+  - RM applies effects up to and including the first reject, then calls
+    `rejection.render(op_id, session_summary)`.
+  - RM and VO share one `request_from_args` factory, so VO's "would
+    auto-fix" predictions match RM.
+- **Not used (from flexible):** string-keyed views, the fixer registry, and
+  `only=`.
+- **Effect prefix rule** (all four designs reached it on their own): RM
+  applies the effects of every gate up to and including the first reject,
+  matching today's short-circuit. This covers read-only auto-discovery
+  grants surviving a later reject, and the casting-warn success signal.
+- **RM warning order** is a second, explicit order (`RM_WARNING_ORDER`). A
+  new gate that can warn adds a key there.
+- **D1, accepted:** the recheck after a casting fix now uses the full
+  casting decision, including the typo merge, not just
+  `_detect_casting_needs_compat`. Some read-only runs that run today will
+  now be rejected. This is a third intended output change, covered by a
+  characterization fixture.
+- **D2, accepted:** the speed line is 2x on the plain path and 3x on the
+  auto-fix path, because an accepted fix reruns every gate.
+- **Known migration cost:**
+  - About 80 `monkeypatch.setattr(execution_mod, ...)` sites in 32 test
+    files. Patches of detectors, `validate_server_state` and
+    `_probe_undoable_capability` move to `StaticHost` or fakes.
+  - `execution.py` keeps re-exports during the migration.
+  - The evals `_FakeSession` gains the `SessionView` members.
+- **Facts the grill missed:**
+  - `per_operation_uow` and stateless mode are global reads too, alongside
+    server health.
+  - Two rejections embed `session.summary()` in the middle of their extras,
+    which is why rendering happens after the effects are applied.
 
 **2a envelope-conformance (TEST-ONLY).** T005 found no non-conforming tool.
 The api.py private builder is already gone. What remains is the missing

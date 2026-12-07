@@ -38,6 +38,13 @@ _Avoid_: missed gate
 A validate-only run reports a gate as failing where the real run would let the module run.
 _Avoid_: spurious reject
 
+**Gate order**:
+The one order in which preflight applies its gates. It decides which rejection a user sees when a module fails several gates.
+
+**Auto-fix**:
+A correction preflight makes to a FLExTools module before a read-only run, such as adding a missing cast. Preflight then checks the corrected module again from the first gate.
+_Avoid_: auto-correct, patch (for the user-facing idea)
+
 ## Indexes
 
 **API index**:

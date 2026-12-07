@@ -217,7 +217,7 @@ the gate, the lanes still implement in parallel.
 | item | Wave 0 report | Wave 0 verdict | grilled | design-it-twice | tickets (ready-for-agent) |
 |---|---|---|---|---|---|
 | 1a | T001 (+T004) | STILL REAL: 4 false-pass gates + undiscovered_entity read-only false failure (5 total) | 2026-12-02 | n/a (Q2) | #469 (P-A1), #470 (parity test + nested_uow), #471 (hvo/addcustomfield; blk #470), #472 (getall; blk #470), #473 (undiscovered_entity; blk #470), #474 (P-A2; blk #469) |
-| 1b | T001 | STILL REAL; 3rd mirror (evals preflight_runner) in scope | -- | required | -- |
+| 1b | T001 | STILL REAL; 3rd mirror (evals preflight_runner) in scope | 2026-12-07 | required; pending | pending design-it-twice, then /to-spec, then /to-tickets |
 | 2a | T005 | TEST-ONLY: no non-conforming tool; no sweep test exists | 2026-12-03 | n/a | #478 (isolated index + tripwire + error-path sweep), #479 (success path + structured output + sandbox re-emit; blk #478) |
 | 2b | T005, T006a | SCOPE CHANGED: per-handler stamping half-adopted; call_tool re-parses 2x | -- | n/a | -- |
 | 3 | T006a (+T004) | STILL REAL: 4 open impls, 28 fake-RESULT_JSON tests | -- | see Q1 | -- |
@@ -404,6 +404,79 @@ characterization (the 1a parity test extended to every gate) must add at
 least one multi-gate fixture (e.g. hvo + acf on a write run), because the
 one-gate-per-fixture harness hides this class of drift. (iii) The deferred
 1a test P2s listed under T010 in tasks.md are 1b's.
+
+**Grilled 2026-12-07 (all recommendations accepted).** This grill settles
+behaviour and contract. The interface shape is left to design-it-twice.
+- **Run every gate.** The module runs every gate and returns every outcome;
+  run_module reports the first reject. A syntax error still ends the
+  code-analysis gates early.
+- **One gate order: run_module's production order.** Gate labels stay as
+  names and are not renumbered. In practice:
+  - nested_uow comes right after reflection_bypass.
+  - acf (Gate 15), then hvo (Gate 14), come after unprotected_writes and
+    before casting.
+  - getall comes last.
+  validate_only's `checks[]` follows that order. Tests that index it by
+  position are updated. VO-only extras (exclusive access, writeability) stay
+  after the gates.
+- **The module has no side effects.**
+  - run_module keeps the session changes: carrying out auto-discovery from
+    the plan the module returns, `_log_preflight_reject`, and
+    `record_op_signal`.
+  - The auto-fix loop is a shared, side-effect-free step layered on the
+    module and used by both run_module and validate_only. A fix rechecks the
+    whole module from the first gate.
+  - #49's side-effect-free guarantee holds.
+- **Auto-fix in validate_only (new reverse drift, fixed in 1b).** On a
+  read-only run, VO computes the same casting and typo fixes as RM. It
+  reports `passed: true` plus a "would auto-fix: ..." note, then checks the
+  later gates against the fixed code. Today it reports `passed: false` at
+  Gate 5 and Gate 11, which is a false failure.
+- **Auto-fix limits are unchanged.**
+  - Read-only runs only.
+  - At most one casting fix and one typo fix per run.
+  - The `_validate_patched_code` acceptance rule applies; if it fails, the
+    original rejection stands.
+  - New case: if the fixed code fails an earlier gate, report that rejection
+    with the auto-fix note attached.
+- **The write/read split is decided once, inside the module.** The module
+  takes `write_enabled`, which ends the duplicated Gate 14/15/16 rule. Where
+  the copies disagree, RM's wording wins: no `[:5]` cap on the read-only
+  note, and Gate 16 suggestions come from `issues[].suggestion`.
+- **Exact output is part of the contract.**
+  - Every RM rejection keeps its `error_code`, message and extras byte for
+    byte.
+  - Every VO check keeps its name, `passed`, note and `fault_gates`.
+  - The only intended visible changes are the `checks[]` order and the
+    auto-fix notes.
+  - A golden test enforces this and lands first.
+- **Gate 2 (server_state) stays in the module.** It is a read-only check with
+  a labelled position in the order. Design-it-twice decides how tests
+  substitute a fake server state.
+- **The evals runner calls the module.** `tests/evals/preflight_runner.py`
+  calls it with its fake index and session, which resolves its TODO(#49).
+  Corpus entries whose expected results change are updated in the same
+  ticket, each listed with its reason. Auto-fix stays unsimulated there.
+- **Characterization first (lands green on main before the refactor).**
+  - The 1a parity test extended to every T001 Table A gate, for write and
+    read runs.
+  - Multi-gate fixtures, at least hvo + acf on a write run, and fixable
+    casting + a later-gate failure on a read run.
+  - A golden test of each RM rejection.
+  - The deferred 1a test P2s.
+  - Preflight time on the largest fixture, recorded before and after. More
+    than 2x slower raises a design question.
+- **Live gate.** This is a write-path change: full crew cycle,
+  `FLEXLIBS_REQUIRE_LIVE=1`. P-A3 (an unguarded raw write on Target is
+  rejected and the value is unchanged after reopen) is 1b's live check,
+  alongside P-A2.
+- **Out of scope:**
+  - Caching `certify_script_readonly`.
+  - Moving detectors out of validators.py.
+  - Everything in T001 Table B (post-preflight).
+  - The #483 items, except moving `_load_server_module` into conftest.
+- **Route:** design-it-twice (about three interface shapes within these
+  limits), then `/to-spec`, then `/to-tickets`.
 
 **2a envelope-conformance (TEST-ONLY).** T005 found no non-conforming tool.
 The api.py private builder is already gone. What remains is the missing

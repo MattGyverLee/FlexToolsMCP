@@ -503,13 +503,22 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         (test-only; e2e file plus a new sibling mock file
         `tests/test_issue92_fixture_helpers.py`, because the e2e module is
         `requires_flex` throughout; primary checkout; live on Target; blocks
-        #488's live gate). Dispatched cycle 14. Cycle 15's live e2e run also
+        #488's live gate). Dispatched cycle 14. LANDED 9d2a031 (cycle 14;
+        reviews/cycle14-492-lex-programmer.md): live 4 passed / 0 skipped on
+        Target, 252 -> 252 entries, 0 `TEST_` headwords before and after,
+        sweep found nothing eligible; mock 19 passed. Cycle 15 = lex-qc static
+        review of 9d2a031 (runs while #487 is still in flight). Cycle 16's
+        live e2e run (after #487 lands) re-verifies this fixture and also
         covers P-A2 (the live validate_only test), which #487 needs, since
         #487 itself is mock-only.
   - [ ] T040.4 #487 1b/3 shared module + VO (blk #485; unblocked). Dispatched
         cycle 14 in worktree `.claude/worktrees/arch-1b-3-preflight-module`
         (branch `arch/1b-3-preflight-module`), mock only. Also carries the
         two QC P2s from cycle 13.
+        Still in flight at cycle 15 (full-suite chunks under 4 minutes after
+        one stall); it pushes to main itself and writes
+        reviews/cycle14-487-lex-programmer.md. Cycle 16 = verification + QC
+        of #487 (full mock suite, live e2e on Target incl. P-A2, residue check).
   - [ ] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486; #492 first)
   - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488)
   - [ ] T040.7 #490 1b/6 evals runner on module (blk #487; NOT parallel with

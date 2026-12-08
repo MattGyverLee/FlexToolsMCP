@@ -1,5 +1,24 @@
 # Project Status
 
+### UPDATE 2026-12-08 -- arch-deepening cycle 14 partial: #492 landed (9d2a031); #487 still in flight; cycle 15 = QC of #492 only -- `in_progress`
+
+- **#492 (1b/2b) landed as 9d2a031.** It touches two test files only:
+  `tests/test_issue92_write_path_e2e.py` and the new
+  `tests/test_issue92_fixture_helpers.py`.
+  - Live on Target: 4 passed, 0 skipped. 252 entries and zero `TEST_`
+    headwords before and after. The sweep found nothing eligible.
+  - Mock: 19 passed.
+  - Report: `specs/arch-deepening-2026-12/reviews/cycle14-492-lex-programmer.md`.
+  - Unproven: the sweep's delete path was never run live, and the
+    `DateCreated` vs `DateTime.Now` time basis was not cross-checked.
+- **#487 is still running** in its worktree (mock only, full-suite chunks
+  under 4 minutes). It pushes to main itself.
+- **Cycle 15:** a lex-qc static review of #492, the only work that neither
+  needs #487 nor touches its files.
+- **Next pickup:** synthesize the #492 QC. Then wait for #487. Once #487
+  lands, cycle 16 runs verification (full mock suite plus the live e2e file
+  on Target, which covers P-A2 and re-verifies #492) and a QC of #487.
+
 ### UPDATE 2026-12-08 -- arch-deepening cycle 13 synthesized: 1b frontier verified (CONDITIONAL); #492 filed for QC P1; cycle 14 dispatches #487 + #492 -- `in_progress`
 
 - **Cycle 13 (T040.3): PASS on verification, CONDITIONAL on QC (84/100).**

@@ -34,9 +34,9 @@ configured, and FAILS in that case under FLEXLIBS_REQUIRE_LIVE=1 (so the live
 gate cannot pass with zero tests run). Per constitution Principle II, live
 writes to Target, Sena 3 or a sandbox run unattended. To run it:
 
-  1. Point FLEXTOOLSMCP_E2E_SCRATCH_PROJECT at a real, disposable FieldWorks
-     project name (already open with FLEx closed, or opened in shared mode)
-     that has at least one lexical entry with at least one sense.
+  1. Point FLEXTOOLSMCP_E2E_SCRATCH_PROJECT at a real FieldWorks project name
+     (Target, Sena 3 or a sandbox; FLEx closed, or opened in shared mode). It
+     may be shared and non-empty: each test seeds its own TEST_seed_ entry.
   2. Run: pytest tests/test_issue92_write_path_e2e.py -m requires_flex -v
 
 Never point it at a project other than Target, Sena 3 or a disposable sandbox.
@@ -45,6 +45,7 @@ Never point it at a project other than Target, Sena 3 or a disposable sandbox.
 import asyncio
 import json
 import re
+import time
 import uuid
 
 import pytest
@@ -90,15 +91,102 @@ class _Seeded:
         ]
 
 
-@pytest.fixture
-def seeded_entry():
-    """Seed ONE disposable TEST_ entry+sense, track it by GUID, delete it after.
+SEED_PREFIX = "TEST_seed_"
+SWEEP_MIN_AGE_MINUTES = 30
+# Backoff between retries when Target is held by another session (contention).
+CONTENTION_BACKOFF_SECONDS = (15, 30, 60)
+_CONTENTION_CODES = frozenset({"held_by_other", "project_locked"})
 
-    The scratch project (Target) may hold no lexical entries, so each live test
-    seeds its own through the same ``handle_run_module`` write path the tests
-    exercise, picks it by GUID (never ``entries[0]``), and the entry is deleted
-    in teardown with a hard assertion that cleanup succeeded.
+
+def is_contention(result):
+    """True when a run_module result shows CONTENTION (wait and retry).
+
+    Contention is ``project_locked`` / ``held_by_other``: another session holds
+    the project. Any other failure is NOT contention and must fail at once.
     """
+    if not isinstance(result, dict) or result.get("success") is True:
+        return False
+    if result.get("error_code") in _CONTENTION_CODES:
+        return True
+    err = result.get("error")
+    if isinstance(err, dict) and err.get("code") in _CONTENTION_CODES:
+        return True
+    refusal_text = json.dumps(
+        {k: result.get(k) for k in ("verdict", "project_lock", "holder_pid")},
+        default=str,
+    )
+    return "held_by_other" in refusal_text
+
+
+def run_with_contention_retry(run, code, delays=CONTENTION_BACKOFF_SECONDS,
+                              sleep=time.sleep, **extra):
+    """Run ``code``; retry after each delay ONLY while the result is contention.
+
+    Returns the last result (success, a non-contention failure, or the final
+    contention result once the delays are exhausted). Never kills a process.
+    """
+    result = run(code, **extra)
+    for delay in delays:
+        if not is_contention(result):
+            return result
+        print(f"[E2E] Target contended ({result.get('error_code')}); retry in {delay}s")
+        sleep(delay)
+        result = run(code, **extra)
+    return result
+
+
+def select_sweep_deletions(entries, prefix=SEED_PREFIX,
+                           min_age_minutes=SWEEP_MIN_AGE_MINUTES):
+    """Pure selection rule: headword starts with ``prefix`` AND age >= minimum.
+
+    ``entries`` is a list of ``{"guid", "headword", "age_minutes"}`` dicts.
+    The age guard keeps the sweep off a concurrent run's in-flight seed.
+    """
+    return [
+        e for e in entries
+        if str(e.get("headword") or "").startswith(prefix)
+        and e.get("age_minutes") is not None
+        and e["age_minutes"] >= min_age_minutes
+    ]
+
+
+_SWEEP_SCAN_CODE = (
+    # READ-ONLY. Age is computed here from DateCreated (ILexEntry.DateCreated,
+    # a .NET DateTime) and this run's clock, so no DateTime crosses the boundary.
+    "import json\n"
+    "from System import DateTime\n"
+    "now = DateTime.Now\n"
+    "found = []\n"
+    "for x in list(project.LexEntry.GetAll()):\n"
+    "    hw = project.LexEntry.GetHeadword(x) or ''\n"
+    f"    if hw.startswith({SEED_PREFIX!r}):\n"
+    "        age = (now - x.DateCreated).TotalMinutes\n"
+    "        found.append({'guid': str(x.Guid), 'headword': hw, 'age_minutes': age})\n"
+    "report.Info('seed_residue=' + json.dumps(found))\n"
+)
+
+
+def _delete_by_guid_code(guids):
+    return (
+        "if modifyAllowed:\n"
+        f"    wanted = set({sorted(guids)!r})\n"
+        "    for x in list(project.LexEntry.GetAll()):\n"
+        "        if str(x.Guid) in wanted:\n"
+        "            hw = project.LexEntry.GetHeadword(x) or ''\n"
+        f"            if not hw.startswith({SEED_PREFIX!r}):\n"
+        "                continue\n"
+        "            project.LexEntry.Delete(x)\n"
+        "            report.Info('swept ' + str(x.Guid) + ' ' + hw)\n"
+    )
+
+
+_runner_cache = {}
+
+
+def _get_runner():
+    """Initialise the kernel once and return ``(project_name, _run)``."""
+    if "runner" in _runner_cache:
+        return _runner_cache["runner"]
     require_live_flexicon()
     project_name = require_scratch_project()
 
@@ -127,7 +215,60 @@ def seeded_entry():
         args.update(extra)
         return _parse(asyncio.run(execution_mod.handle_run_module(args)))
 
-    seed_gloss = f"TEST_seed_{uuid.uuid4().hex[:8]}"
+    _runner_cache["runner"] = (project_name, _run)
+    return _runner_cache["runner"]
+
+
+@pytest.fixture(scope="session")
+def residue_sweep():
+    """Once per session, before any seeding: remove stale ``TEST_seed_`` residue.
+
+    Read-only scan first; a write run starts ONLY when the selection helper
+    finds candidates (prefix match AND age >= 30 min, so a concurrent run's
+    in-flight seed is left alone). Contention gets the same bounded retry as
+    cleanup. If the sweep cannot run, warn and continue; never fail the session.
+    """
+    _, run = _get_runner()  # skip/fail semantics of the live gate stay intact
+    try:
+        scan = run_with_contention_retry(run, _SWEEP_SCAN_CODE, write_enabled=False)
+        raw = _find_marker(scan.get("messages"), "seed_residue=")
+        if scan.get("success") is not True or raw is None:
+            print(f"[E2E-SWEEP] WARN scan could not run; continuing: {scan}")
+            return
+        seen = json.loads(raw)
+        candidates = select_sweep_deletions(seen)
+        if not candidates:
+            print(f"[E2E-SWEEP] nothing eligible ({len(seen)} {SEED_PREFIX} entries "
+                  f"seen, none >= {SWEEP_MIN_AGE_MINUTES} min old)")
+            return
+        res = run_with_contention_retry(
+            run, _delete_by_guid_code([c["guid"] for c in candidates]),
+            write_enabled=True, confirmed=True, backup_before_write=False,
+        )
+        if res.get("success") is not True:
+            print(f"[E2E-SWEEP] WARN delete could not run; continuing: {res}")
+            return
+        for m in res.get("messages") or []:
+            if isinstance(m, dict) and str(m.get("message", "")).startswith("swept "):
+                print(f"[E2E-SWEEP] deleted {m['message'][len('swept '):]}")
+    except Exception as exc:  # sweep is best-effort; never fail the session
+        print(f"[E2E-SWEEP] WARN sweep failed; continuing: {exc!r}")
+
+
+@pytest.fixture
+def seeded_entry(residue_sweep):
+    """Seed ONE disposable TEST_ entry+sense, track it by GUID, delete it after.
+
+    The scratch project (Target) is shared and non-empty, so each live test
+    seeds its own entry through the same ``handle_run_module`` write path the
+    tests exercise, picks it by GUID (never ``entries[0]``), and deletes it in
+    teardown. Cleanup retries on contention (``held_by_other`` /
+    ``project_locked``) and the teardown asserts ABSENCE (the GUID no longer
+    resolves; no headword with this run's marker remains), never a count.
+    """
+    project_name, _run = _get_runner()
+
+    seed_gloss = f"{SEED_PREFIX}{uuid.uuid4().hex[:8]}"
     count_code = "report.Info('entry_count=' + str(len(list(project.LexEntry.GetAll()))))\n"
     before = _run(count_code, write_enabled=False)
     assert before.get("success") is True, f"entry-count (before) failed: {before}"
@@ -155,7 +296,8 @@ def seeded_entry():
     try:
         yield _Seeded(project_name, _run, entry_guid, sense_guid, seed_gloss)
     finally:
-        cleanup = _run(
+        cleanup = run_with_contention_retry(
+            _run,
             "if modifyAllowed:\n"
             "    for x in list(project.LexEntry.GetAll()):\n"
             f"        if str(x.Guid) == {entry_guid!r}:\n"
@@ -165,7 +307,21 @@ def seeded_entry():
             confirmed=True,
             backup_before_write=False,
         )
-        after = _run(count_code, write_enabled=False)
+        absence = run_with_contention_retry(
+            _run,
+            count_code
+            + "guid_hits = 0\n"
+            "marker_hits = []\n"
+            "for x in list(project.LexEntry.GetAll()):\n"
+            f"    if str(x.Guid) == {entry_guid!r}:\n"
+            "        guid_hits += 1\n"
+            "    hw = project.LexEntry.GetHeadword(x) or ''\n"
+            f"    if {seed_gloss!r} in hw:\n"
+            "        marker_hits.append(hw)\n"
+            "report.Info('guid_hits=' + str(guid_hits))\n"
+            "report.Info('marker_hits=' + str(len(marker_hits)))\n",
+            write_enabled=False,
+        )
     # Teardown asserts live OUTSIDE ``finally`` so they cannot mask a test
     # failure's own exception; the cleanup run itself still always executes.
     assert cleanup.get("success") is True, f"TEST_ cleanup failed: {cleanup}"
@@ -174,10 +330,15 @@ def seeded_entry():
         for m in cleanup.get("messages") or []
         if isinstance(m, dict)
     ), f"TEST_ cleanup did not find/delete the seeded entry: {cleanup}"
-    count_after = _find_marker(after.get("messages"), "entry_count=")
-    print(f"[E2E] entry_count before={count_before} after={count_after}")
-    assert count_after == count_before, (
-        f"entry count changed across seed+cleanup: {count_before} -> {count_after}"
+    assert absence.get("success") is True, f"absence check failed to run: {absence}"
+    count_after = _find_marker(absence.get("messages"), "entry_count=")
+    # Counts are INFORMATIONAL only: Target is shared, others may change it.
+    print(f"[E2E] entry_count before={count_before} after={count_after} (informational)")
+    assert _find_marker(absence.get("messages"), "guid_hits=") == "0", (
+        f"seeded entry {entry_guid} still resolves after cleanup: {absence}"
+    )
+    assert _find_marker(absence.get("messages"), "marker_hits=") == "0", (
+        f"headword with marker {seed_gloss} remains after cleanup: {absence}"
     )
 
 

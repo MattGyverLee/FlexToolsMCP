@@ -217,7 +217,7 @@ the gate, the lanes still implement in parallel.
 | item | Wave 0 report | Wave 0 verdict | grilled | design-it-twice | tickets (ready-for-agent) |
 |---|---|---|---|---|---|
 | 1a | T001 (+T004) | STILL REAL: 4 false-pass gates + undiscovered_entity read-only false failure (5 total) | 2026-12-02 | n/a (Q2) | #469 (P-A1), #470 (parity test + nested_uow), #471 (hvo/addcustomfield; blk #470), #472 (getall; blk #470), #473 (undiscovered_entity; blk #470), #474 (P-A2; blk #469) |
-| 1b | T001 | STILL REAL; 3rd mirror (evals preflight_runner) in scope | 2026-12-07 | 2026-12-07: hybrid of minimal + ports + common-caller (ADR-0001) | pending /to-spec, then /to-tickets |
+| 1b | T001 | STILL REAL; 3rd mirror (evals preflight_runner) in scope | 2026-12-07 | 2026-12-07: hybrid of minimal + ports + common-caller (ADR-0001) | spec #484; #485 (pin behaviour), #486 (P-A3 live), #487 (module + VO; blk #485), #488 (RM + auto-fix; blk #487, live #486), #489 (VO would-auto-fix; blk #488), #490 (evals runner; blk #487), #491 (contract; blk #488 #489 #490) |
 | 2a | T005 | TEST-ONLY: no non-conforming tool; no sweep test exists | 2026-12-03 | n/a | #478 (isolated index + tripwire + error-path sweep), #479 (success path + structured output + sandbox re-emit; blk #478) |
 | 2b | T005, T006a | SCOPE CHANGED: per-handler stamping half-adopted; call_tool re-parses 2x | -- | n/a | -- |
 | 3 | T006a (+T004) | STILL REAL: 4 open impls, 28 fake-RESULT_JSON tests | -- | see Q1 | -- |

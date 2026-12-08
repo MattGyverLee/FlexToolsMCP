@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
-  "status": "needs_human",
-  "last_cycle": 11,
+  "status": "in_progress",
+  "last_cycle": 12,
   "spurts_completed": 5,
   "tasks_done": [
     "T000",
@@ -55,8 +55,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "Wave 2 entry: item 1b grilled (T040), then design-it-twice + /to-spec + /to-tickets",
-  "next_entry": "Wave 1 complete. User runs /grill-with-docs on item 1b (preflight-module) with the main session; no Wave 2 dispatch until a Gate-log row is complete (D0).",
+  "next_checkpoint": "1b frontier landed and verified: #485 + #486 on main, cycle 13 lex-verification + lex-qc PASS",
+  "next_entry": "Cycle 13: lex-verification (mock suite on main HEAD + live test_issue92_write_path_e2e.py on Target + idle timing re-measure) and lex-qc on the #485/#486 commits; then dispatch #487 and #490 (both unblocked by #485).",
   "grill_order": [
     "1a",
     "4",
@@ -74,7 +74,8 @@
     "1a": "2026-12-02",
     "4": "2026-12-03",
     "2a": "2026-12-03",
-    "7": "2026-12-03"
+    "7": "2026-12-03",
+    "1b": "2026-12-07"
   },
   "baseline": {
     "stale": "c1c751f",
@@ -91,7 +92,6 @@
     "T050": "item 7 grilled; awaiting the user's /to-spec then /to-tickets; no dispatch until tickets exist (D0)"
   },
   "next_grills": [
-    "1b",
     "5",
     "8",
     "6",
@@ -108,5 +108,25 @@
     "482": "suite-wide update-check opt-out (closed by fa1a90f)",
     "483": "T020 deferred-P2 follow-up (needs-triage, open)"
   },
-  "blocker": "Wave 2 needs the user: grill 1b (next in grill order), and /to-spec + /to-tickets for item 7 (T050). D0 forbids dispatch until then."
+  "design_it_twice": {
+    "1b": "2026-12-07 hybrid (ADR-0001); D1 + D2 accepted"
+  },
+  "tickets": {
+    "1b": {
+      "spec": 484,
+      "485": "1b/1 pin preflight (test-only)",
+      "486": "1b/2 P-A3 live",
+      "487": "1b/3 module + VO (blk 485)",
+      "488": "1b/4 RM + auto-fix, write path (blk 487; live 486)",
+      "489": "1b/5 VO would-auto-fix (blk 488)",
+      "490": "1b/6 evals runner (blk 487)",
+      "491": "1b/7 contract + cleanup (blk 488 489 490)"
+    }
+  },
+  "in_flight": {
+    "cycle12": {
+      "485": "worktree .claude/worktrees/arch-1b-1-pin-preflight (branch arch/1b-1-pin-preflight), mock only",
+      "486": "primary checkout, live on Target"
+    }
+  }
 }

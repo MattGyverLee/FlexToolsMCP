@@ -40,7 +40,7 @@ All reports are in `reviews/cycle2-T00*.md`. They were synthesized in cycle 3.
 
 - [x] P-A1 (#469) [A, owner 1a, fast-path eligible] test_issue92: fail (not skip) under `FLEXLIBS_REQUIRE_LIVE=1` when `FLEXTOOLSMCP_E2E_SCRATCH_PROJECT` is unset; fix the "never unattended" text to match Principle II
 - [x] P-A2 (#474) [A, owner 1a] live validate_only zero-mutation test on Target (model: test_issue92:87)
-- [ ] P-A3 [A, owner 1b] live blocked-write test (unguarded write rejected; value unchanged on reopen)
+- [ ] P-A3 [A, owner 1b] live blocked-write test (unguarded write rejected; value unchanged on reopen) -- ticket #486, dispatched cycle 12 (T040.2)
 - [ ] P-A4 [A, owner 3, wave 3] live scan-run test via `run_scan_module` / `flextools_grammar_health`; doubles as a #3 golden
 - [ ] P-C1 [C, owner 5] live filing write test (tempdir sandbox or Target; re-query + reopen); fix the cp4 docstring
 
@@ -114,7 +114,9 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
     #474 assert `run_mode: live` [1b]; parity test hygiene (loose
     `tag in json.dumps`, double `get_api_index` patch, `Row` verdict Enum,
     bare-boolean `_run` args, define-before-use) [1b characterization];
-    `TEST_TEST_seed_*` doubled prefix [1b]; correct #473's issue text
+    `TEST_TEST_seed_*` doubled prefix [1b]. (Cycle 12 split: the
+    live-file items go to #486, the parity-hygiene items to #485; see
+    T040.) Correct #473's issue text
     (edit-in-place, not next Gate label) [main session, gh comment].
 - [x] T020 [B] 2a envelope-conformance (TEST-ONLY; grilled 2026-12-03;
       dispatched cycle 7; APPROVED cycle 11 synthesis 2026-12-07; #478 #479
@@ -409,7 +411,47 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
 
 ## Wave 2
 
-- [ ] T040 [A] 1b preflight-module (design-it-twice; P-A3; 3 consumers incl. evals preflight_runner)
+- [ ] T040 [A] 1b preflight-module (grilled 2026-12-07; design-it-twice
+      2026-12-07 = hybrid, ADR-0001; spec #484; tickets #485-#491; D0 MET
+      2026-12-07; dispatched cycle 12). Write path: full crew cycle and the
+      live gate (`FLEXLIBS_REQUIRE_LIVE=1`, Target) apply to #488.
+      Route (as 1a and 4): one commit per ticket straight to `main` with
+      `closes #N`, pushed. Never force-push.
+      Worktree plan (cycle 12): #486 works in the primary checkout (it needs
+      the untracked `.env` and holds Target for the live run). #485 works in
+      `.claude/worktrees/arch-1b-1-pin-preflight` (branch
+      `arch/1b-1-pin-preflight`), mock only, never `requires_flex`; it
+      rebases onto `origin/main` and pushes `HEAD:main`. Reason: both edit
+      `tests/conftest.py`, so a shared checkout would let one agent stage
+      the other's hunk, and #485's 20-minute suite would collect #486's
+      half-written files. Conftest hunks are kept apart: #486 inserts after
+      `require_live_clr`; #485 appends at end of file.
+      P2 split (cycle 12; recorded on #485 and #486): the deferred 1a test
+      P2s under T010 are split by file. The live-file P2s go to #486, the rest
+      stay with #485.
+  - [ ] T040.1 #485 1b/1 characterization (test-only; worktree). Owns
+        `tests/test_preflight_parity.py`, new golden/characterization test
+        files, `_load_server_module` into conftest (+ test_envelope_sweep,
+        test_issue243_*, test_issue89_* callers), the parity-hygiene P2s
+        (loose `tag in json.dumps`, double `get_api_index` patch, `Row`
+        verdict Enum, bare-boolean `_run` args, define-before-use), the
+        timing baseline in `evidence/`, and a D1 fixture (#488 updates it).
+  - [ ] T040.2 #486 1b/2 P-A3 live blocked-write on Target (primary
+        checkout). Owns `tests/test_issue92_write_path_e2e.py`,
+        `tests/test_issue92_write_path_gate.py`, and the live-file P2s:
+        `_missing()` into conftest (gate test stops importing e2e privates;
+        cp4/cp5 copies left alone, lane C), `_Seeded.lookup_lines` via
+        `project.Object(guid)`, teardown asserts out of `finally`, #474
+        asserts `run_mode: live`, `TEST_TEST_seed_*` doubled prefix.
+  - [ ] T040.3 cycle 13: lex-verification (mock suite on main HEAD; live
+        e2e file on Target) + lex-qc on #485/#486.
+  - [ ] T040.4 #487 1b/3 shared module + VO (blk #485)
+  - [ ] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486)
+  - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488)
+  - [ ] T040.7 #490 1b/6 evals runner on module (blk #487)
+  - [ ] T040.8 #491 1b/7 contract + cleanup (blk #488 #489 #490)
+  - [ ] T040.9 1b review: lex-qc + /code-review, lex-domain, lex-author;
+        lex-synthesis; lex-lead approval
 - [ ] T050 [B] 7 library-registry (grilled 2026-12-03; decisions in CAMPAIGN.md
       "7 library-registry"). BLOCKED on the user's `/to-spec` then
       `/to-tickets`; no tickets, so no dispatch (D0).

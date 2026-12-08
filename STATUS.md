@@ -1,5 +1,30 @@
 # Project Status
 
+### UPDATE 2026-12-07 -- arch-deepening cycle 12: Wave 2 lane A (1b) opened; #485 + #486 dispatched -- `in_progress`
+
+- **D0 met for 1b (T040).**
+  - Grilled 2026-12-07; all 14 recommendations accepted.
+  - Design-it-twice: a hybrid (ADR-0001), with D1 and D2 accepted.
+  - Spec #484. Tickets #485-#491 are ready-for-agent.
+  - Gate log row: 79a3c3b.
+- **Cycle 12 dispatch: the frontier, #485 and #486, running in parallel.**
+  - #486 (P-A3) is the live blocked-write test on Target. It runs in the
+    primary checkout, unattended under Principle II.
+  - #485 pins today's preflight behaviour; it is test-only. It runs in the
+    worktree `.claude/worktrees/arch-1b-1-pin-preflight` and is mock-only.
+  - Both land straight on `main`, one commit each, with `closes #N`.
+- **Deferred 1a P2s split by file.** The live-file items go to #486; the
+  parity-hygiene items and `_load_server_module` stay with #485. Recorded on
+  both issues and in tasks.md T040.
+- **Next pickup:** cycle 13 checks #485 and #486:
+  - lex-verification runs the full mock suite on `main` and the live e2e
+    file on Target, and re-measures the timing baseline on an idle machine;
+  - lex-qc runs alongside it.
+  Then #487 (module + validate_only) and #490 (evals runner) can be
+  dispatched once #485 is on `main`.
+- **Item 7 (T050)** still waits on the user's `/to-spec` and `/to-tickets`.
+- Non-blocking: pytest-randomly in dev requirements; triage #481 and #483.
+
 ### UPDATE 2026-12-07 -- arch-deepening cycle 11 synthesized: T020 (2a) APPROVED, Wave 1 complete; follow-up #483 filed -- `needs_human`
 
 - **Cycle 11 gate MET (T020.3d).**

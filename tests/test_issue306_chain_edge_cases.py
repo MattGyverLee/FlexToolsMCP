@@ -9,9 +9,9 @@ import ast
 import asyncio
 import json
 
-import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
+from preflight_pin_support import patch_preflight, stop_before_execution
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
     _operation_method_names,
@@ -153,15 +153,20 @@ class _Stop(Exception):
 
 
 def _spy_unknown_method_gate(monkeypatch):
-    """Capture the code the unknown_method gate sees (i.e. after any auto-fix)
-    and stop the run there."""
+    """Capture the code the unknown_method gate sees. Since #488 preflight
+    checks the original code first and rechecks the patched code after an
+    accepted fix, so `seen[-1]` is the FINAL code (after any auto-fix). The
+    spy delegates to the real detector."""
+    from flextoolsmcp.server.preflight import gates as pf_gates
+
     seen = []
+    real = pf_gates.detect_unknown_operations_methods
 
     def _spy(tree, idx):
         seen.append(ast.unparse(tree))
-        raise _Stop()
+        return real(tree, idx)
 
-    monkeypatch.setattr(execution_mod, "detect_unknown_operations_methods", _spy)
+    patch_preflight(monkeypatch, "detect_unknown_operations_methods", _spy)
     return seen
 
 
@@ -170,7 +175,7 @@ class TestAutoFixWriteCheck:
         def _boom(*a, **k):
             raise RuntimeError("certify blew up")
 
-        monkeypatch.setattr(execution_mod, "certify_script_readonly", _boom)
+        patch_preflight(monkeypatch, "certify_script_readonly", _boom)
         assert execution_mod._typo_fix_introduces_unprotected_write(
             "project.Senses.GetGloss(s)\n", IDX
         ) is True
@@ -190,15 +195,14 @@ class TestAutoFixWriteCheck:
         so the #46 auto-fix still applies on a read-only run."""
         _stub_env(monkeypatch, tmp_path)
         seen = _spy_unknown_method_gate(monkeypatch)
-        with pytest.raises(_Stop):
-            _run("if modifyAllowed:\n    project.Senses.MovUp(e, s)\n")
+        stop_before_execution(monkeypatch)
+        _run("if modifyAllowed:\n    project.Senses.MovUp(e, s)\n")
         assert seen and "project.Senses.MoveUp(e, s)" in seen[-1]
 
     def test_write_enabled_run_is_never_auto_fixed(self, monkeypatch, tmp_path):
         _stub_env(monkeypatch, tmp_path)
         seen = _spy_unknown_method_gate(monkeypatch)
-        with pytest.raises(_Stop):
-            _run("project.Senses.GetDefinitio(s)\n", write_enabled=True)
+        _run("project.Senses.GetDefinitio(s)\n", write_enabled=True)
         assert seen and "GetDefinitio(s)" in seen[-1]
 
     def test_mixed_patch_with_one_mutating_fix_is_declined_whole(self, monkeypatch, tmp_path):

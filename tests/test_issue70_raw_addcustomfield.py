@@ -5,6 +5,7 @@ import asyncio
 import json
 
 from flextoolsmcp.server import kernel, project_discovery
+from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import detect_raw_addcustomfield_risk
 
@@ -35,9 +36,7 @@ def _stub_env(monkeypatch, tmp_path, *, is_cud=True):
         "validate_server_state",
         lambda: {"is_healthy": True, "issues": []},
     )
-    monkeypatch.setattr(
-        execution_mod,
-        "certify_script_readonly",
+    patch_preflight(monkeypatch, "certify_script_readonly",
         lambda code, api_idx, tree: {
             "is_certified_readonly": True,
             "mutating_calls": [],
@@ -45,14 +44,10 @@ def _stub_env(monkeypatch, tmp_path, *, is_cud=True):
             "confidence": "high",
         },
     )
-    monkeypatch.setattr(
-        execution_mod,
-        "detect_cud_operations",
+    patch_preflight(monkeypatch, "detect_cud_operations",
         lambda code: {"is_cud": is_cud, "operations": ["CREATE"] if is_cud else []},
     )
-    monkeypatch.setattr(
-        execution_mod,
-        "detect_casting_needs",
+    patch_preflight(monkeypatch, "detect_casting_needs",
         lambda code, ci, tree: {"has_casting_issues": False, "casting_issues": []},
     )
 

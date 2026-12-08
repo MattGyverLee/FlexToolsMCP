@@ -21,6 +21,8 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from ..validators import (
     _accessor_to_ops_map,
+    annotate_properties_with_casting,
+    build_casting_notes,
     detect_atomic_property_iteration,
     detect_casting_needs,
     detect_interface_attribute_typos,
@@ -425,3 +427,106 @@ def defer_chain_method_issues_to_unknown_method(
         "issues": kept,
         "suggestion": " ".join(i["suggestion"] for i in kept),
     }
+
+
+# Issue #306 QC: unknown_method trusts the API index, so a real method that
+# is newer than the index is rejected too. Name the recovery: the refresh
+# entry points are `python -m flextoolsmcp.refresh` and the
+# `flextools-mcp-refresh` console script (pyproject [project.scripts]).
+UNKNOWN_METHOD_STALE_INDEX_HINT = (
+    "If the method is new in your installed flexicon version, the API index "
+    "may be stale: run `python -m flextoolsmcp.refresh` (or "
+    "`flextools-mcp-refresh`), restart the MCP server, and re-run."
+)
+
+#: The legal raw-LCM unit-of-work path named by the nested_unit_of_work rejection.
+RAW_UOW_PATH = 'with project.UndoableOperation("<label>"):'
+
+
+def inline_discovery_docs(
+    entity_names: List[str], api_index: Any, limit: int = 3
+) -> Dict[str, Any]:
+    """Return get_object_api-like documentation for entities, inlined into a rejection.
+
+    Issue #20 / Issue #29: when the discovery / undiscovered-entity gates fire,
+    pull each listed entity straight out of the loaded flexicon index so the
+    LLM doesn't have to make a second tool call to learn the method shapes.
+
+    Args:
+        entity_names: Entity names to look up (e.g. "SegmentOperations", "LexEntryOperations").
+        api_index: The loaded APIIndex; may be None on cold start.
+        limit: Max number of entities to inline (avoid bloating the payload).
+
+    Returns:
+        Dict keyed by entity name with a compact api-doc shape. Empty dict if
+        no entities matched or the index has not been loaded yet.
+    """
+    if not entity_names or api_index is None:
+        return {}
+    flexicon = getattr(api_index, "flexicon", None) or {}
+    entities = flexicon.get("entities") or {}
+    # Issue #48: reuse the same casting-annotation path as get_object_api so the
+    # inlined discovery docs carry byte-identical cast guidance.
+    try:
+        api_index.ensure_casting_index_loaded()
+    except Exception:
+        pass
+    casting_index = getattr(api_index, "casting_index", None)
+    inlined: Dict[str, Any] = {}
+    for name in entity_names[:limit]:
+        entity = entities.get(name)
+        # Try the accessor <-> ops-class swap so 'POS' resolves to 'POSOperations'
+        # (and vice-versa) when the assistant used the other form in code.
+        if entity is None and not name.endswith("Operations"):
+            entity = entities.get(name + "Operations")
+            if entity is not None:
+                name = name + "Operations"
+        if entity is None and name.endswith("Operations"):
+            short = name[: -len("Operations")]
+            entity = entities.get(short)
+            if entity is not None:
+                name = short
+        if entity is None:
+            continue
+        # Compact shape: methods/properties with name + signature/return_type,
+        # capped so the payload stays under ~2KB per entity.
+        methods = entity.get("methods", []) or []
+        properties = entity.get("properties", []) or []
+        method_caps = []
+        for m in methods[:30]:
+            method_caps.append({
+                "name": m.get("name"),
+                "signature": m.get("signature") or m.get("python_signature"),
+                "summary": (m.get("description") or m.get("docstring") or "")[:160],
+                "is_mutating": m.get("is_mutating", False),
+            })
+        prop_caps = []
+        for p in properties[:20]:
+            prop_caps.append({
+                "name": p.get("name"),
+                "return_type": p.get("return_type"),
+                "summary": (p.get("description") or "")[:120],
+            })
+        casting_notes = None
+        if casting_index:
+            prop_caps, annotated_count = annotate_properties_with_casting(
+                prop_caps, casting_index
+            )
+            casting_notes = build_casting_notes(annotated_count)
+        entity_doc = {
+            "category": entity.get("category"),
+            "namespace": entity.get("namespace"),
+            "import_statement": entity.get("import_statement"),
+            "methods": method_caps,
+            "method_count_total": len(methods),
+            "properties": prop_caps,
+            "property_count_total": len(properties),
+            "note": (
+                "Inlined for single-round-trip recovery. For the full surface, "
+                f"call flextools_get_object_api(object_type='{name}')."
+            ),
+        }
+        if casting_notes:
+            entity_doc["casting_notes"] = casting_notes
+        inlined[name] = entity_doc
+    return inlined

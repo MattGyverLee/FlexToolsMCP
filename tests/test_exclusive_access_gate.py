@@ -22,6 +22,7 @@ import asyncio
 import pytest
 
 from flextoolsmcp.server import exclusive_access, project_access
+from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 
 from test_shared_mode_write_gate import (
@@ -69,7 +70,7 @@ def _stub_cert(monkeypatch):
             "protected_liblcm_calls": [],
             "confidence": "high",
         }
-    monkeypatch.setattr(execution_mod, "certify_script_readonly", fake)
+    patch_preflight(monkeypatch, "certify_script_readonly", fake)
 
 
 class _ProbeCounter:
@@ -107,8 +108,7 @@ def _setup(monkeypatch, tmp_path, *, is_cud=True):
     _stub_cert(monkeypatch)
     # With no index the chain check falls back to a static accessor list that
     # predates `project.WritingSystems`; the real index has it.
-    monkeypatch.setattr(
-        execution_mod, "detect_invalid_project_chains",
+    patch_preflight(monkeypatch, "detect_invalid_project_chains",
         lambda tree, idx: {"has_invalid": False, "issues": []},
     )
 

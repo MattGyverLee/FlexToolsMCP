@@ -15,6 +15,7 @@ import json
 import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
+from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
     detect_atomic_property_iteration,
@@ -138,8 +139,7 @@ class TestDetectNotIterableError:
 
 def test_casting_decision_drops_issue_on_iterated_atomic(monkeypatch):
     code = "for hf in entry.LexemeFormOA:\n    x = entry.Gloss\n"
-    monkeypatch.setattr(
-        execution_mod, "_detect_casting_needs_compat",
+    patch_preflight(monkeypatch, "_detect_casting_needs_compat",
         lambda code, casting_index, tree, api_idx: {
             "has_casting_issues": True,
             "casting_issues": [
@@ -149,8 +149,7 @@ def test_casting_decision_drops_issue_on_iterated_atomic(monkeypatch):
             "severity": "error",
         },
     )
-    monkeypatch.setattr(
-        execution_mod, "detect_interface_attribute_typos",
+    patch_preflight(monkeypatch, "detect_interface_attribute_typos",
         lambda tree, api_idx: {"has_typos": False, "issues": []},
     )
     check = execution_mod._compute_casting_decision(code, None, ast.parse(code), None)
@@ -215,8 +214,14 @@ class TestRunModule:
     @pytest.mark.parametrize("write_enabled", [False, True])
     def test_rejects_atomic_iteration_not_casting(self, monkeypatch, tmp_path, write_enabled):
         _stub_env(monkeypatch, tmp_path)
-        # Casting must never be consulted for this code: the gate runs first.
-        monkeypatch.setattr(execution_mod, "_compute_casting_decision", _boom)
+        # Since #488 preflight runs EVERY gate, so casting is consulted; but the
+        # atomic-iteration gate precedes it and must win. Make casting reject
+        # (error tier) so the test fails if the order ever flipped.
+        patch_preflight(monkeypatch, "_compute_casting_decision", lambda *a, **k: {
+            "has_casting_issues": True, "has_error_severity": True, "severity": "error",
+            "casting_issues": [{"property": "LexemeFormOA", "line": 2, "severity": "error",
+                                "rewrite": None}],
+        })
         args = {
             "code": (
                 "for entry in project.LexEntry.GetAll():\n"

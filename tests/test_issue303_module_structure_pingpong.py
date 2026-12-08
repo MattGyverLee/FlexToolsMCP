@@ -19,6 +19,7 @@ Now:
 import asyncio
 import json
 
+from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.preflight import gates as pf_gates
 from flextoolsmcp.server.validators import (
@@ -253,8 +254,7 @@ class TestLiveGate:
         self, monkeypatch, tmp_path
     ):
         _stub_agreement_env(monkeypatch, tmp_path)
-        monkeypatch.setattr(
-            execution_mod, "certify_script_readonly", lambda c, i, t: UNPROTECTED_CERT
+        patch_preflight(monkeypatch, "certify_script_readonly", lambda c, i, t: UNPROTECTED_CERT
         )
         data = _run(_base_args(DOCS_ONLY))
         assert data["error_code"] == "partial_module_structure", data
@@ -272,8 +272,7 @@ class TestLiveGate:
         self, monkeypatch, tmp_path
     ):
         _stub_agreement_env(monkeypatch, tmp_path)
-        monkeypatch.setattr(
-            execution_mod, "certify_script_readonly", lambda c, i, t: UNPROTECTED_CERT
+        patch_preflight(monkeypatch, "certify_script_readonly", lambda c, i, t: UNPROTECTED_CERT
         )
         data = _run(_base_args(MAIN_WRAPPED))
         assert data["error_code"] == "unprotected_writes", data

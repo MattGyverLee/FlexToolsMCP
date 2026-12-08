@@ -103,53 +103,28 @@ except ImportError as first_exc:
 # Import validators with fallback
 try:
     from ..validators import (
-        detect_cud_operations, detect_polymorphic_error, detect_flexicon_internal_attribute_error,
+        detect_polymorphic_error, detect_flexicon_internal_attribute_error,
         detect_class_id_constant_error, detect_non_castable_attribute_error,
-        detect_undefined_variables,
-        detect_missing_operations_imports, detect_wrong_library_imports,
-        certify_script_readonly, get_unprotected_write_guidance, detect_casting_needs, validate_server_state,
-        detect_unknown_attribute_error, detect_invalid_project_chains,
-        detect_unknown_operations_methods, detect_unknown_flexicon_imports, detect_unknown_import_error,
-        detect_partial_module_structure, build_partial_module_rejection,
-        detect_top_level_main_invocation,
+        certify_script_readonly, detect_casting_needs, validate_server_state,
+        detect_unknown_attribute_error, detect_unknown_operations_methods, detect_unknown_import_error,
         detect_atomic_property_iteration, detect_not_iterable_error,
-        detect_undiscovered_entities,
-        detect_candidate_entities, extract_python_did_you_mean,
-        detect_overload_resolution_error, detect_getall_unsafe_idiom,
-        detect_interface_attribute_typos,
-        _collect_all_imported_names,
-        annotate_properties_with_casting, build_casting_notes,
+        extract_python_did_you_mean,
+        detect_overload_resolution_error, detect_interface_attribute_typos,
         build_writeability_payload, build_write_certification_payload,
-        compute_is_mutating_script, detect_nested_unit_of_work,
-        detect_hvo_literal_args,
-        detect_deprecated_members, build_deprecated_member_rejection,
-        detect_reflection_bypass, build_reflection_bypass_rejection,
-        detect_raw_addcustomfield_risk,
+        compute_is_mutating_script,
     )
 except ImportError as first_exc:
     try:
         from server.validators import (
-            detect_cud_operations, detect_polymorphic_error, detect_flexicon_internal_attribute_error,
+            detect_polymorphic_error, detect_flexicon_internal_attribute_error,
             detect_class_id_constant_error, detect_non_castable_attribute_error,
-            detect_undefined_variables,
-            detect_missing_operations_imports, detect_wrong_library_imports, certify_script_readonly, get_unprotected_write_guidance, detect_casting_needs, validate_server_state,
-            detect_unknown_attribute_error, detect_invalid_project_chains,
-            detect_unknown_operations_methods, detect_unknown_flexicon_imports, detect_unknown_import_error,
-            detect_partial_module_structure, build_partial_module_rejection,
-            detect_top_level_main_invocation,
+            certify_script_readonly, detect_casting_needs, validate_server_state,
+            detect_unknown_attribute_error, detect_unknown_operations_methods, detect_unknown_import_error,
             detect_atomic_property_iteration, detect_not_iterable_error,
-            detect_undiscovered_entities,
-            detect_candidate_entities, extract_python_did_you_mean,
-            detect_overload_resolution_error, detect_getall_unsafe_idiom,
-            detect_interface_attribute_typos,
-            _collect_all_imported_names,
-            annotate_properties_with_casting, build_casting_notes,
+            extract_python_did_you_mean,
+            detect_overload_resolution_error, detect_interface_attribute_typos,
             build_writeability_payload, build_write_certification_payload,
-            compute_is_mutating_script, detect_nested_unit_of_work,
-            detect_hvo_literal_args,
-            detect_deprecated_members, build_deprecated_member_rejection,
-            detect_reflection_bypass, build_reflection_bypass_rejection,
-            detect_raw_addcustomfield_risk,
+            compute_is_mutating_script,
         )
 
     except ImportError as second_exc:
@@ -207,6 +182,9 @@ from ..preflight import (
     PreflightEnv,
     PreflightRequest,
     ReadOnlySession,
+    RM_WARNING_ORDER,
+    apply_session_updates,
+    autofix as _pf_autofix,
     helpers as _pf_helpers,
     preflight,
     probe_undoable_capability,
@@ -1729,7 +1707,7 @@ _NO_UOW_MARKERS = (
 # the raw helpers and Begin*Task calls): flexicon's _FLExUndoableOperation
 # opens an UndoableUnitOfWorkHelper when none is open and joins the enclosing
 # one otherwise, so it never nests.
-_RAW_UOW_PATH = 'with project.UndoableOperation("<label>"):'
+_RAW_UOW_PATH = _pf_helpers.RAW_UOW_PATH
 
 
 def _no_uow_error_text(execution_result: Dict[str, Any]) -> Optional[str]:
@@ -1956,97 +1934,7 @@ def _diagnose_no_unit_of_work_error(
     }
 
 
-def _inline_discovery_docs(
-    entity_names: List[str], api_index: Any, limit: int = 3
-) -> Dict[str, Any]:
-    """Return get_object_api-like documentation for entities, inlined into a rejection.
-
-    Issue #20 / Issue #29: when the discovery / undiscovered-entity gates fire,
-    pull each listed entity straight out of the loaded flexicon index so the
-    LLM doesn't have to make a second tool call to learn the method shapes.
-
-    Args:
-        entity_names: Entity names to look up (e.g. "SegmentOperations", "LexEntryOperations").
-        api_index: The loaded APIIndex; may be None on cold start.
-        limit: Max number of entities to inline (avoid bloating the payload).
-
-    Returns:
-        Dict keyed by entity name with a compact api-doc shape. Empty dict if
-        no entities matched or the index has not been loaded yet.
-    """
-    if not entity_names or api_index is None:
-        return {}
-    flexicon = getattr(api_index, "flexicon", None) or {}
-    entities = flexicon.get("entities") or {}
-    # Issue #48: reuse the same casting-annotation path as get_object_api so the
-    # inlined discovery docs carry byte-identical cast guidance.
-    try:
-        api_index.ensure_casting_index_loaded()
-    except Exception:
-        pass
-    casting_index = getattr(api_index, "casting_index", None)
-    inlined: Dict[str, Any] = {}
-    for name in entity_names[:limit]:
-        entity = entities.get(name)
-        # Try the accessor <-> ops-class swap so 'POS' resolves to 'POSOperations'
-        # (and vice-versa) when the assistant used the other form in code.
-        if entity is None and not name.endswith("Operations"):
-            entity = entities.get(name + "Operations")
-            if entity is not None:
-                name = name + "Operations"
-        if entity is None and name.endswith("Operations"):
-            short = name[: -len("Operations")]
-            entity = entities.get(short)
-            if entity is not None:
-                name = short
-        if entity is None:
-            continue
-        # Compact shape: methods/properties with name + signature/return_type,
-        # capped so the payload stays under ~2KB per entity.
-        methods = entity.get("methods", []) or []
-        properties = entity.get("properties", []) or []
-        method_caps = []
-        for m in methods[:30]:
-            method_caps.append({
-                "name": m.get("name"),
-                "signature": m.get("signature") or m.get("python_signature"),
-                "summary": (m.get("description") or m.get("docstring") or "")[:160],
-                "is_mutating": m.get("is_mutating", False),
-            })
-        prop_caps = []
-        for p in properties[:20]:
-            prop_caps.append({
-                "name": p.get("name"),
-                "return_type": p.get("return_type"),
-                "summary": (p.get("description") or "")[:120],
-            })
-        casting_notes = None
-        if casting_index:
-            prop_caps, annotated_count = annotate_properties_with_casting(
-                prop_caps, casting_index
-            )
-            casting_notes = build_casting_notes(annotated_count)
-        entity_doc = {
-            "category": entity.get("category"),
-            "namespace": entity.get("namespace"),
-            "import_statement": entity.get("import_statement"),
-            "methods": method_caps,
-            "method_count_total": len(methods),
-            "properties": prop_caps,
-            "property_count_total": len(properties),
-            "note": (
-                "Inlined for single-round-trip recovery. For the full surface, "
-                f"call flextools_get_object_api(object_type='{name}')."
-            ),
-        }
-        if casting_notes:
-            entity_doc["casting_notes"] = casting_notes
-        inlined[name] = entity_doc
-    return inlined
-
-
-
-
+_inline_discovery_docs = _pf_helpers.inline_discovery_docs
 
 
 def _record_inline_discovery(session: Any, inline: Dict[str, Any]) -> List[str]:
@@ -2321,6 +2209,123 @@ def _compute_casting_decision(
     )
 
 
+def _effective_auto_fix(args: dict, write_enabled: bool) -> bool:
+    """Issue #46: the auto-fix switch. The call's `auto_fix` argument wins, else
+    the config default; a write run NEVER auto-fixes (hard constraint)."""
+    arg = args.get("auto_fix")  # None means use the config default
+    configured = bool(config_get(AUTO_FIX_ENABLED_KEY, AUTO_FIX_ENABLED_DEFAULT))
+    return bool(arg if arg is not None else configured) and not write_enabled
+
+
+def _build_preflight_request(
+    args: dict,
+    *,
+    code: str,
+    write_enabled: bool,
+    api_mode: str,
+    auto_fix: bool,
+) -> PreflightRequest:
+    """The one request factory (ADR-0001): run_module and validate_only both
+    build their PreflightRequest here, so they cannot disagree about
+    provenance, escape hatches or the auto-fix decision.
+
+    `auto_fix=True` asks for the effective switch (`_effective_auto_fix`);
+    validate_only passes False until it predicts auto-fixes (#489).
+    """
+    source_existing = args.get("source", "authored") == "existing"
+    # Issue #80: 'existing' code (from disk / pasted by the human) skips the two
+    # API-DISCOVERY gates -- a COST lever only; write-safety and casting are
+    # never affected. S-P1-3: a revoked skip carries its assessment.
+    assessment = (
+        _recipes_module().existing_source_discovery_assessment(code or "")
+        if source_existing
+        else None
+    )
+    return PreflightRequest(
+        code=code,
+        write_enabled=write_enabled,
+        api_mode=api_mode,
+        skip_api_check=bool(args.get("skip_api_check", False)),
+        provenance_existing=source_existing and assessment is None,
+        skip_module_check=bool(args.get("skip_module_check", False)),
+        provenance_assessment=assessment,
+        auto_fix=bool(auto_fix) and _effective_auto_fix(args, write_enabled),
+    )
+
+
+def _preflight_env(api_idx: Any) -> PreflightEnv:
+    """The live environment of one preflight call: the session as a read-only
+    view and the host reads late-bound to THIS module's names, so tests that
+    patch them steer run_module and validate_only alike."""
+    return PreflightEnv(
+        api_index=api_idx,
+        session=ReadOnlySession(session_state),
+        host=LiveHost(
+            health=lambda: validate_server_state(),
+            undoable=lambda: _probe_undoable_capability(),
+            stateless=lambda: is_stateless_client_mode(),
+        ),
+    )
+
+
+def _log_discovery_gate_notes(
+    request: PreflightRequest, args: dict, session: Any, *, write_enabled: bool
+) -> None:
+    """The audit log lines run_module writes when the discovery gates are reached."""
+    logger = get_operations_logger()
+    skip_api_check = request.skip_api_check
+    if skip_api_check:
+        # Audit the escape hatch so it shows up in operations logs.
+        # Bypassing discovery is a real foot-gun; make every use visible.
+        msg = (
+            "skip_api_check=True passed -- bypassing api_discovery_required and "
+            "undiscovered_entity gates. This is an escape hatch; prefer calling "
+            "flextools_get_object_api for each entity used."
+        )
+        if not write_enabled:
+            # Issue #47: on read-only runs auto-discovery supersedes skip_api_check.
+            msg += (
+                " On READ-ONLY runs, skip_api_check is superseded by auto-discovery "
+                "(#47): undiscovered entities that qualify will be auto-granted without "
+                "requiring this flag."
+            )
+        logger.warning(msg)
+    source_existing = args.get("source", "authored") == "existing"
+    if source_existing:
+        if request.provenance_existing:
+            logger.info(
+                "[DISCOVERY] source='existing' -- skipping api_discovery_required and "
+                "undiscovered_entity gates (issue #80). Write-safety + casting already "
+                "ran and are unaffected by provenance."
+            )
+        else:
+            logger.info(
+                "[DISCOVERY] source='existing' but discovery skip revoked "
+                "(S-P1-3) -- running api_discovery and "
+                "undiscovered_entity gates anyway. "
+                + _recipes_module().existing_source_revocation_summary(
+                    request.provenance_assessment
+                )
+            )
+    if is_stateless_client_mode() and not skip_api_check and not source_existing:
+        logger.info(
+            "[DISCOVERY] FLEXTOOLS_STATELESS=1 -- skipping api_discovery_required and "
+            "undiscovered_entity gates (issue #142). Write-safety + casting already "
+            "ran and are unaffected."
+        )
+    skipped = should_skip_discovery_gates(
+        skip_api_check=skip_api_check,
+        provenance_existing=request.provenance_existing,
+    )
+    if not skipped and not write_enabled and len(session.get_discovered_apis()) == 0:
+        # READ-ONLY (issue #80): a turn-1 zero-discovery run is no longer a
+        # hard error; the per-entity gate auto-discovers or redirects.
+        logger.info(
+            "[DISCOVERY] read-only run, zero prior discovery -- deferring to "
+            "per-entity auto-discovery/redirect instead of a hard reject (issue #80)."
+        )
+
+
 def _build_validate_only_checks(
     *,
     code: str,
@@ -2328,10 +2333,11 @@ def _build_validate_only_checks(
     session_state_obj: Any,
     write_enabled: bool,
     api_mode: str,
-    skip_api_check: bool,
-    provenance_existing: bool,
-    skip_module_check: bool,
+    skip_api_check: bool = False,
+    provenance_existing: bool = False,
+    skip_module_check: bool = False,
     provenance_assessment: Optional[Dict[str, Any]] = None,
+    request: Optional[PreflightRequest] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """validate_only's view of the shared preflight run.
 
@@ -2339,12 +2345,22 @@ def _build_validate_only_checks(
     short-circuit except a syntax failure) and renders the report's outcomes
     into `checks[]`. The gate list itself lives in `preflight.gates.GATES`:
     count entries there, not here. The session goes in as a read-only view, so
-    discovery gates REPORT and never record a discovery (issue #49).
+    discovery gates REPORT and never record a discovery (issue #49). The
+    request comes from the shared factory (`_handle_validate_only` passes it);
+    the keyword fields are the older direct-call form, kept for existing tests
+    until #491. auto_fix is off: validate_only does not predict auto-fixes
+    until #489.
 
     Returns (checks, writeability).
     """
-    report = preflight(
-        PreflightRequest(
+    env = _preflight_env(api_idx)
+    env = PreflightEnv(
+        api_index=env.api_index,
+        session=ReadOnlySession(session_state_obj),
+        host=env.host,
+    )
+    if request is None:
+        request = PreflightRequest(
             code=code,
             write_enabled=write_enabled,
             api_mode=api_mode,
@@ -2352,18 +2368,8 @@ def _build_validate_only_checks(
             provenance_existing=provenance_existing,
             skip_module_check=skip_module_check,
             provenance_assessment=provenance_assessment,
-        ),
-        PreflightEnv(
-            api_index=api_idx,
-            session=ReadOnlySession(session_state_obj),
-            # Late-bound so tests that patch this module's health/undo reads
-            # steer validate_only exactly as they steer run_module.
-            host=LiveHost(
-                health=lambda: validate_server_state(),
-                undoable=lambda: _probe_undoable_capability(),
-            ),
-        ),
-    )
+        )
+    report = preflight(request, env)
     return report.checks(), report.writeability()
 
 
@@ -2514,11 +2520,11 @@ async def _handle_validate_only(
         code_tree = None
 
     api_idx = get_api_index()
-    _source_existing = args.get("source", "authored") == "existing"
-    _provenance_assessment = (
-        _recipes_module().existing_source_discovery_assessment(code)
-        if _source_existing
-        else None
+    # The shared request factory (also run_module's). auto_fix is off:
+    # validate_only does not predict auto-fixes until #489.
+    request = _build_preflight_request(
+        args, code=code, write_enabled=write_enabled, api_mode=api_mode,
+        auto_fix=False,
     )
     checks, writeability = _build_validate_only_checks(
         code=code,
@@ -2526,10 +2532,7 @@ async def _handle_validate_only(
         session_state_obj=session_state,
         write_enabled=write_enabled,
         api_mode=api_mode,
-        skip_api_check=bool(args.get("skip_api_check", False)),
-        provenance_existing=_source_existing and _provenance_assessment is None,
-        skip_module_check=bool(args.get("skip_module_check", False)),
-        provenance_assessment=_provenance_assessment,
+        request=request,
     )
 
     # READ-ONLY project-lock probe -- never opens the project, just checks
@@ -2971,118 +2974,6 @@ if __name__ == '__main__':
 # Issue #46: Safe auto-fix engine
 # ---------------------------------------------------------------------------
 
-_AUTO_FIX_CAP = 5  # Maximum auto-fixes per run before falling back to rejection
-
-
-def _try_auto_fix_casting(
-    code: str,
-    issues: List[Dict[str, Any]],
-    api_idx: Any,
-    code_tree: Optional[ast.AST],
-) -> Optional[Dict[str, Any]]:
-    """Attempt safe casting rewrites when all safety conditions are met.
-
-    Domain safety rules (HARD -- do not relax):
-    - cast_interface must be non-null and unambiguous (exactly one target).
-    - severity must be "error".
-    - rewrite must be non-null.
-    - Cap at _AUTO_FIX_CAP total fixes.
-
-    Returns a dict with:
-      - patched_code: str  (the rewritten source)
-      - fixes: list of fix records
-    Or None if any condition is not met (caller falls back to rejection).
-    """
-    fixable = [
-        i for i in issues
-        if i.get("severity") == "error"
-        and i.get("cast_interface") and isinstance(i.get("cast_interface"), str)
-        and i.get("rewrite")
-        and i.get("line") is not None
-    ]
-    # ALL fixable issues must qualify; if any error-severity issue is not
-    # fixable (null rewrite / ambiguous target), fall back to full rejection.
-    error_issues = [i for i in issues if i.get("severity") == "error"]
-    if len(fixable) != len(error_issues):
-        return None
-    if not fixable:
-        return None
-    if len(fixable) > _AUTO_FIX_CAP:
-        return None
-
-    # Apply fixes BOTTOM-UP (highest line number first) to preserve offsets.
-    fixable_sorted = sorted(fixable, key=lambda i: i["line"], reverse=True)
-    lines = code.splitlines(keepends=True)
-    fix_records = []
-
-    # Guard: detect two issues sharing the same (line, found_at) -- applying
-    # the second replace() would operate on already-patched text, producing a
-    # silent mis-patch.  Reject the entire batch when a collision is found.
-    _seen_line_found_at: set = set()
-    for issue in fixable_sorted:
-        _key = (issue["line"], issue.get("found_at") or issue.get("property"))
-        if _key in _seen_line_found_at:
-            return None  # Collision: two issues share (line, found_at) -> bail
-        _seen_line_found_at.add(_key)
-
-    for issue in fixable_sorted:
-        line_idx = issue["line"] - 1  # AST line numbers are 1-based
-        if line_idx < 0 or line_idx >= len(lines):
-            return None  # Line out of range -> bail
-        orig_line = lines[line_idx]
-        found_at = issue.get("found_at") or issue.get("property")
-        rewrite = issue["rewrite"]
-        if not found_at or found_at not in orig_line:
-            return None  # Can't locate the expression -> bail
-        new_line = orig_line.replace(found_at, rewrite, 1)
-        if new_line == orig_line:
-            return None  # Replace was a no-op -> bail
-        lines[line_idx] = new_line
-        fix_records.append({
-            "kind": "casting",
-            "line": issue["line"],
-            "original": found_at,
-            "replacement": rewrite,
-            "cast_interface": issue["cast_interface"],
-        })
-
-    patched = "".join(lines)
-
-    # Prepend deduplicated imports.
-    imports_needed: List[str] = []
-    seen_imports: set = set()
-    for issue in fixable:
-        for imp in (issue.get("imports_needed") or []):
-            if imp not in seen_imports:
-                seen_imports.add(imp)
-                imports_needed.append(imp)
-
-    if imports_needed:
-        existing = _collect_all_imported_names(patched) or set()
-        new_imports = []
-        for imp_stmt in imports_needed:
-            # Extract the imported name from "from X import Y"
-            parts = imp_stmt.split()
-            imported_name = parts[-1] if parts else ""
-            if imported_name and imported_name not in existing:
-                new_imports.append(imp_stmt)
-        if new_imports:
-            patched = "\n".join(new_imports) + "\n" + patched
-
-    return {"patched_code": patched, "fixes": fix_records}
-
-
-#: Issue #306 QC: unknown_method trusts the API index, so a real method that
-#: is newer than the index is rejected too. Name the recovery: the refresh
-#: entry points are `python -m flextoolsmcp.refresh` and the
-#: `flextools-mcp-refresh` console script (pyproject [project.scripts]).
-_UNKNOWN_METHOD_STALE_INDEX_HINT = (
-    "If the method is new in your installed flexicon version, the API index "
-    "may be stale: run `python -m flextoolsmcp.refresh` (or "
-    "`flextools-mcp-refresh`), restart the MCP server, and re-run."
-)
-
-
 def _defer_chain_method_issues_to_unknown_method(
     chain_check: Dict[str, Any],
     code_tree: Optional[ast.AST],
@@ -3094,163 +2985,13 @@ def _defer_chain_method_issues_to_unknown_method(
         chain_check, code_tree, api_idx, detect_unknown=detect_unknown_operations_methods)
 
 
-def _typo_fix_introduces_unprotected_write(patched_code: str, api_idx: Any) -> bool:
-    """True when a typo-patched script has an unguarded mutating call.
-
-    Issue #306 follow-up: the typo auto-fix (#46) runs AFTER the
-    unprotected_writes gate, so rewriting a MovUp typo on `project.Senses` to
-    the inherited, mutating MoveUp would skip the write gate entirely. The
-    original script passed that gate (the unknown name was not counted as a
-    write), so any unprotected mutation in the patch was introduced by the
-    patch: decline it and let the call be reported as unknown_method with
-    MoveUp as the did-you-mean -- the same answer the aliased form gets.
-    """
-    try:
-        cert = certify_script_readonly(patched_code, api_idx, ast.parse(patched_code))
-    except Exception:
-        return True  # cannot certify the patch -> do not apply it
-    return any(
-        m.get("is_mutating") and not m.get("protected")
-        for m in cert.get("mutating_calls", [])
-    )
-
-
-def _try_auto_fix_typos(
-    code: str,
-    issues: List[Dict[str, Any]],
-) -> Optional[Dict[str, Any]]:
-    """Attempt safe typo correction when all safety conditions are met.
-
-    Domain safety rules (HARD -- do not relax):
-    - match_ratio >= 0.9
-    - Exactly ONE did_you_mean candidate.
-    - lineno must be present in the issue dict.
-    - Cap at _AUTO_FIX_CAP total fixes.
-
-    Returns a dict with:
-      - patched_code: str
-      - fixes: list of fix records
-    Or None if any condition is not met (caller falls back to rejection).
-    """
-    fixable = [
-        i for i in issues
-        if i.get("match_ratio", 0.0) >= 0.9
-        and len(i.get("did_you_mean") or []) == 1
-        and i.get("lineno") is not None
-        and i.get("typo_attr")
-    ]
-    # ALL issues must be fixable; partial fix = full rejection
-    if len(fixable) != len(issues):
-        return None
-    if not fixable:
-        return None
-    if len(fixable) > _AUTO_FIX_CAP:
-        return None
-
-    # Apply BOTTOM-UP by line number.
-    fixable_sorted = sorted(fixable, key=lambda i: i["lineno"], reverse=True)
-    lines = code.splitlines(keepends=True)
-    fix_records = []
-
-    for issue in fixable_sorted:
-        line_idx = issue["lineno"] - 1
-        if line_idx < 0 or line_idx >= len(lines):
-            return None
-        orig_line = lines[line_idx]
-        typo = issue["typo_attr"]
-        correction = issue["did_you_mean"][0]
-        if typo not in orig_line:
-            return None
-        new_line = orig_line.replace(typo, correction, 1)
-        if new_line == orig_line:
-            return None
-        lines[line_idx] = new_line
-        fix_records.append({
-            "kind": "typo",
-            "line": issue["lineno"],
-            "col": issue.get("col_offset"),
-            "original": typo,
-            "replacement": correction,
-            "match_ratio": issue["match_ratio"],
-        })
-
-    patched = "".join(lines)
-    return {"patched_code": patched, "fixes": fix_records}
-
-
-def _build_auto_fix_note(fix_records: List[Dict[str, Any]], source_hint: str = "<submitted code>") -> str:
-    """Build an actionable note referencing each fix by kind and line number.
-
-    IMPORTANT: Always warn the user to update their SOURCE FILE -- only the
-    executed copy was patched in memory.
-    """
-    lines_out = [
-        f"[AUTO-FIX] {len(fix_records)} safe rewrite(s) were applied to the "
-        f"in-memory copy of your code before execution:",
-        "",
-    ]
-    for rec in fix_records:
-        kind = rec.get("kind", "fix")
-        line_no = rec.get("line", "?")
-        orig = rec.get("original", "?")
-        replacement = rec.get("replacement", "?")
-        if kind == "casting":
-            lines_out.append(
-                f"  Line {line_no} [CASTING]: '{orig}' -> '{replacement}' "
-                f"(cast to {rec.get('cast_interface', '?')})"
-            )
-        elif kind == "typo":
-            ratio_pct = int(rec.get("match_ratio", 0) * 100)
-            lines_out.append(
-                f"  Line {line_no} [TYPO]: '{orig}' -> '{replacement}' "
-                f"({ratio_pct}% match)"
-            )
-        else:
-            lines_out.append(f"  Line {line_no} [{kind.upper()}]: '{orig}' -> '{replacement}'")
-
-    lines_out.extend([
-        "",
-        "[ACTION REQUIRED] The fixes were applied only to the executed copy.",
-        f"  Source: {source_hint}",
-        "  Update your source file at the line numbers listed above or you will",
-        "  see this auto-fix note every time you run this code.",
-    ])
-    return "\n".join(lines_out)
-
-
-def _validate_patched_code(
-    patched_code: str,
-    api_idx: Any,
-    casting_index: Any,
-) -> bool:
-    """Re-parse and re-run the full preflight chain on patched code.
-
-    Returns True only if the patched code:
-    1. Parses cleanly (no SyntaxError).
-    2. Passes detect_casting_needs with zero NEW casting issues.
-    3. Passes detect_invalid_project_chains with no new typo issues.
-
-    Any failure returns False (caller falls back to original rejection payload).
-    """
-    try:
-        patched_tree = ast.parse(patched_code)
-    except SyntaxError:
-        return False
-
-    # Re-run casting check on patched code. Issue #121: give it api_idx too
-    # (via the compat wrapper) so an auto-fix that still leaves a Rule
-    # A/B-detectable polymorphic-dataflow issue behind is caught here,
-    # instead of only by the caller's OWN post-fix re-check.
-    patched_casting = _detect_casting_needs_compat(patched_code, casting_index, patched_tree, api_idx)
-    if patched_casting.get("has_casting_issues"):
-        return False
-
-    # Re-run typo check on patched code
-    patched_typo = detect_invalid_project_chains(patched_tree, api_idx)
-    if patched_typo.get("has_invalid"):
-        return False
-
-    return True
+_AUTO_FIX_CAP = _pf_autofix.AUTO_FIX_CAP
+_try_auto_fix_casting = _pf_autofix.try_auto_fix_casting
+_try_auto_fix_typos = _pf_autofix.try_auto_fix_typos
+_typo_fix_introduces_unprotected_write = _pf_autofix.typo_fix_introduces_unprotected_write
+_build_auto_fix_note = _pf_autofix.build_auto_fix_note
+_validate_patched_code = _pf_autofix.validate_patched_code
+_UNKNOWN_METHOD_STALE_INDEX_HINT = _pf_helpers.UNKNOWN_METHOD_STALE_INDEX_HINT
 
 
 def _invalidate_sandbox_cache_after_write(project_name: str) -> None:
@@ -3441,43 +3182,6 @@ async def handle_run_module(args: dict) -> list[TextContent]:
         hashlib.sha256(code.encode("utf-8", errors="replace")).hexdigest() if code else "",
         _code_size_bytes,
     )
-    # Issue #46: resolve effective auto_fix flag.
-    # Write runs ALWAYS skip auto-fix regardless of any flag (hard constraint).
-    _auto_fix_arg = args.get("auto_fix")  # None means use config default
-    _config_auto_fix = bool(config_get(AUTO_FIX_ENABLED_KEY, AUTO_FIX_ENABLED_DEFAULT))
-    effective_auto_fix = bool(_auto_fix_arg if _auto_fix_arg is not None else _config_auto_fix)
-    # Write runs: force off unconditionally (hard constraint).
-    effective_auto_fix = effective_auto_fix and (not write_enabled)
-    # Accumulator for auto-fix records; populated when auto-fix succeeds.
-    _auto_fixes_applied: Optional[List[Dict[str, Any]]] = None
-    _auto_fix_note: Optional[str] = None
-    # Issue #40 B-1: populated when the casting gate is downgraded to a
-    # non-blocking advisory (read-only run, no issue at "error" severity).
-    # Surfaced in the response `warnings` list instead of rejecting.
-    _casting_readonly_warnings: Optional[List[Dict[str, Any]]] = None
-    # Issue #279: module-level Main(...) when def Main exists (read-only advisory).
-    _top_level_main_readonly_warning: Optional[str] = None
-    # Issue #303: `def Main` with no docs/FlexToolsModule scaffold runs as a
-    # snippet; this carries the ready-to-paste scaffold as a warning.
-    _module_scaffold_advisory: Optional[str] = None
-    # Issue #80: provenance. 'existing' code (from disk / pasted by the human)
-    # skips the two API-DISCOVERY gates -- verifying every API the model didn't
-    # author is expensive LLM work we don't need. This is a COST lever ONLY:
-    # write-safety (checked earlier, unconditionally) and casting injection are
-    # never affected, so a mislabeled 'existing' can at worst run un-discovered
-    # (possibly hallucinated) APIs that fail loudly at runtime -- it can never
-    # relax a safety gate.
-    source_provenance = args.get("source", "authored")
-    _provenance_existing = source_provenance == "existing"
-    _discovery_assessment = (
-        _recipes_module().existing_source_discovery_assessment(code or "")
-        if _provenance_existing
-        else None
-    )
-    _discovery_provenance_existing = (
-        _provenance_existing and _discovery_assessment is None
-    )
-
     # Validate project_name is available BEFORE assigning an op_id -- without
     # both code and project the call isn't really an "operation" worth logging
     # as a full Start/End block. But we still WARN so the .log records what
@@ -3603,1091 +3307,135 @@ async def handle_run_module(args: dict) -> list[TextContent]:
         session_id=getattr(session_state, "session_id", "") or "",
     )
 
-    # === PREFLIGHT: Validate server state before attempting execution ===
-    server_health = validate_server_state()
-    if not server_health["is_healthy"]:
-        error_details = []
-        for severity, message in server_health["issues"]:
-            if severity == "error":
-                error_details.append(f"[{severity.upper()}] {message}")
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "server_state_error",
-            "Server initialization incomplete:\n" + "\n".join(error_details),
-        log_dir_fn=get_log_dir,
-        )
-        return _attach_assistance_if_loop(
-            error_response(
-                "server_state_error",
-                "Server initialization incomplete. Cannot execute code:\n" + "\n".join(error_details),
-                server_state=server_health,
-                hint="The server may not have started correctly. Check the server logs and try restarting.",
-                op_id=op_id,
-            ),
-            error_code="server_state_error",
-            code_size_bytes=_code_size_bytes,
-        )
+    # === PREFLIGHT: the shared module runs every gate (ADR-0001) ===
+    # The module checks and returns data: the first rejection, the session
+    # updates the real run would make, the final (possibly auto-fixed) code.
+    # Everything that WRITES (session updates), LOGS or shapes the response
+    # stays here. A syntax error was already answered above (it precedes the
+    # Start block), so the syntax gate always passes here.
+    api_idx = get_api_index()
+    request = _build_preflight_request(
+        args, code=code, write_enabled=write_enabled, api_mode=api_mode,
+        auto_fix=True,
+    )
+    report = preflight(request, _preflight_env(api_idx))
+    logger = get_operations_logger()
+    for _level, _text in report.fix_log:
+        getattr(logger, _level)(_text)
+    # An accepted auto-fix replaces the code for everything below.
+    code = report.code
+    code_tree = report.code_tree
+    cud_info = report.cud_info
+    cert = report.cert
+    _auto_fixes_applied: Optional[List[Dict[str, Any]]] = report.auto_fixes
+    _auto_fix_note: Optional[str] = report.auto_fix_note
 
-    # Partial-module structural check (issue #303 semantics):
-    #   * half-module (`def Main` + exactly ONE of the `docs` dict /
-    #     `FlexToolsModule = FlexToolsModuleClass(...)` binding): REJECT --
-    #     someone started a module file and left it unfinished. If the code
-    #     also has unprotected writes, the rejection lists BOTH fixes so the
-    #     model does not fix one and bounce off the other.
-    #   * Main-wrapped snippet (`def Main`, NEITHER piece): RUNS. The runner
-    #     injects modifyAllowed and calls Main itself, so the scaffold only
-    #     matters for saving as a FlexTools file -> non-blocking advisory.
-    # Bare snippets without `def Main` are unaffected.
-    # Escape hatch: pass skip_module_check=True to run as-is.
-    if not args.get("skip_module_check", False):
-        partial_check = detect_partial_module_structure(code, code_tree)
-        if partial_check["is_partial_module"]:
-            rejection = build_partial_module_rejection(
-                partial_check, certify_script_readonly(code, get_api_index(), code_tree),
-                code, code_tree,
-            )
-            _log_preflight_reject(
-                op_id, seq, time.monotonic() - t_start,
-                "partial_module_structure",
-                f"missing_elements={partial_check.get('missing_elements')} "
-                f"also_unprotected_writes={rejection['also_unprotected_writes']}",
-            log_dir_fn=get_log_dir,
-            )
-            return _attach_assistance_if_loop(
-                error_response(
-                    "partial_module_structure",
-                    rejection["message"],
-                    missing_elements=partial_check["missing_elements"],
-                    has_main=partial_check["has_main"],
-                    has_docs_dict=partial_check["has_docs_dict"],
-                    has_flextools_binding=partial_check["has_flextools_binding"],
-                    suggested_scaffold=partial_check["suggested_scaffold"],
-                    also_unprotected_writes=rejection["also_unprotected_writes"],
-                    mutations_found=rejection["mutations_found"],
-                    next_steps=rejection["next_steps"],
-                    op_id=op_id,
-                    **_partial_module_auto_fix_fields(rejection),
-                ),
-                error_code="partial_module_structure",
-                code_size_bytes=_code_size_bytes,
-            )
-        if partial_check["is_main_wrapped_snippet"]:
-            _module_scaffold_advisory = partial_check["advisory"]
-
-    # Issue #279: reject write runs that call Main at module level when Main
-    # is also defined -- the runner calls Main again after exec().
-    top_level_main_check = detect_top_level_main_invocation(code, code_tree)
-    if top_level_main_check["has_top_level_main_call"]:
-        if write_enabled:
-            _log_preflight_reject(
-                op_id, seq, time.monotonic() - t_start,
-                "top_level_main_invocation",
-                f"call_lines={top_level_main_check['call_lines']}",
-            log_dir_fn=get_log_dir,
-            )
-            return _attach_assistance_if_loop(
-                error_response(
-                    "top_level_main_invocation",
-                    top_level_main_check["message"],
-                    call_lines=top_level_main_check["call_lines"],
-                    next_steps=[
-                        "1. Remove the module-level Main(project, report, modifyAllowed) call",
-                        "2. Keep only the def Main(...) definition -- flextools_run_module invokes it",
-                        "3. Re-run flextools_run_module()",
-                    ],
-                    op_id=op_id,
-                ),
-                error_code="top_level_main_invocation",
-                code_size_bytes=_code_size_bytes,
-            )
-        _top_level_main_readonly_warning = top_level_main_check["message"]
-
-    # Issue #305: `from flexicon import X` / `import flexicon.X` where flexicon
-    # has no X. It would raise ImportError before any other line ran, so it is
-    # checked before the content gates, and answered with did-you-mean
-    # candidates instead of a bare traceback. Static (never imports flexicon);
-    # fails open when the library surface is unknown.
-    unknown_import_check = detect_unknown_flexicon_imports(code_tree, get_api_index())
-    if unknown_import_check["has_unknown"]:
-        _ui_issues = unknown_import_check["issues"]
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "unknown_import",
-            f"imports={[i['statement'] for i in _ui_issues[:5]]}",
-        log_dir_fn=get_log_dir,
-        )
-        _ui_steps = [f"Line {i['lineno']}: {i['suggestion']}" for i in _ui_issues]
-        _ui_steps.append(
-            "Re-run flextools_run_module() with the corrected import(s); "
-            "flextools_search_by_capability(query='...') finds the right class."
-        )
-        _ui_message = (
-            f"{len(_ui_issues)} flexicon import(s) would fail with ImportError: "
-            + "; ".join(i["statement"] for i in _ui_issues[:5])
-            + ". " + unknown_import_check["suggestion"]
-        )
-        return _attach_assistance_if_loop(
-            error_response(
-                "unknown_import",
-                _ui_message,
-                issues=_ui_issues,
-                did_you_mean=unknown_import_check["did_you_mean"],
-                next_steps=_ui_steps,
-                op_id=op_id,
-            ),
-            error_code="unknown_import",
-            code_size_bytes=_code_size_bytes,
-        )
-
-    # Deprecated-member check (curated_deprecations.py): HARD BLOCK on both
-    # read-only and write-enabled runs. A curated-deprecated member exists in
-    # the API but does not do what its name says -- e.g.
-    # ILexEntry.DoNotUseForParsing has no effect on either FLEx parser, so a
-    # read answers the wrong question and a write silently changes nothing
-    # the parser sees. Runs before the write-safety gates so an unguarded
-    # SetDoNotUseForParsing is told "wrong field", not "add a guard".
-    # Not bypassable by skip_module_check / source='existing'.
-    deprecated_check = detect_deprecated_members(code, code_tree)
-    if deprecated_check["has_deprecated"]:
-        rejection = build_deprecated_member_rejection(deprecated_check)
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "deprecated_member",
-            f"findings={[f.get('expr') for f in deprecated_check['findings'][:5]]}",
-        log_dir_fn=get_log_dir,
-        )
-        return _attach_assistance_if_loop(
-            error_response(
-                "deprecated_member",
-                rejection["message"],
-                findings=deprecated_check["findings"],
-                deprecations=list(deprecated_check["deprecations"].values()),
-                replacement_example=rejection["replacement_example"],
-                next_steps=rejection["next_steps"],
-                op_id=op_id,
-            ),
-            error_code="deprecated_member",
-            code_size_bytes=_code_size_bytes,
-        )
-
-    # Issue #313: iterating an *OA / *RA (single-object) property -- e.g.
-    # `for hf in entry.LexemeFormOA:` -- is a guaranteed
-    # `TypeError: 'IMoForm' object is not iterable`. HARD BLOCK on read-only
-    # and write-enabled runs alike, and ahead of the casting gate so the
-    # misleading casting advisory on the same property never fires.
-    atomic_iteration_check = detect_atomic_property_iteration(code, code_tree)
-    if atomic_iteration_check["has_atomic_iteration"]:
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "atomic_property_iteration",
-            f"findings={[f.get('expr') for f in atomic_iteration_check['findings'][:5]]}",
-        log_dir_fn=get_log_dir,
-        )
-        return _attach_assistance_if_loop(
-            error_response(
-                "atomic_property_iteration",
-                atomic_iteration_check["message"],
-                findings=atomic_iteration_check["findings"],
-                next_steps=atomic_iteration_check["next_steps"],
-                op_id=op_id,
-            ),
-            error_code="atomic_property_iteration",
-            code_size_bytes=_code_size_bytes,
-        )
-
-    # Reflection bypass (issue #277): methodcaller / importlib+getattr / setattr
-    # reflection sidesteps casting and write-safety static analysis.
-    reflection_bypass_check = detect_reflection_bypass(code, code_tree)
-    if op_id:
+    # What a real run (which stops at the first reject) would have done up to
+    # and including the first reject: telemetry, logs, session writes.
+    _reached = {o.gate: o for o in report.reached}
+    _refl = _reached.get("reflection_bypass")
+    if _refl is not None and op_id:
         stash_merge(
             op_id,
-            reflection_bypass_count=int(reflection_bypass_check.get("reflection_bypass_count") or 0),
+            reflection_bypass_count=int(_refl.data.get("reflection_bypass_count") or 0),
         )
-    if reflection_bypass_check["has_reflection_bypass"] and write_enabled:
-        rejection = build_reflection_bypass_rejection(reflection_bypass_check)
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "reflection_bypass_detected",
-            f"count={reflection_bypass_check.get('reflection_bypass_count')}",
-        log_dir_fn=get_log_dir,
-        )
-        return _attach_assistance_if_loop(
-            error_response(
-                "reflection_bypass_detected",
-                rejection["message"],
-                findings=reflection_bypass_check["findings"],
-                reflection_bypass_count=reflection_bypass_check["reflection_bypass_count"],
-                next_steps=rejection["next_steps"],
-                op_id=op_id,
-            ),
-            error_code="reflection_bypass_detected",
-            code_size_bytes=_code_size_bytes,
-        )
+    _casting_out = _reached.get("casting")
+    if _casting_out is not None:
+        for _level, _text in _casting_out.data.get("warn_log", ()):
+            getattr(logger, _level)(_text)
+    if "api_discovery_required" in _reached:
+        _log_discovery_gate_notes(
+            request, args, session_state, write_enabled=write_enabled)
+    apply_session_updates(
+        session_state, report.session_updates,
+        api_index=api_idx, code_size_bytes=_code_size_bytes,
+    )
 
-    # Nested-UnitOfWork check (issue #92 follow-up, re-derived for issue
-    # #144): a script that opens its OWN raw UnitOfWork --
-    # UndoableUnitOfWorkHelper/NonUndoableUnitOfWorkHelper or a bare
-    # IActionHandler.BeginUndoTask()/BeginNonUndoableTask() -- always risks
-    # nesting inside a task the runner or flexicon already has open;
-    # liblcm rolls back the already-open task first, discarding writes,
-    # before it throws. The gate stays construct-based and UNCONDITIONAL --
-    # a script cannot know at the call site whether it is executing inside
-    # flexicon's own per-operation wrapper -- but WHAT it is nesting into
-    # depends on the OpenProject()-time capability probe (issue #144):
-    #   - Legacy (no "per-operation-uow" in CAPABILITIES): OpenProject()
-    #     opens ONE non-undoable UnitOfWork for the whole session (opened
-    #     once at OpenProject(), closed once at CloseProject()); a raw
-    #     helper nests inside THAT. Under the declared pyflexicon floor
-    #     this branch is unreachable; it remains as defence-in-depth for
-    #     unsupported installs and is surfaced on the run_module response
-    #     (issue #153) so the degradation is never silent.
-    #   - Capable builds (undoable=True chosen): OpenProject() opens no
-    #     session-long envelope; instead flexicon wraps EACH mutating call
-    #     in its own named unit of work (FLExProject.py), and a raw helper
-    #     executing while one of those is open nests inside IT instead.
-    # Only meaningful when write_enabled: in both modes, a read-only run
-    # opens no UnitOfWork at all, so there is nothing to nest into. An
-    # `if modifyAllowed:` guard does NOT fix this -- the nesting collision
-    # happens regardless of guard state once the code actually executes --
-    # so this fires unconditionally on the construct, not just on
-    # unprotected occurrences of it (see detect_cud_operations below for
-    # the separate protected-vs-unprotected write-safety concern).
-    if write_enabled:
-        nested_uow_check = detect_nested_unit_of_work(code, code_tree)
-        if nested_uow_check["has_nested_uow_risk"]:
-            constructs = nested_uow_check["constructs"]
-            _log_preflight_reject(
-                op_id, seq, time.monotonic() - t_start,
-                "nested_unit_of_work",
-                f"constructs={[c.get('construct') for c in constructs[:5]]}",
-            log_dir_fn=get_log_dir,
+    _first_reject = report.first_reject
+    if _first_reject is not None:
+        rejection = report.render_first_reject(op_id, session_state.summary())
+        if rejection.kind == "redirect":
+            # Issue #80: a read-only run with APIs it could not auto-resolve is
+            # a gentle redirect, not an error. Grants were applied above.
+            still_undiscovered = rejection.redirect["undiscovered"]
+            inline = _inline_discovery_docs(
+                list(dict.fromkeys(
+                    still_undiscovered
+                    + (rejection.redirect.get("imported_undiscovered") or [])
+                )),
+                api_idx,
             )
-            _is_per_op_uow = _probe_undoable_capability()
-            if _is_per_op_uow:
-                _nested_uow_message = (
-                    "Code opens its own raw liblcm UnitOfWork. flexicon already "
-                    "wraps each mutation in its own named unit of work; a raw "
-                    "helper call executing while one of those is open nests "
-                    "inside it and will discard that operation's writes before "
-                    "the error is raised."
-                )
-                # Issue #310: on these builds the runner opens NO session
-                # task, so a raw LCM write outside a flexicon op has no unit
-                # of work at all. Name the legal raw path instead of "just
-                # write directly" (which raises no_unit_of_work at runtime).
-                _nested_uow_steps = [
-                    "1. Replace the UndoableUnitOfWorkHelper/NonUndoableUnitOfWorkHelper "
-                    "wrapper (or the raw BeginUndoTask/BeginNonUndoableTask call) with "
-                    f"`{_RAW_UOW_PATH}` -- the supported raw-LCM path. It opens a unit "
-                    "of work when none is open and joins the enclosing one otherwise, "
-                    "so it never nests.",
-                    "2. Better: use the Flexicon operations wrappers (project.POS.*, "
-                    "project.LexEntry.*, project.Senses.*); each opens its own unit "
-                    "of work and needs no wrapper.",
-                    "3. Keep the writes under `if modifyAllowed:`. Do not drop the "
-                    "wrapper and write raw LCM bare: the runner opens no session "
-                    "task on this build, so that raises no_unit_of_work. "
-                    "project.Transaction() opens no unit of work here either.",
-                    "4. Re-run flextools_run_module()",
-                ]
-            else:
-                _nested_uow_message = (
-                    "Code opens its own raw liblcm UnitOfWork, which nests inside "
-                    "the runner's already-open non-undoable task and will discard "
-                    "this run's writes."
-                )
-                _nested_uow_steps = [
-                    "1. Drop the UndoableUnitOfWorkHelper/NonUndoableUnitOfWorkHelper "
-                    "wrapper (or the raw BeginUndoTask/BeginNonUndoableTask call) -- "
-                    "the runner's session-long task is already open around the "
-                    "whole run on this flexicon build.",
-                    "2. Just perform the mutation directly (guarded by "
-                    "`if modifyAllowed:` as usual); that session task captures it.",
-                    "3. project.UndoableOperation() is unavailable in this mode "
-                    "(it needs undoable=True); Flexicon operations wrappers "
-                    "(project.POS.*, project.LexEntry.*) work as usual.",
-                    "4. Re-run flextools_run_module()",
-                ]
-            return _attach_assistance_if_loop(
-                error_response(
-                    "nested_unit_of_work",
-                    _nested_uow_message,
-                    constructs=constructs,
-                    next_steps=_nested_uow_steps,
-                    op_id=op_id,
+            cap_query = _build_capability_query(
+                code_tree, still_undiscovered, user_intent
+            )
+            capability_suggestions = _search_capability_inline(cap_query, api_idx)
+            return _graceful_discovery_redirect(
+                op_id=op_id,
+                seq=seq,
+                duration_s=time.monotonic() - t_start,
+                reason="undiscovered_entity",
+                message=(
+                    "I couldn't auto-resolve every API your code uses "
+                    f"({', '.join(still_undiscovered)}), so I looked up what I "
+                    "could -- see _inline_discovery"
+                    + (" and capability_suggestions" if capability_suggestions else "")
+                    + ". Apply those shapes and resubmit. Your code was NOT run "
+                    "(this is a workflow redirect, not an error). Calling "
+                    "get_object_api / search_by_capability first avoids this hop."
                 ),
-                error_code="nested_unit_of_work",
+                undiscovered=still_undiscovered,
+                inline=inline,
+                capability_suggestions=capability_suggestions,
                 code_size_bytes=_code_size_bytes,
             )
-
-    # Check for unprotected mutations - HARD BLOCK if found
-    cud_info = detect_cud_operations(code)
-    cert = certify_script_readonly(code, get_api_index(), code_tree)
-
-    # CRITICAL: Refuse unprotected code unconditionally
-    if not cert["is_certified_readonly"]:
-        guidance = get_unprotected_write_guidance(cert, code, code_tree)
-        mutating = [m for m in cert.get("mutating_calls", []) if m.get("is_mutating")]
-        _log_writeability_reject(cert, mutating)
+        for _level, _text in rejection.log_notes:
+            getattr(logger, _level)(_text)
+        if rejection.writeability is not None:
+            _log_writeability_reject(*rejection.writeability)
+        _log_kwargs: Dict[str, Any] = {}
+        if rejection.casting_issues is not None:
+            # Diagnostic-report CP2: a real per-issue signature, so two
+            # unrelated casting issues in one turn do not collapse into a
+            # single false recurrence.
+            _log_kwargs["casting_signature"] = compute_casting_signature(
+                rejection.casting_issues)
         _log_preflight_reject(
             op_id, seq, time.monotonic() - t_start,
-            "unprotected_writes",
-            f"mutating_calls={[m.get('method') for m in mutating[:5]]}",
-        log_dir_fn=get_log_dir,
+            rejection.error_code,
+            rejection.log_detail,
+            log_dir_fn=get_log_dir,
+            **_log_kwargs,
         )
-        # Issue #95: return the structured TOOL-CONTRACT rejection (status,
-        # error_code, _contract, message) with the same fix guidance the log
-        # already records -- not a legacy ad-hoc dict whose ``error`` string
-        # collides with the nested deprecated shape.
+        # Issue #28: wrap the rejection with the retry-loop detector so
+        # repeated failures surface _assistance hints.
         return _attach_assistance_if_loop(
-            error_response(
-                "unprotected_writes",
-                guidance["message"],
-                mutations_found=guidance.get("mutations_found"),
-                why=guidance.get("why"),
-                fix_pattern=guidance.get("fix_pattern"),
-                bare_snippet_fix=guidance.get("bare_snippet_fix"),
-                **({"main_wrapper_note": guidance["main_wrapper_note"]}
-                   if guidance.get("main_wrapper_note") else {}),
-                templates_to_review=guidance.get("templates_to_review"),
-                next_steps=guidance.get("next_steps"),
-                mutating_calls=mutating[:20],
-                op_id=op_id,
-            ),
-            error_code="unprotected_writes",
+            error_response(rejection.error_code, rejection.message, **rejection.extras),
+            error_code=rejection.error_code,
             code_size_bytes=_code_size_bytes,
         )
 
-    # Issue #103: hvo instability. An hvo is a session-scoped handle --
-    # liblcm renumbers it on every cache load (DomainDataByFlid.cs:40-44:
-    # "valid for one session, but may not be the same integer for another
-    # session for the 'same' object"; field evidence: 2440/2440 entry hvos
-    # changed across two consecutive read-only run_module calls, 0/2440
-    # guids changed). A bare integer literal reaching an `*_or_hvo`
-    # parameter (or project.Object(<int>)) can only have been copied from a
-    # PRIOR call's output or the FLEx UI -- there is no reason to hand-type
-    # one from a live object read this run. That is exactly the stale-hvo
-    # silent-wrong-target scenario the issue documents.
-    #
-    # Read-only runs: WARNING only (surfaced in the `warnings` list below,
-    # not a rejection) -- a stray literal in exploratory/read code cannot
-    # corrupt anything.
-    # Write-enabled runs: HARD BLOCK. A wrong-target WRITE is precisely the
-    # silent-corruption scenario #103 documents (the reporter's own
-    # near-miss was a write script using stale hvo literals as targets), and
-    # this preflight already hard-blocks write-shaped risk unconditionally
-    # elsewhere (unprotected_writes above, nested_unit_of_work before it) --
-    # a warning-only response written into the same *_or_hvo parameter this
-    # call has already accepted a write through fails the same way a
-    # missing modifyAllowed guard would. Blocking here is consistent with
-    # that existing posture rather than a new architecture.
-    hvo_literal_check = detect_hvo_literal_args(code, code_tree, get_api_index())
-    addcustomfield_check = detect_raw_addcustomfield_risk(code, code_tree)
-    if addcustomfield_check["has_raw_addcustomfield_risk"] and write_enabled:
-        findings = addcustomfield_check["findings"]
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "raw_addcustomfield_write_risk",
-            f"findings={[f.get('detail') for f in findings[:5]]}",
-        log_dir_fn=get_log_dir,
-        )
-        return _attach_assistance_if_loop(
-            error_response(
-                "raw_addcustomfield_write_risk",
-                "Raw IFwMetaDataCacheManaged.AddCustomField bypasses flexicon's "
-                "schema guards. Fields created this way may never persist correctly "
-                "and can corrupt the project on the next FLEx UI open; the "
-                "fieldWs=0 + IUndoStackManager.Save() pattern can hang until the "
-                "run_module timeout (issue #70).",
-                findings=findings,
-                next_steps=[
-                    "1. Create the custom field in FLEx (Tools > Configure > "
-                    "Custom Fields) before running population scripts.",
-                    "2. Or use project.CustomFields.CreateField(...) when your "
-                    "runner transaction mode allows schema mutations.",
-                    "3. Do not call raw AddCustomField on IFwMetaDataCacheManaged "
-                    "or usm.Save() to flush schema experiments.",
-                    "4. Re-run flextools_run_module() with the supported path.",
-                ],
-                op_id=op_id,
-            ),
-            error_code="raw_addcustomfield_write_risk",
-            code_size_bytes=_code_size_bytes,
-        )
-
-    if hvo_literal_check["has_hvo_literal_risk"] and write_enabled:
-        findings = hvo_literal_check["findings"]
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "hvo_literal_write_risk",
-            f"findings={[f.get('detail') for f in findings[:5]]}",
-        log_dir_fn=get_log_dir,
-        )
-        return _attach_assistance_if_loop(
-            error_response(
-                "hvo_literal_write_risk",
-                "An integer literal is being passed to an hvo-accepting "
-                "parameter in a WRITE-enabled run. hvos are session-scoped "
-                "handles -- liblcm renumbers them on every cache load, so a "
-                "literal copied from a prior call's output (or typed from "
-                "the FLEx UI) may now resolve to a different, real object. "
-                "A write against it would silently target the wrong entry.",
-                findings=findings,
-                next_steps=[
-                    "1. Replace the integer literal with the GUID string "
-                    "captured for that object (e.g. from a prior GetGuid() "
-                    "call or report output).",
-                    "2. Re-resolve the live object THIS run via "
-                    "project.Object(guid_str) -- accepts str/System.Guid, "
-                    "not just int/hvo (see FLExProject.Object).",
-                    "3. Pass the re-resolved object (or its CURRENT .Hvo, "
-                    "read this same run) to the *_or_hvo parameter instead "
-                    "of the literal.",
-                    "4. Re-run flextools_run_module()",
-                ],
-                op_id=op_id,
-            ),
-            error_code="hvo_literal_write_risk",
-            code_size_bytes=_code_size_bytes,
-        )
-
-    # Check for polymorphic casting issues - detect and suggest fixes BEFORE running
-    # This catches errors like: sense.Owner.HeadWord (ICmObject doesn't have HeadWord)
-    # Issue #39/#40 P1-2 (cycle 5): routes through the single shared
-    # _compute_casting_decision pipeline (detect_casting_needs +
-    # detect_interface_attribute_typos merge + severity="error" forcing +
-    # the has-error predicate) -- see that function's docstring. Every
-    # caller of a casting verdict (this function, _handle_validate_only's
-    # Gate 5, and the eval runner's Gate 5) MUST go through it so none of
-    # them can drift from what the others decide.
-    api_idx = get_api_index()
-    casting_index = api_idx.casting_index if api_idx else None
-    casting_check = _compute_casting_decision(code, casting_index, code_tree, api_idx)
-
-    if casting_check["has_casting_issues"]:
-        issues = casting_check["casting_issues"]
-        # Issue #40 B-1: gate-local read-only severity downgrade. Per-issue
-        # severity already exists in the data (a known-pattern hit, or a
-        # genuine attribute typo merged in above, is "error"; an index-
-        # derived lookup with no corroborating known pattern is "warning").
-        # If NO issue here is "error", a read-only run does not reject --
-        # the run proceeds and the issues are surfaced as non-blocking
-        # advisories instead. A wrong guess in read-only code raises a
-        # TypeError at runtime (one iteration, no data risk); it cannot
-        # corrupt anything. Any "error"-severity issue still hard-rejects,
-        # and EVERY write-enabled run still hard-rejects at every severity,
-        # exactly as before. This downgrade is GATE-LOCAL to the casting
-        # gate's warning tier -- no other preflight gate (unprotected_writes,
-        # hvo_literal_write_risk, nested_unit_of_work) is touched by it.
-        # has_error_severity was computed once inside _compute_casting_decision
-        # (issue #39/#40 P1-2, cycle 5) via the shared
-        # _has_error_severity_casting_issue predicate, also consumed by
-        # _build_validate_only_checks's Gate 5 (issue #49 B-5) so the
-        # dry-run validator can never drift from this real decision again.
-        if (not write_enabled) and not casting_check["has_error_severity"]:
-            get_operations_logger().info(
-                f"Preflight casting: issues={len(issues)} severity=warning "
-                "(read-only run) -- proceeding without rejecting (issue #40 B-1)."
-            )
-            for issue in issues[:10]:
-                get_operations_logger().debug(
-                    f"  casting[warn]: line={issue.get('line')} property={issue.get('property')} "
-                    f"pattern={issue.get('pattern','')[:80]!r}"
-                )
-            _casting_readonly_warnings = issues
-            # Issue #28: record a SUCCESS signal so the retry-loop detector
-            # resets -- the loops it was catching here were largely this
-            # gate's own false rejects, and a run that proceeds is a genuine
-            # success by the detector's own documented contract
-            # (record_op_signal docstring: "On success: pass error_code=None").
-            session_state.record_op_signal(error_code=None, code_size_bytes=_code_size_bytes)
-        else:
-            # Format issues with clear fixes for all 3 API flavors
-            # Log the casting findings before rejecting so the .log captures the WHY.
-            get_operations_logger().info(
-                f"Preflight casting: issues={len(issues)} (rejected)"
-            )
-            for issue in issues[:10]:
-                get_operations_logger().debug(
-                    f"  casting: line={issue.get('line')} property={issue.get('property')} "
-                    f"pattern={issue.get('pattern','')[:80]!r}"
-                )
-
-            # Issue #46: attempt safe auto-fix for read-only runs.
-            if effective_auto_fix:
-                _af_result = _try_auto_fix_casting(code, issues, api_idx, code_tree)
-                if _af_result is not None:
-                    _patched = _af_result["patched_code"]
-                    _fix_records = _af_result["fixes"]
-                    if _validate_patched_code(_patched, api_idx, casting_index):
-                        # Telemetry: log both original and patched sha256
-                        _orig_sha = hashlib.sha256(code.encode("utf-8", errors="replace")).hexdigest()[:12]
-                        _patched_sha = hashlib.sha256(_patched.encode("utf-8", errors="replace")).hexdigest()[:12]
-                        get_operations_logger().info(
-                            f"[AUTO-FIX] casting: applied {len(_fix_records)} rewrite(s). "
-                            f"original_sha256={_orig_sha} patched_sha256={_patched_sha}"
-                        )
-                        # Record success signal so the retry-loop detector resets.
-                        # (None error_code = success, resets the loop counter.)
-                        session_state.record_op_signal(error_code=None, code_size_bytes=_code_size_bytes)
-                        # Replace code + tree with patched version and continue preflight
-                        code = _patched
-                        code_tree = ast.parse(code)
-                        # Issue #121: api_idx via the compat wrapper -- this
-                        # direct re-run bypasses _compute_casting_decision
-                        # entirely (see its own docstring), so typo-merge and
-                        # has_error_severity are NOT recomputed here; that
-                        # was already true before this change and is out of
-                        # scope for issue #121 to fix.
-                        casting_check = _detect_casting_needs_compat(code, casting_index, code_tree, api_idx)
-                        # CP2 fix: re-derive `issues` from the post-fix casting_check so
-                        # the still-has-issues branch below (signature, enrichment,
-                        # how_to_fix, error_response) reflects only the RESIDUAL issues,
-                        # not the stale pre-fix set captured at line 2077.
-                        issues = casting_check["casting_issues"]
-                        _auto_fixes_applied = _fix_records
-                        _auto_fix_note = _build_auto_fix_note(_fix_records, source_hint="<submitted code>")
-                        # Proceed to rest of preflight with patched code
-                    else:
-                        get_operations_logger().info(
-                            "[AUTO-FIX] casting: patch did not pass re-preflight; falling back to rejection"
-                        )
-
-            # If still has issues after auto-fix attempt (or auto-fix disabled/failed)
-            if casting_check["has_casting_issues"]:
-                # Diagnostic-report CP2: thread a real per-issue signature (built
-                # from property + missing-interface + cast-interface) into the
-                # JSONL record instead of leaving casting_signature blank. Without
-                # this, two UNRELATED casting issues in the same turn (e.g. a bad
-                # Gloss access, then later an unrelated bad Definition access)
-                # both fall through to the bare "casting_issues_detected" code and
-                # collapse into a single false recurrence.
-                _casting_sig = compute_casting_signature(issues)
-                _log_preflight_reject(
-                    op_id, seq, time.monotonic() - t_start,
-                    "casting_issues_detected",
-                    f"{len(issues)} polymorphic property access issue(s) require casting.",
-                    casting_signature=_casting_sig,
-                log_dir_fn=get_log_dir,
-                )
-                # Issue #21: each issue carries an inline rewrite + imports_needed so
-                # the LLM doesn't need to call flextools_resolve_property to recover.
-                # Issue #22: retarget the hint at the inlined rewrite, not the tool.
-                has_any_rewrite = any(i.get("rewrite") for i in issues)
-                first_rewrite = next(
-                    (i for i in issues if i.get("rewrite")), None
-                )
-                if has_any_rewrite and first_rewrite is not None:
-                    how_to_fix = [
-                        f"1. Apply the inlined rewrite at line {first_rewrite['line']}: "
-                        f"`{first_rewrite['rewrite']}`",
-                        "2. Add the imports listed in casting_issues[*].imports_needed",
-                        "3. Re-run your code",
-                    ]
-                    hint_msg = (
-                        "Each entry in casting_issues carries `rewrite` (the cast-wrapped "
-                        "or ClassName-guarded expression) and `imports_needed` (the "
-                        "SIL.LCModel imports to add). "
-                        "Apply them line-by-line and re-run."
-                    )
-                else:
-                    # Fall back to the old guidance when the AST-rewrite path didn't
-                    # produce anything (e.g. chained receivers).
-                    how_to_fix = [
-                        "1. Call flextools_resolve_property(property_name='{}', context_entity='{}') to get the exact casting solution".format(
-                            issues[0]["property"],
-                            issues[0].get("context_entity", "ICmObject"),
-                        ),
-                        "2. Apply the suggested cast from the tool response",
-                        "3. Re-run your code",
-                    ]
-                    hint_msg = (
-                        "No automatic rewrite was emitted (likely because the property "
-                        "is accessed via a chained or call-rooted receiver). Use "
-                        "flextools_resolve_property to resolve manually."
-                    )
-                # Issue #54: enrich each casting issue with the #54-spec detail keys.
-                # correct_cast_expression is the ready-to-paste rewrite (issue #21
-                # already computes it as `rewrite`; we alias here rather than duplicate).
-                # base_type / concrete_type are derived from the existing keys.
-                for _ci in issues:
-                    if "correct_cast_expression" not in _ci:
-                        _ci["correct_cast_expression"] = _ci.get("rewrite")
-                    if "base_type" not in _ci:
-                        _missing = _ci.get("missing_on")
-                        _ci["base_type"] = _missing[0] if isinstance(_missing, list) and _missing else None
-                    if "concrete_type" not in _ci:
-                        _ci["concrete_type"] = _ci.get("cast_interface")
-
-                # Issue #28: wrap the rejection with the retry-loop detector so
-                # repeated casting failures surface _assistance hints.
-                return _attach_assistance_if_loop(
-                    error_response(
-                        "casting_issues_detected",
-                        f"Found {len(issues)} polymorphic property access issue(s) that require casting.",
-                        severity=casting_check["severity"],
-                        casting_issues=issues,  # canonical key matching validator output
-                        issues=issues,           # back-compat alias
-                        general_guidance={
-                            "why": "In C# (LibLCM), base interface types like ICmObject don't expose all properties. You must cast to concrete types (ILexEntry, IMultiString, etc.) to access them.",
-                            "applies_to": "All 3 API flavors (flexlibs_stable, flexicon, liblcm) - this is a C# type system issue, not wrapper-specific",
-                            "how_to_fix": how_to_fix,
-                        },
-                        hint=hint_msg,
-                        next_steps=hint_msg,
-                        op_id=op_id,
-                    ),
-                    error_code="casting_issues_detected",
-                    code_size_bytes=_code_size_bytes,
-                )
-
-    # Issue #47 accumulators: populated when read-only auto-discovery fires.
+    # Issue #47 accumulators: populated when read-only auto-discovery fired
+    # (the grants themselves were applied above).
     _auto_discovered_entities: Optional[List[str]] = None
     _auto_discovery_inline: Optional[Dict[str, Any]] = None
     _discovery_note: Optional[str] = None
-
-    # Require API discovery before executing code
-    skip_api_check = args.get("skip_api_check", False)
-    if skip_api_check:
-        # Audit the escape hatch so it shows up in operations logs.
-        # Bypassing discovery is a real foot-gun; make every use visible.
-        _skip_msg = (
-            "skip_api_check=True passed -- bypassing api_discovery_required and "
-            "undiscovered_entity gates. This is an escape hatch; prefer calling "
-            "flextools_get_object_api for each entity used."
+    _undiscovered_out = report.outcome("undiscovered_entity")
+    _qualifying = (_undiscovered_out.data.get("auto_discovered") if _undiscovered_out else None)
+    if _qualifying:
+        _auto_discovered_entities = _qualifying
+        _auto_discovery_inline = _inline_discovery_docs(
+            _qualifying, api_idx, limit=_AUTO_DISCOVER_CAP
         )
-        if not write_enabled:
-            # Issue #47: on read-only runs auto-discovery supersedes skip_api_check.
-            _skip_msg += (
-                " On READ-ONLY runs, skip_api_check is superseded by auto-discovery "
-                "(#47): undiscovered entities that qualify will be auto-granted without "
-                "requiring this flag."
-            )
-        get_operations_logger().warning(_skip_msg)
-
-    # Issue #80: provenance-driven gate skip. 'existing' code (from disk / pasted
-    # by the human) skips BOTH api-discovery gates -- re-verifying APIs the model
-    # didn't author is expensive LLM work we don't need. This is a COST lever
-    # only: write-safety (checked earlier, unconditionally) and casting injection
-    # are unaffected, so it can never relax a safety gate.
-    if _provenance_existing:
-        if _discovery_provenance_existing:
-            get_operations_logger().info(
-                "[DISCOVERY] source='existing' -- skipping api_discovery_required and "
-                "undiscovered_entity gates (issue #80). Write-safety + casting already "
-                "ran and are unaffected by provenance."
-            )
-        else:
-            get_operations_logger().info(
-                "[DISCOVERY] source='existing' but discovery skip revoked "
-                "(S-P1-3) -- running api_discovery and "
-                "undiscovered_entity gates anyway. "
-                + _recipes_module().existing_source_revocation_summary(
-                    _discovery_assessment
-                )
-            )
-    if is_stateless_client_mode() and not skip_api_check and not _provenance_existing:
-        get_operations_logger().info(
-            "[DISCOVERY] FLEXTOOLS_STATELESS=1 -- skipping api_discovery_required and "
-            "undiscovered_entity gates (issue #142). Write-safety + casting already "
-            "ran and are unaffected."
+        _discovery_note = (
+            f"Auto-discovered {len(_qualifying)} entity/entities on this "
+            f"READ-ONLY run: {', '.join(_qualifying)}. "
+            f"These entities will re-trigger the undiscovered_entity gate "
+            f"on the first WRITE run (write-gate isolation, issue #47). "
+            f"Call flextools_get_object_api to promote them to validated_apis."
         )
-    _skip_discovery_gates = should_skip_discovery_gates(
-        skip_api_check=skip_api_check,
-        provenance_existing=_discovery_provenance_existing,
-    )
-
-    if not _skip_discovery_gates and len(session_state.get_discovered_apis()) == 0:
-        if write_enabled:
-            # WRITE path: hard gate -- discovery is required before any write.
-            # Write isolation is non-negotiable; issue #80 leaves this unchanged.
-            # Issue #29: inline get_object_api for the top entities we can spot in
-            # the submitted code, so the LLM gets the real method shapes in the
-            # rejection itself and can recover in one round-trip instead of three.
-            candidates = detect_candidate_entities(code_tree, api_idx, limit=3)
-            inline = _inline_discovery_docs(candidates, api_idx) if candidates else {}
-            # Issue #340: the inlined docs ARE the discovery -- record them so
-            # the "resubmit" this rejection asks for actually passes.
-            inlined_entities = _record_inline_discovery(session_state, inline)
-            discovery_copy = _api_discovery_required_copy(
-                session_state,
-                has_inline_discovery=bool(inline),
-                inlined_entities=inlined_entities,
-            )
-            _log_preflight_reject(
-                op_id, seq, time.monotonic() - t_start,
-                "api_discovery_required",
-                discovery_copy["log_summary"],
-            log_dir_fn=get_log_dir,
-            )
-            message = discovery_copy["message"]
-            extras: Dict[str, Any] = {
-                "hint": discovery_copy["hint"],
-                "session": session_state.summary(),
-                "op_id": op_id,
-                "detected_candidates": candidates,
-                "auto_discovered_pending_validation": discovery_copy[
-                    "auto_discovered_pending_validation"
-                ],
-            }
-            if inline:
-                extras["_inline_discovery"] = inline
-            if _discovery_assessment is not None:
-                extras["existing_source_revocation"] = _discovery_assessment
-            # Issue #28: wrap the rejection with the retry-loop detector so
-            # repeated api_discovery_required failures surface _assistance hints.
-            return _attach_assistance_if_loop(
-                error_response(
-                    "api_discovery_required",
-                    message,
-                    **extras,
-                ),
-                error_code="api_discovery_required",
-                code_size_bytes=_code_size_bytes,
-            )
-        else:
-            # READ-ONLY (issue #80): a turn-1 zero-discovery run is no longer a
-            # hard error. Fall through to the per-entity gate below, which
-            # auto-discovers qualifying entities (and executes) or emits a
-            # graceful discovery redirect for the residual -- a gentle nudge,
-            # not a failure.
-            get_operations_logger().info(
-                "[DISCOVERY] read-only run, zero prior discovery -- deferring to "
-                "per-entity auto-discovery/redirect instead of a hard reject (issue #80)."
-            )
-
-    # Per-entity gate: even after some discovery has happened, reject code that
-    # references Operations classes / project accessors the assistant never
-    # validated via get_object_api. This is what catches the post-Op-1 drift
-    # where the assistant pivots to POSOperations / project.Senses without
-    # discovering them.
-    #
-    # Issue #47: on READ-ONLY runs, entities that pass the resolve criterion
-    # (active api_mode table + unambiguous accessor-to-ops mapping) are
-    # auto-discovered (added to auto_discovered_apis, NOT validated_apis) and
-    # we fall through to execution instead of rejecting.  On WRITE runs the
-    # hard gate fires unconditionally -- write isolation is non-negotiable.
-    if not _skip_discovery_gates:
-        undiscovered_check = detect_undiscovered_entities(code_tree, session_state, api_idx)
-        if undiscovered_check["has_undiscovered"]:
-            undiscovered_list: List[str] = undiscovered_check.get("undiscovered") or []
-
-            if not write_enabled:
-                # READ-ONLY path: attempt auto-discovery for qualifying entities.
-                # (count==1: an entity auto-discovered on a prior read run is
-                # sticky-satisfied for the session and does NOT re-fire; see
-                # _plan_read_only_auto_discovery.)
-                qualifying, still_undiscovered = _plan_read_only_auto_discovery(
-                    undiscovered_list, session_state, api_idx
-                )
-
-                if not still_undiscovered:
-                    # All undiscovered entities were either already auto-discovered
-                    # or qualify for auto-discovery now.  Grant them, build inline
-                    # docs, and fall through.
-                    for entity in qualifying:
-                        session_state.record_auto_discovered_api(entity)
-                    if qualifying:
-                        _auto_discovered_entities = qualifying
-                        _auto_discovery_inline = _inline_discovery_docs(
-                            qualifying, api_idx, limit=_AUTO_DISCOVER_CAP
-                        )
-                        _discovery_note = (
-                            f"Auto-discovered {len(qualifying)} entity/entities on this "
-                            f"READ-ONLY run: {', '.join(qualifying)}. "
-                            f"These entities will re-trigger the undiscovered_entity gate "
-                            f"on the first WRITE run (write-gate isolation, issue #47). "
-                            f"Call flextools_get_object_api to promote them to validated_apis."
-                        )
-                        get_operations_logger().info(
-                            f"[AUTO-DISCOVER] read-only: granted {qualifying} (cap={_AUTO_DISCOVER_CAP})"
-                        )
-                    # Fall through to execution (no rejection).
-                else:
-                    # Issue #80: some entities cannot be auto-discovered, but on a
-                    # READ-ONLY run this is a GENTLE REDIRECT, not an error. There is
-                    # no DB-safety risk; we simply couldn't resolve the API shapes
-                    # ourselves. Inline what docs we can, add capability-search hits
-                    # for any guessed methods, and ask the model to apply + resubmit.
-                    # (Grant the entities we DID resolve so a resubmit doesn't re-fire
-                    #  the gate for those.)
-                    for entity in qualifying:
-                        session_state.record_auto_discovered_api(entity)
-                    inline = _inline_discovery_docs(
-                        list(dict.fromkeys(
-                            still_undiscovered
-                            + (undiscovered_check.get("imported_undiscovered") or [])
-                        )),
-                        api_idx,
-                    )
-                    # Issue #340 sibling: an entity whose docs were inlined has
-                    # been shown to the model, so "apply those shapes and
-                    # resubmit" must let that resubmit through. Grant it on the
-                    # read-only auto-discovery set (NOT validated_apis -- write
-                    # isolation, #47); only the uncovered rest stay undiscovered.
-                    for entity in _names_covered_by_inline(still_undiscovered, inline):
-                        session_state.record_auto_discovered_api(entity)
-                    cap_query = _build_capability_query(
-                        code_tree, still_undiscovered, user_intent
-                    )
-                    capability_suggestions = _search_capability_inline(cap_query, api_idx)
-                    return _graceful_discovery_redirect(
-                        op_id=op_id,
-                        seq=seq,
-                        duration_s=time.monotonic() - t_start,
-                        reason="undiscovered_entity",
-                        message=(
-                            "I couldn't auto-resolve every API your code uses "
-                            f"({', '.join(still_undiscovered)}), so I looked up what I "
-                            "could -- see _inline_discovery"
-                            + (" and capability_suggestions" if capability_suggestions else "")
-                            + ". Apply those shapes and resubmit. Your code was NOT run "
-                            "(this is a workflow redirect, not an error). Calling "
-                            "get_object_api / search_by_capability first avoids this hop."
-                        ),
-                        undiscovered=still_undiscovered,
-                        inline=inline,
-                        capability_suggestions=capability_suggestions,
-                        code_size_bytes=_code_size_bytes,
-                    )
-            else:
-                # WRITE path: hard gate -- no auto-discovery, no exceptions.
-                # This also fires for entities that were only auto-discovered on a
-                # prior read run (they are NOT in validated_apis by design).
-                _log_preflight_reject(
-                    op_id, seq, time.monotonic() - t_start,
-                    "undiscovered_entity",
-                    f"undiscovered={undiscovered_list}",
-                log_dir_fn=get_log_dir,
-                )
-                # Issue #20: inline get_object_api docs when the undiscovered
-                # entity is explicitly imported from flexicon. Single round-trip
-                # recovery -- the LLM sees the rejection AND the method/property
-                # shapes in the same payload, no second tool call needed.
-                extras: Dict[str, Any] = {
-                    "undiscovered": undiscovered_list,
-                    "imported_undiscovered": undiscovered_check.get("imported_undiscovered", []),
-                    "hint": "Call flextools_get_object_api for each listed entity, then re-run.",
-                    "session": session_state.summary(),
-                    "op_id": op_id,
-                }
-                inline = _inline_discovery_docs(
-                    undiscovered_check.get("imported_undiscovered") or [],
-                    api_idx,
-                )
-                if inline:
-                    extras["_inline_discovery"] = inline
-                # Issue #28: wrap the rejection with the retry-loop detector so
-                # repeated undiscovered_entity failures surface _assistance hints.
-                return _attach_assistance_if_loop(
-                    error_response(
-                        "undiscovered_entity",
-                        undiscovered_check["suggestion"],
-                        **extras,
-                    ),
-                    error_code="undiscovered_entity",
-                    code_size_bytes=_code_size_bytes,
-                )
-
-    # Note: Output mechanism check removed - both print() and report.Info() work in unified runner
-    # The SimpleReporter provides both mechanisms transparently
-
-    # Check for undefined variables that indicate hallucinated/internal names
-    # Pass pre-parsed AST to avoid re-parsing
-    undefined_check = detect_undefined_variables(code, code_tree)
-    if undefined_check["has_undefined"]:
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "undefined_variables",
-            f"undefined_vars={undefined_check.get('undefined_vars')}",
-        log_dir_fn=get_log_dir,
+        logger.info(
+            f"[AUTO-DISCOVER] read-only: granted {_qualifying} (cap={_AUTO_DISCOVER_CAP})"
         )
-        return _attach_assistance_if_loop(
-            error_response(
-                "undefined_variables",
-                undefined_check["suggestion"],
-                undefined_vars=undefined_check["undefined_vars"],
-                guidance="All variables must be either: (1) imported from a module, (2) defined in your code, or (3) provided by FlexTools (project, report, modifyAllowed). Do not use internal MCP variable names.",
-                op_id=op_id,
-            ),
-            error_code="undefined_variables",
-            code_size_bytes=_code_size_bytes,
-        )
-
-    # Check for missing Operations class imports
-    missing_ops_check = detect_missing_operations_imports(code, api_mode)
-    if missing_ops_check["has_missing"]:
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "missing_imports",
-            f"missing_imports={missing_ops_check.get('missing_imports')} api_mode={api_mode}",
-        log_dir_fn=get_log_dir,
-        )
-        return _attach_assistance_if_loop(
-            error_response(
-                "missing_imports",
-                missing_ops_check["suggestion"],
-                missing_imports=missing_ops_check["missing_imports"],
-                api_mode=api_mode,
-                guidance="Add the import statement shown above to the top of your code.",
-                op_id=op_id,
-            ),
-            error_code="missing_imports",
-            code_size_bytes=_code_size_bytes,
-        )
-
-    # Check for wrong library imports
-    wrong_imports_check = detect_wrong_library_imports(code, api_mode)
-    if wrong_imports_check["has_wrong_imports"]:
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "wrong_library_imports",
-            f"wrong_imports={wrong_imports_check.get('wrong_imports')} api_mode={api_mode}",
-        log_dir_fn=get_log_dir,
-        )
-        # Issue #54: populate affected_symbols -- the specific names imported
-        # from the wrong library module(s).  Parse from the code AST so the LLM
-        # sees exactly which symbols need to be re-imported under the right module.
-        _affected_symbols: List[str] = []
-        if code_tree:
-            _wrong_mods = set(wrong_imports_check.get("wrong_imports") or [])
-            for _node in ast.walk(code_tree):
-                if isinstance(_node, ast.ImportFrom):
-                    _mod = _node.module or ""
-                    if any(_mod == wm or _mod.startswith(wm + ".") for wm in _wrong_mods):
-                        _affected_symbols.extend(
-                            alias.name for alias in _node.names
-                        )
-        return _attach_assistance_if_loop(
-            error_response(
-                "wrong_library_imports",
-                wrong_imports_check["suggestion"],
-                wrong_imports=wrong_imports_check["wrong_imports"],
-                api_mode=api_mode,
-                affected_symbols=_affected_symbols or None,
-                guidance=f"Ensure all imports match your selected API mode. You selected '{api_mode}' mode.",
-                op_id=op_id,
-            ),
-            error_code="wrong_library_imports",
-            code_size_bytes=_code_size_bytes,
-        )
-
-    # Pre-flight: catch project.<accessor>/<method> typos before subprocess launch.
-    # Conservative: only rejects when difflib finds a high-confidence match
-    # (cutoff 0.7) -- unrecognized names with no close match are passed through
-    # to runtime so we don't block valid direct-project methods we don't index.
-    chain_check = detect_invalid_project_chains(code_tree, api_idx)
-    if chain_check["has_invalid"]:
-        # Issue #46: attempt safe typo auto-fix for read-only runs.
-        if effective_auto_fix:
-            _af_typo = _try_auto_fix_typos(code, chain_check["issues"])
-            if _af_typo is not None:
-                _patched_typo = _af_typo["patched_code"]
-                _typo_fix_records = _af_typo["fixes"]
-                if _validate_patched_code(
-                    _patched_typo, api_idx, casting_index
-                ) and not _typo_fix_introduces_unprotected_write(_patched_typo, api_idx):
-                    _orig_sha_t = hashlib.sha256(code.encode("utf-8", errors="replace")).hexdigest()[:12]
-                    _patched_sha_t = hashlib.sha256(_patched_typo.encode("utf-8", errors="replace")).hexdigest()[:12]
-                    get_operations_logger().info(
-                        f"[AUTO-FIX] typo: applied {len(_typo_fix_records)} correction(s). "
-                        f"original_sha256={_orig_sha_t} patched_sha256={_patched_sha_t}"
-                    )
-                    session_state.record_op_signal(error_code=None, code_size_bytes=_code_size_bytes)
-                    code = _patched_typo
-                    code_tree = ast.parse(code)
-                    chain_check = detect_invalid_project_chains(code_tree, api_idx)
-                    # Merge with any prior casting auto-fixes for the final note
-                    _merged_fixes: List[Dict[str, Any]] = (
-                        (_auto_fixes_applied + _typo_fix_records)
-                        if _auto_fixes_applied is not None
-                        else _typo_fix_records
-                    )
-                    _auto_fixes_applied = _merged_fixes
-                    _auto_fix_note = _build_auto_fix_note(_merged_fixes, source_hint="<submitted code>")
-                else:
-                    get_operations_logger().info(
-                        "[AUTO-FIX] typo: patch did not pass re-preflight; falling back to rejection"
-                    )
-
-        # Issue #306: method-name issues that the unknown_method gate below
-        # also reports are left to it, so a direct TryWord call on
-        # `project.Parser` and the same call through an alias get the same
-        # error code.
-        chain_check = _defer_chain_method_issues_to_unknown_method(
-            chain_check, code_tree, api_idx
-        )
-        if chain_check["has_invalid"]:
-            _log_preflight_reject(
-                op_id, seq, time.monotonic() - t_start,
-                "invalid_api_chain",
-                f"issues={chain_check.get('issues')}",
-            log_dir_fn=get_log_dir,
-            )
-            return _attach_assistance_if_loop(
-                error_response(
-                    "invalid_api_chain",
-                    chain_check["suggestion"],
-                    issues=chain_check["issues"],
-                    guidance="Replace each flagged expression with the suggested correct name and re-run.",
-                    op_id=op_id,
-                ),
-                error_code="invalid_api_chain",
-                code_size_bytes=_code_size_bytes,
-            )
-
-    # Issue #306: a call to a method an indexed Operations class does not
-    # have (TryWord on `project.Parser`), on any receiver shape -- facade,
-    # alias, inline construction. Runs after the typo auto-fix above so
-    # high-confidence typos are still auto-corrected first. Before #306 the
-    # writeability gate classified such calls as mutating and returned
-    # unprotected_writes, so guarding them was the only "fix" offered.
-    unknown_method_check = detect_unknown_operations_methods(code_tree, api_idx)
-    if unknown_method_check["has_unknown"]:
-        _um_issues = unknown_method_check["issues"]
-        _log_preflight_reject(
-            op_id, seq, time.monotonic() - t_start,
-            "unknown_method",
-            f"calls={[i['class'] + '.' + i['method'] for i in _um_issues[:5]]}",
-        log_dir_fn=get_log_dir,
-        )
-        _um_steps = []
-        for _i in _um_issues:
-            if _i["did_you_mean"]:
-                _um_steps.append(
-                    f"Line {_i['lineno']}: replace {_i['method']} with one of "
-                    f"{', '.join(_i['did_you_mean'])} (check the signature with "
-                    f"flextools_get_object_api(\"{_i['class']}\"))."
-                )
-            else:
-                _um_steps.append(
-                    f"Line {_i['lineno']}: {_i['class']} has no {_i['method']}; "
-                    f"call flextools_get_object_api(\"{_i['class']}\") for its methods."
-                )
-        _um_steps.append(
-            "Do not add an `if modifyAllowed:` guard for this -- the method is "
-            "not in the API index, so a guard does not change this rejection."
-        )
-        _um_steps.append(_UNKNOWN_METHOD_STALE_INDEX_HINT)
-        return _attach_assistance_if_loop(
-            error_response(
-                "unknown_method",
-                unknown_method_check["suggestion"] + " " + _UNKNOWN_METHOD_STALE_INDEX_HINT,
-                issues=_um_issues,
-                did_you_mean=_um_issues[0]["did_you_mean"],
-                next_steps=_um_steps,
-                op_id=op_id,
-            ),
-            error_code="unknown_method",
-            code_size_bytes=_code_size_bytes,
-        )
-
-    # getall-contract SPEC §6 Level 3 (cycle-4 reversal): non-blocking
-    # advisory (never rejects) for unsafe len()/subscript/truthiness/
-    # double-consume idioms on a raw one-shot FLExProject iterator/generator
-    # result. flexlibs_stable-only -- flexicon 4.3.0's EnumerableWrapper is a
-    # genuine safe behavioral collection, so this is silent in flexicon mode.
-    getall_check = detect_getall_unsafe_idiom(code_tree, api_mode, api_idx)
 
     timeout_seconds = args.get("timeout_seconds", 300)
 
@@ -4701,8 +3449,7 @@ async def handle_run_module(args: dict) -> list[TextContent]:
     # log line that answered the reader's question with something untrue.
     # The casting DETECTION below is real and stays: `casting_issues` is
     # what pre-flight actually found.
-    logger = get_operations_logger()
-    casting_issues = casting_check.get("casting_issues") or []
+    casting_issues = (_casting_out.data.get("casting_issues") if _casting_out else None) or []
     if casting_issues:
         logger.info(f"Preflight casting: issues={len(casting_issues)}")
         for issue in casting_issues[:10]:
@@ -4736,81 +3483,16 @@ async def handle_run_module(args: dict) -> list[TextContent]:
             ""
         ])
 
-    if getall_check["has_unsafe_idiom"]:
-        for issue in getall_check["issues"]:
-            warnings.append(f"[GetAll() container contract] {issue['suggestion']}")
-        warnings.append("")
-
-    # Issue #103: reaching this point with hvo_literal_check risk set means
-    # write_enabled was False (a write-enabled run with this risk already
-    # hard-blocked above with error_code='hvo_literal_write_risk') --
-    # surface it as a non-blocking advisory instead.
-    if hvo_literal_check["has_hvo_literal_risk"]:
-        warnings.append(
-            "[hvo stability] An integer literal is being passed to an "
-            "hvo-accepting parameter. hvos are session-scoped -- liblcm "
-            "renumbers them on every cache load, so a literal copied from a "
-            "prior call's output may now resolve to a DIFFERENT object. "
-            "Carry the GUID instead and re-resolve with "
-            "project.Object(guid_str)."
-        )
-        for finding in hvo_literal_check["findings"]:
-            warnings.append(f"  line {finding['line']}: {finding['detail']}")
-        warnings.append("")
-
-    if addcustomfield_check["has_raw_addcustomfield_risk"]:
-        warnings.append(
-            "[raw AddCustomField] Raw IFwMetaDataCacheManaged.AddCustomField "
-            "bypasses flexicon schema guards (issue #70). WRITE-enabled runs "
-            "with this pattern are rejected at preflight."
-        )
-        for finding in addcustomfield_check["findings"]:
-            warnings.append(f"  line {finding['line']}: {finding['detail']}")
-        warnings.append("")
-
-    if reflection_bypass_check["has_reflection_bypass"]:
-        count = reflection_bypass_check.get("reflection_bypass_count", 0)
-        warnings.append(
-            f"[reflection bypass] {count} reflection access pattern(s) detected "
-            "(operator.methodcaller, importlib LCModel import, or "
-            "getattr/setattr on PascalCase LCM members). READ-ONLY runs proceed "
-            "but write_enabled=True will refuse (issue #277)."
-        )
-        for finding in reflection_bypass_check["findings"][:10]:
-            warnings.append(
-                f"  line {finding['line']}: {finding.get('detail', finding.get('expr', ''))}"
-            )
-        warnings.append("")
-
-    # Issue #40 B-1: casting issues downgraded from a hard reject to a
-    # non-blocking advisory (read-only run, no issue at "error" severity --
-    # see the gate-local downgrade above). Still surfaced here so the caller
-    # sees them even though preflight let the run proceed.
-    if _module_scaffold_advisory:
-        warnings.append("[module scaffold] " + _module_scaffold_advisory)
-        warnings.append("")
-
-    if _top_level_main_readonly_warning:
-        warnings.append(
-            "[double Main execution] " + _top_level_main_readonly_warning
-        )
-        warnings.append("")
-
-    if _casting_readonly_warnings:
-        warnings.append(
-            f"[casting] {len(_casting_readonly_warnings)} polymorphic property "
-            "access issue(s) were detected but did NOT block this READ-ONLY "
-            "run (index-derived guess, not a known casting pattern or "
-            "attribute typo). A wrong guess raises a TypeError at runtime -- "
-            "it cannot corrupt data. Set write_enabled=True and these WILL "
-            "be rejected."
-        )
-        for issue in _casting_readonly_warnings[:10]:
-            warnings.append(
-                f"  line {issue.get('line')}: {issue.get('property')} -- "
-                f"{issue.get('fix', '')}"
-            )
-        warnings.append("")
+    # Non-blocking advisories, in run_module's explicit warning order (not
+    # the gate order). A write-enabled run with an hvo / AddCustomField /
+    # reflection / double-Main risk was rejected above, so reaching here with
+    # one set means the run is read-only.
+    for _gate in RM_WARNING_ORDER:
+        _outcome = report.outcome(_gate)
+        _lines = _outcome.data.get("warning_lines") if _outcome else None
+        if _lines:
+            warnings.extend(_lines)
+            warnings.append("")
 
     # Create the runner script that will be executed in a subprocess
     # (Large script template - hardcoded imports to avoid placeholder/indentation issues)

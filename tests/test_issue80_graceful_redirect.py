@@ -194,85 +194,64 @@ class TestGracefulDiscoveryRedirect:
 # SAFETY INVARIANT: provenance can never bypass write-safety
 # ---------------------------------------------------------------------------
 
+def _preflight(code, *, write_enabled=False, provenance_existing=False,
+               skip_api_check=False, discovered=()):
+    from flextoolsmcp.server.preflight import (
+        PreflightEnv, PreflightRequest, ReadOnlySession, StaticHost, preflight)
+    from flextoolsmcp.server.session import SessionState
+    from preflight_pin_support import PinIndex
+
+    session = SessionState()
+    for entity in discovered:
+        session.record_discovered_api(entity, "GetAll")
+    return preflight(
+        PreflightRequest(
+            code=code, write_enabled=write_enabled, api_mode="flexicon",
+            skip_api_check=skip_api_check, provenance_existing=provenance_existing,
+            skip_module_check=True),
+        PreflightEnv(api_index=PinIndex(), session=ReadOnlySession(session),
+                     host=StaticHost()),
+    )
+
+
 class TestProvenanceCannotBypassWriteSafety:
     """The 'source' provenance flag is a COST lever, never a SAFETY lever.
 
-    Structural guarantee against the whole class of "existing-script bypass":
-    inside handle_run_module the write-safety reject (certify_script_readonly /
-    unprotected_writes) must be wired BEFORE the discovery-gate skip, and the
-    provenance skip token must never appear before that write-safety check. If a
-    future edit reorders them, this test fails.
+    Since #488 the gate chain lives in the shared preflight module, so the
+    guarantee is pinned there: every write-safety gate precedes both discovery
+    gates in the production order, and a provenance skip leaves the
+    write-safety reject in force. If a future edit reorders them, this fails.
     """
 
-    def _handler_body_lines(self):
-        src = (
-            Path(__file__).parent.parent
-            / "src" / "flextoolsmcp" / "server" / "handlers" / "execution.py"
-        ).read_text(encoding="utf-8")
-        tree = ast.parse(src)
-        fn = next(
-            n for n in ast.walk(tree)
-            if isinstance(n, ast.AsyncFunctionDef) and n.name == "handle_run_module"
-        )
-        return src.splitlines(), fn.lineno, fn.end_lineno
+    WRITE_SAFETY = (
+        "reflection_bypass", "nested_unit_of_work", "unprotected_writes",
+        "raw_addcustomfield_write_risk", "hvo_literal_write_risk",
+    )
 
     def test_write_safety_precedes_discovery_skip(self):
-        lines, start, end = self._handler_body_lines()
-        body = "\n".join(lines[start - 1:end])
+        from flextoolsmcp.server.preflight import GATE_ORDER
 
-        # Write-safety reject wiring (runs unconditionally, no provenance guard).
-        write_safety_idx = body.find("certify_script_readonly")
-        # The point where provenance is allowed to skip the discovery gates.
-        skip_apply_idx = body.find("if not _skip_discovery_gates")
-
-        assert write_safety_idx != -1, "write-safety check missing from handler"
-        assert skip_apply_idx != -1, "discovery-skip gate not wired in handler"
-        # Write-safety must be evaluated BEFORE the provenance skip takes effect.
-        assert write_safety_idx < skip_apply_idx, (
-            "SAFETY REGRESSION: the write-safety gate must run before any "
-            "provenance-driven discovery skip -- 'source' is a cost lever, never "
-            "a safety lever."
-        )
+        discovery = min(GATE_ORDER.index("api_discovery_required"),
+                        GATE_ORDER.index("undiscovered_entity"))
+        for gate in self.WRITE_SAFETY:
+            assert GATE_ORDER.index(gate) < discovery, (
+                f"SAFETY REGRESSION: {gate} must run before any provenance-driven "
+                "discovery skip -- 'source' is a cost lever, never a safety lever.")
 
     def test_readonly_turn1_zero_discovery_does_not_hard_error(self):
-        """Part 1 core claim: on the turn-1 zero-discovery gate, the WRITE branch
-        still returns an api_discovery_required error, but the READ-ONLY branch
-        must fall through (log only, no return) so per-entity auto-discovery /
-        graceful redirect can take over. We assert the shape of that gate."""
-        lines, start, end = self._handler_body_lines()
-        body = "\n".join(lines[start - 1:end])
-
-        gate = body.find("len(session_state.get_discovered_apis()) == 0")
-        assert gate != -1, "turn-1 zero-discovery gate not found"
-        # Bound the gate block to just before the per-entity gate.
-        per_entity = body.find("detect_undiscovered_entities", gate)
-        assert per_entity != -1
-        gate_block = body[gate:per_entity]
-
-        # WRITE branch keeps the hard error.
-        assert "if write_enabled:" in gate_block, "gate must split write vs read-only"
-        assert '"api_discovery_required"' in gate_block, \
-            "write-path turn-1 gate must still emit api_discovery_required"
-        # READ-ONLY branch (identified by its fall-through log marker) must not
-        # return / error -- it falls through to the per-entity graceful path.
-        marker = gate_block.find("deferring to")
-        assert marker != -1, "read-only fall-through branch not found in gate"
-        readonly_branch = gate_block[marker:]
-        assert "return" not in readonly_branch and "error_response" not in readonly_branch, (
-            "READ-ONLY turn-1 zero-discovery must fall through (no return / no "
-            "hard error) so the graceful redirect path can handle it (issue #80)."
-        )
+        """Part 1 core claim: on the turn-1 zero-discovery gate the WRITE run
+        still fails api_discovery_required, but the READ-ONLY run does not fail
+        it, so per-entity auto-discovery / graceful redirect can take over."""
+        code = "x = project.POS.GetAll()\n"
+        write = _preflight(code, write_enabled=True)
+        assert write.outcome("api_discovery_required").passed is False
+        readonly = _preflight(code, write_enabled=False)
+        assert readonly.outcome("api_discovery_required").passed is True
 
     def test_write_safety_reject_not_guarded_by_provenance(self):
-        """The unprotected_writes / CUD reject must not sit inside a provenance
-        conditional. We assert the write-safety block does not mention the
-        provenance tokens between certify_script_readonly and the casting check
-        that follows it."""
-        lines, start, end = self._handler_body_lines()
-        body = "\n".join(lines[start - 1:end])
-        ws = body.find("certify_script_readonly")
-        casting = body.find("detect_casting_needs")
-        assert ws != -1 and casting != -1 and ws < casting
-        write_safety_region = body[ws:casting]
-        assert "_skip_discovery_gates" not in write_safety_region
-        assert "_provenance_existing" not in write_safety_region
+        """The unprotected_writes reject fires whatever the provenance."""
+        code = "project.LexEntry.Create('x')\n"
+        for existing in (False, True):
+            report = _preflight(code, provenance_existing=existing, skip_api_check=existing)
+            assert report.outcome("unprotected_writes").passed is False
+            assert report.first_reject.gate == "unprotected_writes"

@@ -264,3 +264,45 @@ class _FakeIndex:
 CASTING_FIXABLE_THEN_UNDEFINED = (
     "result = entry.HeadWord" + _NL + "SomeInternalOperations(project)" + _NL
 )
+
+
+def patch_preflight(monkeypatch, name: str, value) -> None:
+    """Patch `name` on every module that owns it for a run_module/validate_only run.
+
+    Since #488 the gates, the casting helpers and the auto-fix engine live in
+    `flextoolsmcp.server.preflight`, so a detector stubbed on `execution_mod`
+    alone no longer steers them. This sets `name` on execution_mod (which still
+    uses a few directly) and on each preflight module that has it.
+    """
+    from flextoolsmcp.server.preflight import autofix, gates, helpers
+
+    # The moved helpers lost their leading underscore (`_try_auto_fix_casting`
+    # is `autofix.try_auto_fix_casting`).
+    public = name.lstrip("_")
+    patched = False
+    for module in (execution_mod, gates, helpers, autofix):
+        for candidate in (name, public):
+            if hasattr(module, candidate):
+                monkeypatch.setattr(module, candidate, value)
+                patched = True
+    if not patched:
+        raise AttributeError(f"no preflight module owns {name!r}")
+
+
+def stop_before_execution(monkeypatch) -> None:
+    """Fake the module run (success, no messages) so a test that only cares
+    about preflight does not open a project."""
+    async def _ok(path, timeout_seconds):
+        payload = {
+            "success": True,
+            "summary": {"info_count": 0, "warning_count": 0, "error_count": 0},
+            "messages": [],
+        }
+        return {
+            "stdout": "===FLEXTOOLS_RESULT_JSON===" + json.dumps(payload),
+            "stderr": "",
+            "timeout": False,
+            "returncode": 0,
+        }
+
+    monkeypatch.setattr(execution_mod, "run_script_async", _ok)

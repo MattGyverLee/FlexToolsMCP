@@ -11,6 +11,7 @@ import json
 
 
 from flextoolsmcp.server.diagnostic import reconstruct, normalize, render, triggers
+from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import op_telemetry as tel
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server import kernel, project_discovery
@@ -661,13 +662,12 @@ def _stub_execution_preflight(monkeypatch, tmp_path, *, detect_casting_needs, tr
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
     monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    monkeypatch.setattr(
-        execution_mod, "certify_script_readonly",
+    patch_preflight(monkeypatch, "certify_script_readonly",
         lambda code, api_idx, tree: {"is_certified_readonly": True},
     )
-    monkeypatch.setattr(execution_mod, "detect_casting_needs", detect_casting_needs)
-    monkeypatch.setattr(execution_mod, "_try_auto_fix_casting", try_auto_fix)
-    monkeypatch.setattr(execution_mod, "_validate_patched_code", validate_patched)
+    patch_preflight(monkeypatch, "detect_casting_needs", detect_casting_needs)
+    patch_preflight(monkeypatch, "_try_auto_fix_casting", try_auto_fix)
+    patch_preflight(monkeypatch, "_validate_patched_code", validate_patched)
 
 
 def test_partial_auto_fix_reports_only_residual_casting_issue(monkeypatch, tmp_path):
@@ -685,27 +685,28 @@ def test_partial_auto_fix_reports_only_residual_casting_issue(monkeypatch, tmp_p
     }
     residual_issue = {
         "property": "Definition", "line": 5, "found_at": "sense.Definition",
-        "severity": "warning", "cast_interface": "ILexSense",
+        "severity": "error", "cast_interface": "ILexSense",
         "rewrite": "ILexSense(sense).Definition", "missing_on": ["ICmObject"],
         "imports_needed": ["from SIL.LCModel import ILexSense"],
     }
 
-    calls = {"n": 0}
-
     def fake_detect_casting_needs(code, casting_index, code_tree):
-        calls["n"] += 1
-        if calls["n"] == 1:
+        # Since #488 preflight checks the original code, then rechecks the
+        # patched code from the first gate: tell them apart by the marker the
+        # fake auto-fix appends, not by call count.
+        if "# auto-fixed" not in code:
             # Original submission: both issues present.
             return {
                 "has_casting_issues": True,
                 "casting_issues": [resolved_issue, residual_issue],
                 "severity": "error",
             }
-        # Re-run on the patched code: only the residual issue remains.
+        # Re-run on the patched code: only the residual issue remains (still
+        # error severity, so the read-only recheck rejects it).
         return {
             "has_casting_issues": True,
             "casting_issues": [residual_issue],
-            "severity": "warning",
+            "severity": "error",
         }
 
     def fake_try_auto_fix_casting(code, issues, api_idx, code_tree):

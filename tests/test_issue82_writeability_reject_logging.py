@@ -250,9 +250,11 @@ class TestDiagnosticBlockIsNonFatal:
 
 class TestHandlerWiring:
     """The reject path must route its diagnostics through the guarded helper
-    rather than inlining `.get(...)` loops again."""
+    rather than inlining `.get(...)` loops again. Since #488 the shared module
+    renders the rejection (it hands run_module the cert and mutating calls) and
+    run_module logs it through `_log_writeability_reject`."""
 
-    def _reject_block(self):
+    def _handler_body(self):
         src = (
             Path(__file__).parent.parent
             / "src" / "flextoolsmcp" / "server" / "handlers" / "execution.py"
@@ -262,30 +264,42 @@ class TestHandlerWiring:
             n for n in ast.walk(tree)
             if isinstance(n, ast.AsyncFunctionDef) and n.name == "handle_run_module"
         )
-        body = "\n".join(src.splitlines()[fn.lineno - 1:fn.end_lineno])
-        start = body.find("if not cert[\"is_certified_readonly\"]:")
-        assert start != -1, "writeability reject branch not found in handler"
-        end = body.find("detect_casting_needs", start)
-        assert end != -1
-        return body[start:end]
+        return "\n".join(src.splitlines()[fn.lineno - 1:fn.end_lineno])
+
+    def _rejection(self):
+        from flextoolsmcp.server.preflight import (
+            PreflightEnv, PreflightRequest, ReadOnlySession, StaticHost, preflight)
+        from flextoolsmcp.server.session import SessionState
+        from preflight_pin_support import PinIndex
+
+        report = preflight(
+            PreflightRequest(code="project.LexEntry.Create('x')\n", write_enabled=False,
+                             api_mode="flexicon", skip_api_check=True, skip_module_check=True),
+            PreflightEnv(api_index=PinIndex(), session=ReadOnlySession(SessionState()),
+                         host=StaticHost()),
+        )
+        assert report.first_reject.gate == "unprotected_writes"
+        return report.render_first_reject("op-1", {})
 
     def test_reject_calls_the_guarded_helper(self):
-        assert "_log_writeability_reject(" in self._reject_block()
+        assert "_log_writeability_reject(*rejection.writeability)" in self._handler_body()
+        cert, mutating = self._rejection().writeability
+        assert cert["is_certified_readonly"] is False and mutating
 
     def test_reject_does_not_inline_raw_lcm_dict_access(self):
         """The exact regression shape: no un-guarded per-issue loop in the
         handler body. Diagnostics live in the helper, behind its try/except."""
-        block = self._reject_block()
-        assert "raw_lcm_patterns" not in block, (
+        assert "raw_lcm_patterns" not in self._handler_body(), (
             "raw_lcm_patterns is read directly in the handler again -- move the "
             "diagnostics into _log_writeability_reject so a shape drift cannot "
             "take down the guidance response (issue #82)"
         )
 
     def test_reject_still_returns_the_guidance_payload(self):
-        block = self._reject_block()
-        assert "get_unprotected_write_guidance(cert" in block
-        assert 'error_response(\n                "unprotected_writes"' in block or (
-            'error_response("unprotected_writes"' in block
-        )
-        assert 'error_code="unprotected_writes"' in block
+        rejection = self._rejection()
+        assert rejection.error_code == "unprotected_writes"
+        assert {"mutations_found", "why", "fix_pattern", "next_steps",
+                "mutating_calls", "op_id"} <= set(rejection.extras)
+        body = self._handler_body()
+        assert "error_response(rejection.error_code, rejection.message, **rejection.extras)" in body
+        assert "error_code=rejection.error_code" in body

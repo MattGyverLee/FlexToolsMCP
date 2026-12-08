@@ -22,6 +22,7 @@ import json
 import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
+from preflight_pin_support import patch_preflight, stop_before_execution
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
     certify_script_readonly,
@@ -304,25 +305,26 @@ class TestRunModule:
         """#46: a high-confidence single-candidate typo (Reloadd -> Reload) is
         auto-fixed on a read-only run before the unknown_method gate looks."""
         _stub_env(monkeypatch, tmp_path)
-        seen = []
+        from flextoolsmcp.server.preflight import gates as pf_gates
 
-        class _Stop(Exception):
-            pass
+        seen = []
+        real = pf_gates.detect_unknown_operations_methods
 
         def _spy(tree, idx):
             seen.append(ast.unparse(tree))
-            raise _Stop()
+            return real(tree, idx)
 
-        monkeypatch.setattr(execution_mod, "detect_unknown_operations_methods", _spy)
-        with pytest.raises(_Stop):
-            asyncio.run(execution_mod.handle_run_module({
-                "code": "project.Parser.Reloadd()\n",
-                "project_name": "TestProject",
-                "skip_module_check": True,
-                "skip_api_check": True,
-                "write_enabled": False,
-                "auto_fix": True,
-            }))
+        patch_preflight(monkeypatch, "detect_unknown_operations_methods", _spy)
+        stop_before_execution(monkeypatch)
+        asyncio.run(execution_mod.handle_run_module({
+            "code": "project.Parser.Reloadd()\n",
+            "project_name": "TestProject",
+            "skip_module_check": True,
+            "skip_api_check": True,
+            "write_enabled": False,
+            "auto_fix": True,
+        }))
+        # preflight rechecks the patched code, so the LAST sighting is final.
         assert seen and "Reloadd" not in seen[-1] and "project.Parser.Reload()" in seen[-1]
 
     @pytest.mark.parametrize("code", [DIRECT, ALIASED], ids=["direct", "aliased"])

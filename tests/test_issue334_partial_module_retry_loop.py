@@ -25,6 +25,7 @@ import json
 
 import pytest
 
+from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.session import SessionState
 from flextoolsmcp.server.validators import (
@@ -288,8 +289,7 @@ class TestLiveGate:
 
     def test_unprotected_writes_says_why_no_auto_fix(self, monkeypatch, tmp_path, reset_session_state):
         _stub_agreement_env(monkeypatch, tmp_path)
-        monkeypatch.setattr(
-            execution_mod, "certify_script_readonly", lambda c, i, t: UNPROTECTED_CERT
+        patch_preflight(monkeypatch, "certify_script_readonly", lambda c, i, t: UNPROTECTED_CERT
         )
         data = _run(_args(DOCS_ONLY))
         assert "auto_fixed_code" not in data

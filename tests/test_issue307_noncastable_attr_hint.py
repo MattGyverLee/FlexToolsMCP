@@ -16,6 +16,7 @@ import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
 from flextoolsmcp.server.diagnostic import offered_store
+from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import diagnostic_report
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
@@ -96,12 +97,10 @@ def _stub_env(monkeypatch, tmp_path, error):
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
     monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    monkeypatch.setattr(
-        execution_mod, "certify_script_readonly",
+    patch_preflight(monkeypatch, "certify_script_readonly",
         lambda code, api_idx, tree: {"is_certified_readonly": True, "confidence": 1.0, "mutating_calls": []},
     )
-    monkeypatch.setattr(
-        execution_mod, "detect_casting_needs",
+    patch_preflight(monkeypatch, "detect_casting_needs",
         lambda code, idx, tree: {"has_casting_issues": False, "casting_issues": [], "severity": "none"},
     )
     session_log = tmp_path / "session.log"

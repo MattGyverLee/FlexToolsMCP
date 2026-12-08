@@ -17,6 +17,7 @@ import ast
 
 import pytest
 
+from preflight_pin_support import patch_preflight, stop_before_execution
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
     _operation_method_names,
@@ -274,16 +275,17 @@ class TestRunModuleAgreement:
         assert data["did_you_mean"] == ["MoveUp"]
 
     def test_typo_of_readonly_method_is_still_auto_fixed(self, monkeypatch, tmp_path):
-        seen = []
+        from flextoolsmcp.server.preflight import gates as pf_gates
 
-        class _Stop(Exception):
-            pass
+        seen = []
+        real = pf_gates.detect_unknown_operations_methods
 
         def _spy(tree, idx):
             seen.append(ast.unparse(tree))
-            raise _Stop()
+            return real(tree, idx)
 
-        monkeypatch.setattr(execution_mod, "detect_unknown_operations_methods", _spy)
-        with pytest.raises(_Stop):
-            _run(monkeypatch, tmp_path, "project.Senses.GetDefinitio(s)\n")
+        patch_preflight(monkeypatch, "detect_unknown_operations_methods", _spy)
+        stop_before_execution(monkeypatch)
+        _run(monkeypatch, tmp_path, "project.Senses.GetDefinitio(s)\n")
+        # preflight rechecks the patched code, so the LAST sighting is final.
         assert seen and "project.Senses.GetDefinition(s)" in seen[-1]

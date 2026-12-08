@@ -24,6 +24,7 @@ import unittest
 
 import pytest
 
+from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server import kernel, project_discovery
 from server.validators import (
@@ -53,18 +54,16 @@ def _stub_execution_preflight(monkeypatch, tmp_path, *, detect_casting_needs=Non
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
     monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    monkeypatch.setattr(
-        execution_mod, "certify_script_readonly",
+    patch_preflight(monkeypatch, "certify_script_readonly",
         lambda code, api_idx, tree: {
             "is_certified_readonly": True, "confidence": "high",
             "mutating_calls": [], "unprotected_liblcm_calls": [],
         },
     )
     if detect_casting_needs is not None:
-        monkeypatch.setattr(execution_mod, "detect_casting_needs", detect_casting_needs)
+        patch_preflight(monkeypatch, "detect_casting_needs", detect_casting_needs)
     if detect_interface_attribute_typos is not None:
-        monkeypatch.setattr(
-            execution_mod, "detect_interface_attribute_typos", detect_interface_attribute_typos
+        patch_preflight(monkeypatch, "detect_interface_attribute_typos", detect_interface_attribute_typos
         )
 
     async def fake_run_script_async(path, timeout_seconds=None):

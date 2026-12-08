@@ -24,6 +24,7 @@ import pytest
 
 from flextoolsmcp.server.models import RunModuleInput
 from flextoolsmcp.server.validators import build_writeability_payload
+from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.handlers.execution import _build_validate_only_checks
 from flextoolsmcp.server.preflight import gates as pf_gates, helpers as pf_helpers
@@ -509,7 +510,7 @@ def _stub_agreement_env(monkeypatch, tmp_path):
         "mutating_calls": [], "unprotected_liblcm_calls": [],
     }
     # run_module reads its own name; validate_only runs on the shared preflight module.
-    monkeypatch.setattr(execution_mod, "certify_script_readonly", _readonly_cert)
+    patch_preflight(monkeypatch, "certify_script_readonly", _readonly_cert)
     monkeypatch.setattr(pf_gates, "certify_script_readonly", _readonly_cert)
 
     async def fake_run_script_async(path, timeout_seconds=None):

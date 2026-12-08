@@ -550,19 +550,26 @@ class _D1Index(PinIndex):
     }}
 
 
-def test_today_post_fix_recheck_is_narrow__updated_by_488(env):
-    """TODAY (D1): after a casting auto-fix, run_module rechecks the patched
-    code with the NARROW `_detect_casting_needs_compat` (no typo merge), so a
-    read-only run whose patched code the FULL casting decision would reject
-    runs anyway. #488 makes the recheck the full decision, so this run is then
-    rejected at casting; update THIS test (and only this one) there."""
+def test_post_fix_recheck_is_the_full_decision__d1_updated_by_488(env):
+    """D1 (accepted in ADR-0001), updated by #488. BEFORE #488 run_module
+    rechecked the patched code after a casting auto-fix with the NARROW
+    `_detect_casting_needs_compat` (no typo merge), so this read-only run, whose
+    patched code the FULL casting decision rejects, ran anyway. NOW the loop
+    rechecks from the first gate with the full decision, so the run is rejected
+    at casting, on the typo the cast exposed. That is the intended, stricter
+    outcome: a module that ran before may now be rejected.
+
+    The rejection is at the SAME gate as the fix (casting), not an earlier one,
+    so it does not carry the auto-fix note (only an earlier-gate rejection does;
+    see tests/test_preflight_module.py)."""
     import ast
     index = _D1Index()
     row = _multi(FIXABLE_CASTING, index=index, skip_api_check=True)
     real = _run(env, row, write_enabled=False, validate_only=False)
-    assert "error_code" not in real and real["success"] is True, real
-    fix = real["auto_fixes_applied"]
-    assert [f["replacement"] for f in fix] == ["ILexEntry(entry).HeadWord"]
+    assert real["status"] == "error", real
+    assert real["error_code"] == "casting_issues_detected", real
+    assert [i["kind"] for i in real["casting_issues"]] == ["interface_attribute_typo"]
+    assert "auto_fix_note" not in real and "auto_fixes_applied" not in real
     # Prove the fixture: the patched code passes the narrow recheck but the
     # full decision finds the typo the cast exposed.
     patched = "from SIL.LCModel import ILexEntry" + _NL + "result = ILexEntry(entry).HeadWord" + _NL

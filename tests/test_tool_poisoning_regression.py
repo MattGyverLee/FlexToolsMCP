@@ -64,7 +64,7 @@ def _stub_mutating_write_env(monkeypatch, tmp_path):
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
     monkeypatch.setattr(
-        execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []}
+        "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []}
     )
     patch_preflight(monkeypatch, "certify_script_readonly",
         lambda code, api_idx, tree: {
@@ -76,9 +76,6 @@ def _stub_mutating_write_env(monkeypatch, tmp_path):
     )
     patch_preflight(monkeypatch, "detect_cud_operations",
         lambda code: {"is_cud": True, "operations": ["CREATE (Create())"]},
-    )
-    patch_preflight(monkeypatch, "detect_casting_needs",
-        lambda code, ci, tree: {"has_casting_issues": False, "casting_issues": []},
     )
 
 

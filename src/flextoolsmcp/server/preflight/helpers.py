@@ -2,18 +2,15 @@
 # -*- coding: utf-8 -*-
 """Pure helpers shared by the preflight gates and by handle_run_module.
 
-These were private functions of handlers/execution.py. They moved here so the
-shared preflight module owns one copy; execution.py re-imports them under
-their old names for run_module (which #488 moves onto preflight).
+The one copy of these helpers: the gates and handle_run_module both use them
+from here (execution.py keeps no aliases of them).
 
 Everything here is side-effect free: it reads a session through the
 read-only view, an API index passed as a plain value, and parsed code.
 
-The three casting/chain helpers take their detector as an optional argument.
-run_module's own wrappers in execution.py pass THEIR module-level detector so
-that the many tests which monkeypatch ``execution_mod.detect_casting_needs``
-(etc.) for run_module keep working unchanged. Preflight itself passes
-nothing and uses this module's detector names.
+The three casting/chain helpers take their detector as an optional argument so
+a unit test can hand them a fake directly; nothing in src passes one, and no
+test steers run_module by patching a detector name in execution.py any more.
 """
 
 import ast
@@ -318,7 +315,7 @@ def detect_casting_needs_compat(
     index. Functionally identical either way: the detector's own default for
     that parameter is also None.
 
-    `detect` overrides the detector (run_module's wrappers pass theirs).
+    `detect` overrides the detector (a unit-test seam).
     """
     fn = detect if detect is not None else detect_casting_needs
     if api_idx is not None:

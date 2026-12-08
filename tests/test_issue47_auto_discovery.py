@@ -27,9 +27,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from flextoolsmcp.server.session import SessionState
-from flextoolsmcp.server.handlers.execution import (
-    _resolve_for_auto_discovery,
-    _AUTO_DISCOVER_CAP,
+from flextoolsmcp.server.preflight.helpers import (
+    resolve_for_auto_discovery as _resolve_for_auto_discovery,
+    AUTO_DISCOVER_CAP as _AUTO_DISCOVER_CAP,
 )
 from flextoolsmcp.server.validators import detect_undiscovered_entities
 

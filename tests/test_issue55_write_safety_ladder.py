@@ -32,7 +32,6 @@ import json
 
 import pytest
 
-from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.handlers.admin import handle_start
 from flextoolsmcp.server import kernel, project_discovery, backup as backup_mod
@@ -187,19 +186,7 @@ def _stub_mutating_write_env(monkeypatch, tmp_path, *, is_cud=True):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    patch_preflight(monkeypatch, "certify_script_readonly",
-        lambda code, api_idx, tree: {
-            "is_certified_readonly": True,  # properly modifyAllowed-guarded
-            "mutating_calls": [],
-            "unprotected_liblcm_calls": [],
-            "confidence": "high",
-        },
-    )
-    patch_preflight(monkeypatch, "detect_cud_operations",
-        lambda code: {"is_cud": is_cud, "operations": ["CREATE (Create())"] if is_cud else []},
-    )
-    patch_preflight(monkeypatch, "detect_casting_needs", lambda code, ci, tree: {"has_casting_issues": False, "casting_issues": []})
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
 
 
 def _boom_lock(*a, **k):
@@ -239,23 +226,7 @@ def _stub_guarded_index_only_mutation_env(monkeypatch, tmp_path):
 
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: _FakeIndex())
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    patch_preflight(monkeypatch, "certify_script_readonly",
-        lambda code, api_idx, tree: {
-            "is_certified_readonly": True,  # guarded -- passes the unprotected_writes gate
-            "mutating_calls": [],
-            "protected_calls": [
-                {"class": "CustomFieldOperations", "method": "CreateField",
-                 "is_mutating": True, "source": "index", "line": 2, "protected": True},
-            ],
-            "unprotected_liblcm_calls": [],
-            "protected_liblcm_calls": [],
-            "confidence": "high",
-        },
-    )
-    patch_preflight(monkeypatch, "detect_cud_operations",
-        lambda code: {"is_cud": False, "operations": []},
-    )
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
     # Exclusive-access gate (requires_exclusive_access) fires before the
     # confirmation gate for WS/CF scripts by design; stub its detector so
     # this ladder test still exercises Rung 3. The gate itself is covered
@@ -265,12 +236,9 @@ def _stub_guarded_index_only_mutation_env(monkeypatch, tmp_path):
         lambda *a, **k: [],
     )
     # Issue #121: this stub's get_api_index (above) returns a real
-    # _FakeIndex, not None, so _detect_casting_needs_compat's `api_index is
+    # _FakeIndex, not None, so detect_casting_needs_compat's `api_index is
     # not None` check DOES pass the new keyword through here -- accept and
     # ignore it (api_index=None default) so the stub's arity survives.
-    patch_preflight(monkeypatch, "detect_casting_needs",
-        lambda code, ci, tree, api_index=None: {"has_casting_issues": False, "casting_issues": []},
-    )
 
 
 class TestRung3ConfirmationEnforcement:

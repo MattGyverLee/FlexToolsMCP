@@ -18,12 +18,13 @@ import json
 import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
-from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.handlers.execution import (
-    _api_discovery_required_copy,
-    _names_covered_by_inline,
     _record_inline_discovery,
+)
+from flextoolsmcp.server.preflight.helpers import (
+    api_discovery_required_copy as _api_discovery_required_copy,
+    names_covered_by_inline as _names_covered_by_inline,
 )
 from flextoolsmcp.server.session import SessionState
 
@@ -80,21 +81,7 @@ def stub_env(monkeypatch, tmp_path, reset_session_state):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: idx)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    patch_preflight(monkeypatch, "certify_script_readonly",
-        lambda code, api_idx, tree: {
-            "is_certified_readonly": True,
-            "mutating_calls": [],
-            "unprotected_liblcm_calls": [],
-            "confidence": "high",
-        },
-    )
-    patch_preflight(monkeypatch, "detect_cud_operations",
-        lambda code: {"is_cud": True, "operations": ["DELETE (Delete())"]},
-    )
-    patch_preflight(monkeypatch, "detect_casting_needs",
-        lambda code, ci, tree, **k: {"has_casting_issues": False, "casting_issues": []},
-    )
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
     monkeypatch.setattr(execution_mod, "get_project_write_lock", lambda name: _FakeLock())
     monkeypatch.setattr(
         execution_mod, "perform_pre_write_backup",

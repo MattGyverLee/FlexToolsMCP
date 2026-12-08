@@ -12,5 +12,5 @@ notes: >
   Verbatim shape from issue #127: no explicit ILexSense cast, but flexicon
   index element_type on GetSenses binds the loop target. Tier-1 eval uses
   FAKE_API_INDEX LexEntryOperations.GetSenses + liblcm ILexSense.Gloss so
-  detect_interface_attribute_typos fires via _compute_casting_decision.
+  detect_interface_attribute_typos fires via compute_casting_decision.
 issue: 127

@@ -9,7 +9,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from flextoolsmcp.server.session import SessionState
-from flextoolsmcp.server.handlers.execution import _api_discovery_required_copy
+from flextoolsmcp.server.preflight.helpers import (
+    api_discovery_required_copy as _api_discovery_required_copy,
+)
 
 
 class TestIssue244ApiDiscoveryMessage(unittest.TestCase):

@@ -22,7 +22,7 @@ import json
 import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
-from preflight_pin_support import patch_preflight, stop_before_execution
+from preflight_pin_support import patch_preflight, validate_only_checks, stop_before_execution
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
     certify_script_readonly,
@@ -256,7 +256,7 @@ def _stub_env(monkeypatch, tmp_path):
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: IDX)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
     monkeypatch.setattr(
-        execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []}
+        "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []}
     )
 
 
@@ -333,7 +333,7 @@ class TestRunModule:
             def get_discovered_apis(self):
                 return set()
 
-        checks, _w = execution_mod._build_validate_only_checks(
+        checks, _w = validate_only_checks(
             code=code,
             api_idx=IDX,
             session_state_obj=_Session(),

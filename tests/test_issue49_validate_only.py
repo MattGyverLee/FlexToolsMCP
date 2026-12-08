@@ -9,7 +9,7 @@ Covers:
 - build_writeability_payload(): merges detect_cud_operations() +
   certify_script_readonly() findings with a `kind` discriminator
   (wrapper|raw_lcm), closing #44's self-contradictory count.
-- _build_validate_only_checks(): runs gates 1-11 WITHOUT short-circuiting
+- validate_only_checks(): runs gates 1-11 WITHOUT short-circuiting
   (except a syntax failure, which blocks the AST-dependent gates after it).
 - handle_run_module(validate_only=True) end-to-end: never opens the project,
   never spawns the subprocess, side-effect-free discovery, distinct telemetry
@@ -24,9 +24,8 @@ import pytest
 
 from flextoolsmcp.server.models import RunModuleInput
 from flextoolsmcp.server.validators import build_writeability_payload
-from preflight_pin_support import patch_preflight
+from preflight_pin_support import validate_only_checks
 from flextoolsmcp.server.handlers import execution as execution_mod
-from flextoolsmcp.server.handlers.execution import _build_validate_only_checks
 from flextoolsmcp.server.preflight import gates as pf_gates, helpers as pf_helpers
 from flextoolsmcp.server import kernel, project_discovery, project_access
 from flextoolsmcp.server.project_access import LockHolder, ProjectAccess
@@ -35,7 +34,7 @@ from flextoolsmcp.server.project_access import LockHolder, ProjectAccess
 @pytest.fixture(autouse=True)
 def _ensure_operations_logger():
     """server_state gate checks the operations logger is initialized; make
-    sure it is so unit-level _build_validate_only_checks() calls that don't
+    sure it is so unit-level validate_only_checks() calls that don't
     go through the full handler (which initializes it via kernel) still see
     a healthy server_state gate."""
     if kernel.get_operations_logger() is None:
@@ -234,7 +233,7 @@ class TestBuildValidateOnlyChecks:
         else:
             pytest.fail("expected SyntaxError")
 
-        checks, writeability = _build_validate_only_checks(
+        checks, writeability = validate_only_checks(
             code="def broken(:\n",
             api_idx=None,
             session_state_obj=self._fake_session_state(),
@@ -255,7 +254,7 @@ class TestBuildValidateOnlyChecks:
     def test_all_green_script_all_gates_pass(self):
         code = "x = 1\nreport = None\n"
         tree = ast.parse(code)
-        checks, writeability = _build_validate_only_checks(
+        checks, writeability = validate_only_checks(
             code=code,
             api_idx=None,
             session_state_obj=self._fake_session_state(),
@@ -284,15 +283,14 @@ class TestBuildValidateOnlyChecks:
         """A script with problems at THREE independent gates must report ALL
         THREE in one response -- no short-circuit after the first failure."""
         monkeypatch.setattr(
-            execution_mod, "validate_server_state",
-            lambda: {"is_healthy": False, "issues": [("error", "api_index not loaded")]},
+            "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": False, "issues": [("error", "api_index not loaded")]},
         )
         monkeypatch.setattr(
             pf_helpers, "detect_casting_needs",
             lambda code, casting_index, tree: {
                 "has_casting_issues": True,
                 # Issue #49 B-5: per-issue severity now drives the verdict
-                # (see _has_error_severity_casting_issue), so the mocked
+                # (see has_error_severity_casting_issue), so the mocked
                 # issue must carry "error" itself, not just the top-level
                 # summary field, to keep proving this gate still fails
                 # here -- a known-pattern hit is genuinely "error"-tier and
@@ -308,7 +306,7 @@ class TestBuildValidateOnlyChecks:
 
         code = "x = 1\n"
         tree = ast.parse(code)
-        checks, _ = _build_validate_only_checks(
+        checks, _ = validate_only_checks(
             code=code,
             api_idx=None,
             session_state_obj=self._fake_session_state(),
@@ -350,7 +348,7 @@ class TestBuildValidateOnlyChecks:
         )
         code = "project.LexEntry.Create(x)\n"
         tree = ast.parse(code)
-        checks, writeability = _build_validate_only_checks(
+        checks, writeability = validate_only_checks(
             code=code,
             api_idx=None,
             session_state_obj=self._fake_session_state(),
@@ -391,7 +389,7 @@ class TestCastingGateAgreesWithRealGate:
         )
         code = "x = 1\n"
         tree = ast.parse(code)
-        checks, _ = _build_validate_only_checks(
+        checks, _ = validate_only_checks(
             code=code,
             api_idx=None,
             session_state_obj=self._fake_session_state(),
@@ -504,13 +502,12 @@ def _stub_agreement_env(monkeypatch, tmp_path):
     monkeypatch.setattr(project_access, "probe_project_access", lambda name: _access("free"))
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: _RealCastingFakeIndex())
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
     _readonly_cert = lambda code, api_idx, tree: {  # noqa: E731
         "is_certified_readonly": True, "confidence": "high",
         "mutating_calls": [], "unprotected_liblcm_calls": [],
     }
     # run_module reads its own name; validate_only runs on the shared preflight module.
-    patch_preflight(monkeypatch, "certify_script_readonly", _readonly_cert)
     monkeypatch.setattr(pf_gates, "certify_script_readonly", _readonly_cert)
 
     async def fake_run_script_async(path, timeout_seconds=None):
@@ -572,7 +569,7 @@ def test_validate_only_agrees_with_run_module_on_readonly_typo_class(monkeypatch
     did), so validate_only reported `passed: True` / "run_module would
     proceed without rejecting" for code that run_module actually
     hard-rejects -- a false reassurance across the whole #39 typo class.
-    Both call sites now share `_compute_casting_decision`, so this can no
+    Both call sites now share `compute_casting_decision`, so this can no
     longer drift."""
     _stub_agreement_env(monkeypatch, tmp_path)
 
@@ -655,8 +652,7 @@ class TestHandleRunModuleValidateOnly:
     def test_multi_fault_script_reports_validation_failed(self, monkeypatch, tmp_path):
         _stub_validate_only_env(monkeypatch, tmp_path)
         monkeypatch.setattr(
-            execution_mod, "validate_server_state",
-            lambda: {"is_healthy": False, "issues": [("error", "boom")]},
+            "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": False, "issues": [("error", "boom")]},
         )
         args = {
             "code": "x = 1\n",
@@ -675,8 +671,7 @@ class TestHandleRunModuleValidateOnly:
     def test_telemetry_outcome_is_validate_only_not_preflight_reject(self, monkeypatch, tmp_path):
         _stub_validate_only_env(monkeypatch, tmp_path)
         monkeypatch.setattr(
-            execution_mod, "validate_server_state",
-            lambda: {"is_healthy": False, "issues": [("error", "boom")]},
+            "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": False, "issues": [("error", "boom")]},
         )
         args = {
             "code": "x = 1\n",

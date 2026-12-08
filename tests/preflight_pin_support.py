@@ -121,8 +121,11 @@ def fresh_session(monkeypatch) -> None:
 def install_env(monkeypatch, tmp_path, *, healthy: bool = True) -> None:
     """Deterministic host: fixed op_id, fresh session, free project, the
     module run faked. Everything is restored by monkeypatch at test end.
-    This is the single place that patches host reads (a later 1b ticket moves
-    the health, per-op-UoW and stateless-mode reads to StaticHost here)."""
+    This is the single place that patches host reads: the health and
+    per-op-UoW probes are patched at their owners (`validators`, `preflight.ports`),
+    which the handler's `LiveHost()` reads. They are still global patches, not
+    a `StaticHost` handed to the handler: that needs an injection seam on the
+    handler (follow-up, see specs/arch-deepening-2026-12/reviews/cycle20-491)."""
     if kernel.get_operations_logger() is None:
         kernel.init_operations_logger()
     fresh_session(monkeypatch)
@@ -132,8 +135,7 @@ def install_env(monkeypatch, tmp_path, *, healthy: bool = True) -> None:
     monkeypatch.setattr(project_access, "probe_project_access", lambda n: access())
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
     issues = [] if healthy else [("error", "api_index not loaded")]
-    monkeypatch.setattr(execution_mod, "validate_server_state",
-                        lambda: {"is_healthy": healthy, "issues": issues})
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": healthy, "issues": issues})
     # Host reads that change gate behaviour or wording: pin them here, in one
     # place, so a verdict never depends on the machine running the suite.
     monkeypatch.delenv(kernel._ENV_STATELESS_CLIENT, raising=False)
@@ -142,7 +144,7 @@ def install_env(monkeypatch, tmp_path, *, healthy: bool = True) -> None:
     # test order.
     monkeypatch.setenv("FLEXTOOLSMCP_NO_WORKSPACE_CHECK", "1")
     monkeypatch.setattr(execution_mod, "config_get", lambda key, default=None: default)
-    monkeypatch.setattr(execution_mod, "_probe_undoable_capability", lambda: False)
+    monkeypatch.setattr("flextoolsmcp.server.preflight.ports.probe_undoable_capability", lambda: False)
 
     async def fake_run_script_async(path, timeout_seconds=None):
         return {
@@ -266,27 +268,87 @@ CASTING_FIXABLE_THEN_UNDEFINED = (
 )
 
 
-def patch_preflight(monkeypatch, name: str, value) -> None:
-    """Patch `name` on every module that owns it for a run_module/validate_only run.
+_READ_SITES = None
 
-    Since #488 the gates, the casting helpers and the auto-fix engine live in
-    `flextoolsmcp.server.preflight`, so a detector stubbed on `execution_mod`
-    alone no longer steers them. This sets `name` on execution_mod (which still
-    uses a few directly) and on each preflight module that has it.
+
+def _read_sites():
+    """(Name loads per module, attribute names read anywhere) over the modules
+    a preflight run executes. Computed once from source."""
+    global _READ_SITES
+    if _READ_SITES is None:
+        import ast
+        import inspect
+
+        from flextoolsmcp.server import preflight as pkg
+        from flextoolsmcp.server.preflight import autofix, gates, helpers
+
+        loads, attrs = {}, set()
+        for module in (execution_mod, gates, helpers, autofix, pkg):
+            tree = ast.parse(inspect.getsource(module))
+            loads[module.__name__] = {
+                n.id for n in ast.walk(tree)
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+            }
+            attrs |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+        _READ_SITES = (loads, attrs)
+    return _READ_SITES
+
+
+def _is_read(module, name: str) -> bool:
+    """True when something loads `name` from `module`: the module's own code
+    (a bare-name read) or another preflight module reading `<module>.name`.
+    An assignment, import or def alone is not a read: a patch of such a name
+    steers nothing."""
+    loads, attrs = _read_sites()
+    return name in loads[module.__name__] or (
+        module is not execution_mod and name in attrs
+    )
+
+
+def patch_preflight(monkeypatch, name: str, value) -> None:
+    """Patch the detector/helper `name` where run_module / validate_only read it.
+
+    The gates, casting helpers and auto-fix engine live in
+    `flextoolsmcp.server.preflight`; execution_mod reads only a few directly
+    (the exclusive-access re-certify). A name is patched on every one of those
+    modules whose code actually READS it, and the call raises when none does:
+    a stale patch (a name nothing reads any more) used to pass silently and
+    steer nothing. `name` is the real, public name: no underscore shim.
     """
     from flextoolsmcp.server.preflight import autofix, gates, helpers
 
-    # The moved helpers lost their leading underscore (`_try_auto_fix_casting`
-    # is `autofix.try_auto_fix_casting`).
-    public = name.lstrip("_")
     patched = False
     for module in (execution_mod, gates, helpers, autofix):
-        for candidate in (name, public):
-            if hasattr(module, candidate):
-                monkeypatch.setattr(module, candidate, value)
-                patched = True
+        if hasattr(module, name) and _is_read(module, name):
+            monkeypatch.setattr(module, name, value)
+            patched = True
     if not patched:
-        raise AttributeError(f"no preflight module owns {name!r}")
+        raise AttributeError(
+            f"no preflight module reads {name!r}: this patch would steer nothing"
+        )
+
+
+def validate_only_checks(*, code, api_idx=None, session_state_obj=None,
+                         write_enabled=False, api_mode="flexicon",
+                         skip_api_check=False, provenance_existing=False,
+                         skip_module_check=False, auto_fix=False):
+    """validate_only's `(checks, writeability)` for one script, through the one
+    request factory (the same one the handler uses). `auto_fix` defaults to
+    False so a test about another gate is not shifted by would-auto-fix notes."""
+    args = {
+        "source": "existing" if provenance_existing else "authored",
+        "skip_api_check": skip_api_check,
+        "skip_module_check": skip_module_check,
+        "auto_fix": auto_fix,
+    }
+    request = execution_mod._build_preflight_request(
+        args, code=code, write_enabled=write_enabled, api_mode=api_mode,
+        auto_fix=auto_fix,
+    )
+    return execution_mod._build_validate_only_checks(
+        request, api_idx=api_idx,
+        session_state_obj=session_state_obj if session_state_obj is not None else SessionState(),
+    )
 
 
 def stop_before_execution(monkeypatch) -> None:

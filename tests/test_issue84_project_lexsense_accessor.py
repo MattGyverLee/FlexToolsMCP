@@ -28,7 +28,7 @@ import pytest
 from conftest import require_live_flexicon
 from flextoolsmcp.server import APIIndex, get_index_dir
 from flextoolsmcp.server.constants import KNOWN_OPERATIONS, PROJECT_ACCESSOR_ALIASES
-from flextoolsmcp.server.handlers.execution import _try_auto_fix_typos
+from flextoolsmcp.server.preflight.autofix import try_auto_fix_typos as _try_auto_fix_typos
 from flextoolsmcp.server.validators import (
     _project_accessors,
     detect_invalid_project_chains,

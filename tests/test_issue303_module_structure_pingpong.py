@@ -19,7 +19,7 @@ Now:
 import asyncio
 import json
 
-from preflight_pin_support import patch_preflight
+from preflight_pin_support import patch_preflight, validate_only_checks
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.preflight import gates as pf_gates
 from flextoolsmcp.server.validators import (
@@ -190,7 +190,7 @@ class TestUnprotectedWriteGuidance:
 
 def _validate_only_gate(code, monkeypatch, cert=READONLY_CERT):
     monkeypatch.setattr(pf_gates, "certify_script_readonly", lambda c, i, t: cert)
-    checks = execution_mod._build_validate_only_checks(
+    checks = validate_only_checks(
         code=code,
         api_idx=None,
         session_state_obj=object(),

@@ -164,13 +164,28 @@ def _produce(monkeypatch, tmp_path, case: Case) -> str:
         extra=case.extra, project_name=case.project_name))
 
 
+# One production per case, shared by the golden and expected-code tests; the
+# determinism test then compares it with a second, independent production (2N
+# runs in all, not 4N). Sound because that test proves production is stable.
+_PRODUCED = {}
+
+
+def _first_production(monkeypatch, tmp_path, case: Case) -> str:
+    if case.id not in _PRODUCED:
+        _PRODUCED[case.id] = _produce(monkeypatch, tmp_path, case)
+    return _PRODUCED[case.id]
+
+
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.id)
 def test_rejection_matches_golden_byte_for_byte(monkeypatch, tmp_path, case):
-    text = _produce(monkeypatch, tmp_path, case)
+    text = _first_production(monkeypatch, tmp_path, case)
     path = _golden_path(case)
     if os.environ.get(REGEN_ENV_VAR) == "1":
         GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode("utf-8"))
+        # Writing the golden and then comparing the output with it can only
+        # pass: that is a false green. Skip so the run is visibly not a check.
+        pytest.skip(f"{case.id}: golden regenerated; rerun without {REGEN_ENV_VAR} to verify")
     assert path.exists(), (
         f"no golden for {case.id}; regenerate deliberately with {REGEN_ENV_VAR}=1")
     expected = path.read_bytes().decode("utf-8")
@@ -183,7 +198,7 @@ def test_golden_is_a_rejection_with_the_expected_code(monkeypatch, tmp_path, cas
     documented multi-gate outcome), so a fixture that silently starts passing
     cannot hide behind a regenerated golden."""
     import json
-    data = json.loads(_produce(monkeypatch, tmp_path, case))
+    data = json.loads(_first_production(monkeypatch, tmp_path, case))
     assert data["status"] == "error", data
     expected_code = {
         "casting_issues_error_tier_typo": "casting_issues_detected",
@@ -202,10 +217,11 @@ def test_golden_directory_holds_exactly_the_expected_files():
 
 
 def test_goldens_are_deterministic_across_two_runs(monkeypatch, tmp_path):
-    """The same case twice, each on a fresh session, yields identical bytes:
+    """The same case twice (the shared first production, then a fresh one), each
+    on a fresh session, yields identical bytes:
     nothing time-, host- or order-dependent is left in the output."""
     for case in CASES:
-        first = _produce(monkeypatch, tmp_path, case)
+        first = _first_production(monkeypatch, tmp_path, case)
         second = _produce(monkeypatch, tmp_path, case)
         assert first == second, case.id
 

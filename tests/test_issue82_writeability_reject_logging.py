@@ -32,7 +32,6 @@ Run with:
     python -m pytest tests/test_issue82_writeability_reject_logging.py -q -m "not requires_flex"
 """
 
-import ast
 import logging
 import sys
 from pathlib import Path
@@ -249,57 +248,46 @@ class TestDiagnosticBlockIsNonFatal:
 # ---------------------------------------------------------------------------
 
 class TestHandlerWiring:
-    """The reject path must route its diagnostics through the guarded helper
-    rather than inlining `.get(...)` loops again. Since #488 the shared module
-    renders the rejection (it hands run_module the cert and mutating calls) and
-    run_module logs it through `_log_writeability_reject`."""
+    """The reject path routes its diagnostics through the guarded helper and
+    still returns the guidance payload. Behavioural: the real handler runs
+    (host and module run faked at the tool seam) and the helper is observed
+    being called with the rejection's cert and mutating calls."""
 
-    def _handler_body(self):
-        src = (
-            Path(__file__).parent.parent
-            / "src" / "flextoolsmcp" / "server" / "handlers" / "execution.py"
-        ).read_text(encoding="utf-8")
-        tree = ast.parse(src)
-        fn = next(
-            n for n in ast.walk(tree)
-            if isinstance(n, ast.AsyncFunctionDef) and n.name == "handle_run_module"
+    def _run(self, monkeypatch, tmp_path):
+        import json
+
+        from preflight_pin_support import PinIndex, install_env, run_module
+
+        install_env(monkeypatch, tmp_path)
+        resp = run_module(
+            "project.LexEntry.Create('x')\n", write_enabled=False,
+            skip_api_check=True, skip_module_check=True, index=PinIndex(),
         )
-        return "\n".join(src.splitlines()[fn.lineno - 1:fn.end_lineno])
+        item = resp[0]
+        return json.loads(item["text"] if isinstance(item, dict) else item.text)
 
-    def _rejection(self):
-        from flextoolsmcp.server.preflight import (
-            PreflightEnv, PreflightRequest, ReadOnlySession, StaticHost, preflight)
-        from flextoolsmcp.server.session import SessionState
-        from preflight_pin_support import PinIndex
+    def test_reject_calls_the_guarded_helper(self, monkeypatch, tmp_path):
+        calls = []
+        real = exec_mod._log_writeability_reject
 
-        report = preflight(
-            PreflightRequest(code="project.LexEntry.Create('x')\n", write_enabled=False,
-                             api_mode="flexicon", skip_api_check=True, skip_module_check=True),
-            PreflightEnv(api_index=PinIndex(), session=ReadOnlySession(SessionState()),
-                         host=StaticHost()),
-        )
-        assert report.first_reject.gate == "unprotected_writes"
-        return report.render_first_reject("op-1", {})
+        def spy(cert, mutating):
+            calls.append((cert, mutating))
+            return real(cert, mutating)
 
-    def test_reject_calls_the_guarded_helper(self):
-        assert "_log_writeability_reject(*rejection.writeability)" in self._handler_body()
-        cert, mutating = self._rejection().writeability
+        monkeypatch.setattr(exec_mod, "_log_writeability_reject", spy)
+        data = self._run(monkeypatch, tmp_path)
+        assert data["error_code"] == "unprotected_writes", data
+        assert len(calls) == 1
+        cert, mutating = calls[0]
         assert cert["is_certified_readonly"] is False and mutating
+        # The #82 shape: raw_lcm_patterns holds plain strings, which a `.get`
+        # in the reject path would crash on. Make sure this run exercises it.
+        assert cert["raw_lcm_patterns"]
+        assert all(isinstance(p, str) for p in cert["raw_lcm_patterns"])
 
-    def test_reject_does_not_inline_raw_lcm_dict_access(self):
-        """The exact regression shape: no un-guarded per-issue loop in the
-        handler body. Diagnostics live in the helper, behind its try/except."""
-        assert "raw_lcm_patterns" not in self._handler_body(), (
-            "raw_lcm_patterns is read directly in the handler again -- move the "
-            "diagnostics into _log_writeability_reject so a shape drift cannot "
-            "take down the guidance response (issue #82)"
-        )
-
-    def test_reject_still_returns_the_guidance_payload(self):
-        rejection = self._rejection()
-        assert rejection.error_code == "unprotected_writes"
+    def test_reject_still_returns_the_guidance_payload(self, monkeypatch, tmp_path):
+        data = self._run(monkeypatch, tmp_path)
+        assert data["status"] == "error"
+        assert data["error_code"] == "unprotected_writes"
         assert {"mutations_found", "why", "fix_pattern", "next_steps",
-                "mutating_calls", "op_id"} <= set(rejection.extras)
-        body = self._handler_body()
-        assert "error_response(rejection.error_code, rejection.message, **rejection.extras)" in body
-        assert "error_code=rejection.error_code" in body
+                "mutating_calls", "op_id"} <= set(data)

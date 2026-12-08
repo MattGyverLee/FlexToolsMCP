@@ -7,7 +7,7 @@ CP1 (issue #92) hardcoded `undoable=False` at the generated OpenProject()
 call on the premise that flexicon's `undoable=True` path opened no
 UnitOfWork and every mutating call raised. Issue #144 re-derived that
 premise: it is false on flexicon builds advertising the
-"per-operation-uow" capability (probed via `_probe_undoable_capability()`
+"per-operation-uow" capability (probed via `preflight.ports.probe_undoable_capability()`
 / the `getattr(flexicon, "CAPABILITIES", frozenset())` gate in
 handlers/execution.py). Under `undoable=True` on those builds,
 `OpenProject()` opens no session-long envelope BECAUSE each mutation opens
@@ -57,8 +57,8 @@ import sys
 
 
 from flextoolsmcp.server import kernel, project_discovery
-from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
+from flextoolsmcp.server.preflight.ports import probe_undoable_capability
 from flextoolsmcp.server.validators import detect_nested_unit_of_work
 
 
@@ -178,19 +178,7 @@ def _stub_env(monkeypatch, tmp_path, *, is_cud=True):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    patch_preflight(monkeypatch, "certify_script_readonly",
-        lambda code, api_idx, tree: {
-            "is_certified_readonly": True,
-            "mutating_calls": [],
-            "unprotected_liblcm_calls": [],
-            "confidence": "high",
-        },
-    )
-    patch_preflight(monkeypatch, "detect_cud_operations",
-        lambda code: {"is_cud": is_cud, "operations": ["CREATE (Create())"] if is_cud else []},
-    )
-    patch_preflight(monkeypatch, "detect_casting_needs", lambda code, ci, tree: {"has_casting_issues": False, "casting_issues": []})
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
 
 
 async def _fake_run_script_async_ok(path, timeout_seconds):
@@ -388,7 +376,7 @@ class TestCapabilityProbe:
     def test_probe_true_when_capability_token_present(self, monkeypatch):
         import sys
         monkeypatch.setitem(sys.modules, "flexicon", _FakeFlexiconModuleWithCapability())
-        assert execution_mod._probe_undoable_capability() is True
+        assert probe_undoable_capability() is True
 
     def test_probe_false_on_capability_less_build(self, monkeypatch):
         """Capability-less build: CAPABILITIES is undefined, so
@@ -396,12 +384,12 @@ class TestCapabilityProbe:
         False -- the legacy defence-in-depth floor (issue #153)."""
         import sys
         monkeypatch.setitem(sys.modules, "flexicon", _FakeFlexiconModuleWithoutCapability())
-        assert execution_mod._probe_undoable_capability() is False
+        assert probe_undoable_capability() is False
 
     def test_probe_false_when_flexicon_not_importable(self, monkeypatch):
         import sys
         monkeypatch.setitem(sys.modules, "flexicon", None)
-        assert execution_mod._probe_undoable_capability() is False
+        assert probe_undoable_capability() is False
 
     def test_probe_false_when_flexicon_raises_at_import(self, monkeypatch):
         """Installed flexicon, no FieldWorks -- the probe must NOT propagate.
@@ -419,7 +407,7 @@ class TestCapabilityProbe:
         flexicon must read as "no capability", never as a traceback.
         """
         with _flexicon_import_raises("64bit FieldWorks 9 not found"):
-            assert execution_mod._probe_undoable_capability() is False
+            assert probe_undoable_capability() is False
 
 
 class TestApiModeValidationResilience:
@@ -463,7 +451,7 @@ class TestModeConditionalMessage:
         _stub_env(monkeypatch, tmp_path)
         monkeypatch.setattr(execution_mod, "get_project_write_lock", _boom_lock)
         monkeypatch.setattr(execution_mod, "run_script_async", _boom_subprocess)
-        monkeypatch.setattr(execution_mod, "_probe_undoable_capability", lambda: False)
+        monkeypatch.setattr("flextoolsmcp.server.preflight.ports.probe_undoable_capability", lambda: False)
 
         args = {
             "code": (
@@ -486,7 +474,7 @@ class TestModeConditionalMessage:
         _stub_env(monkeypatch, tmp_path)
         monkeypatch.setattr(execution_mod, "get_project_write_lock", _boom_lock)
         monkeypatch.setattr(execution_mod, "run_script_async", _boom_subprocess)
-        monkeypatch.setattr(execution_mod, "_probe_undoable_capability", lambda: True)
+        monkeypatch.setattr("flextoolsmcp.server.preflight.ports.probe_undoable_capability", lambda: True)
 
         args = {
             "code": (

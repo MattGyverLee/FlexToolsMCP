@@ -22,12 +22,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 
-from flextoolsmcp.server.handlers.execution import (
-    _try_auto_fix_casting,
-    _try_auto_fix_typos,
-    _build_auto_fix_note,
-    _validate_patched_code,
-    _AUTO_FIX_CAP,
+from flextoolsmcp.server.preflight.autofix import (
+    try_auto_fix_casting as _try_auto_fix_casting,
+    try_auto_fix_typos as _try_auto_fix_typos,
+    build_auto_fix_note as _build_auto_fix_note,
+    validate_patched_code as _validate_patched_code,
+    AUTO_FIX_CAP as _AUTO_FIX_CAP,
 )
 
 

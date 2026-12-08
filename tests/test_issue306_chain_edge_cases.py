@@ -13,6 +13,7 @@ import json
 from flextoolsmcp.server import kernel, project_discovery
 from preflight_pin_support import patch_preflight, stop_before_execution
 from flextoolsmcp.server.handlers import execution as execution_mod
+from flextoolsmcp.server.preflight import autofix
 from flextoolsmcp.server.validators import (
     _operation_method_names,
     _ops_class_member_records,
@@ -130,7 +131,7 @@ def _stub_env(monkeypatch, tmp_path):
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: IDX)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
     monkeypatch.setattr(
-        execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []}
+        "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []}
     )
 
 
@@ -176,17 +177,17 @@ class TestAutoFixWriteCheck:
             raise RuntimeError("certify blew up")
 
         patch_preflight(monkeypatch, "certify_script_readonly", _boom)
-        assert execution_mod._typo_fix_introduces_unprotected_write(
+        assert autofix.typo_fix_introduces_unprotected_write(
             "project.Senses.GetGloss(s)\n", IDX
         ) is True
 
     def test_readonly_patch_is_allowed(self):
-        assert execution_mod._typo_fix_introduces_unprotected_write(
+        assert autofix.typo_fix_introduces_unprotected_write(
             "project.Senses.GetGloss(s)\n", IDX
         ) is False
 
     def test_unguarded_write_patch_is_declined(self):
-        assert execution_mod._typo_fix_introduces_unprotected_write(
+        assert autofix.typo_fix_introduces_unprotected_write(
             "project.Senses.MoveUp(e, s)\n", IDX
         ) is True
 

@@ -9,7 +9,7 @@ Weak models invent import names -- importing ``WfiWordformOperations`` or
 ImportError with no suggestion. This module answers "does flexicon export
 that?" WITHOUT importing flexicon: ``import flexicon`` initialises
 FieldWorks globals and raises a bare Exception on a host with no FieldWorks
-(see execution._probe_undoable_capability), so the server never imports it.
+(see preflight.ports.probe_undoable_capability), so the server never imports it.
 
 The public surface is read statically:
 

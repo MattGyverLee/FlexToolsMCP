@@ -1,0 +1,14 @@
+intent: "Open a raw undoable unit of work around a write"
+api_mode: flexicon
+write_enabled: true
+code: |
+  from SIL.LCModel.Infrastructure import UndoableUnitOfWorkHelper
+  h = UndoableUnitOfWorkHelper(action_handler, 'u', 'r')
+expect:
+  outcome: preflight_reject
+  error_code: nested_unit_of_work
+  auto_fixes: 0
+notes: >
+  The run already executes inside flexicon's unit of work; constructing a raw
+  UndoableUnitOfWorkHelper nests a second one. Corpus coverage for the
+  nested_unit_of_work gate.

@@ -33,7 +33,7 @@ from preflight_runner import run_preflight_chain  # noqa: E402
 
 CORPUS_DIR = Path(__file__).parent / "corpus"
 
-# All 14 preflight error codes the corpus must cover at least once (issue #51
+# The preflight error codes the corpus must cover at least once (issue #51
 # acceptance criteria). Enumerated from the ordered gate chain in
 # preflight_runner.py / handlers/execution.py.
 ALL_PREFLIGHT_CODES = {
@@ -51,6 +51,10 @@ ALL_PREFLIGHT_CODES = {
     "missing_imports",
     "wrong_library_imports",
     "invalid_api_chain",
+    "reflection_bypass_detected",
+    "nested_unit_of_work",
+    "hvo_literal_write_risk",
+    "raw_addcustomfield_write_risk",
 }
 
 

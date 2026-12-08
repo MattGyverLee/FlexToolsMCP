@@ -1,0 +1,15 @@
+intent: "Delete an entry by a hard-coded hvo literal"
+api_mode: flexicon
+write_enabled: true
+code: |
+  from flexicon import FLExProject
+  def Main(project, report, modifyAllowed=False):
+      project.Foo.Bar(sense_or_hvo=12345)
+expect:
+  outcome: preflight_reject
+  error_code: hvo_literal_write_risk
+  auto_fixes: 0
+notes: >
+  Issue #103: an hvo is not stable across sessions, so a write run that passes
+  a numeric literal as an hvo is refused. Corpus coverage for the
+  hvo_literal_write_risk gate.

@@ -7,13 +7,13 @@ import sys
 
 sys.path.insert(0, "src")
 
-from flextoolsmcp.server.handlers import execution as execution_mod  # noqa: E402
+from preflight_pin_support import validate_only_checks
 
 
 class TestValidateOnlyTopLevelMainGate:
     def _checks(self, code: str, *, write_enabled: bool):
         tree = ast.parse(code)
-        return execution_mod._build_validate_only_checks(
+        return validate_only_checks(
             code=code,
             api_idx=None,
             session_state_obj=object(),

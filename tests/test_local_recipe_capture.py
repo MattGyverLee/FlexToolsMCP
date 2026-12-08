@@ -58,7 +58,7 @@ def _stub_minimal(monkeypatch, tmp_path, execution_mod, project_discovery):
         kernel.init_operations_logger()
     monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda name: (name, None))
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
     # Real API index so real validators behave.
     try:
         from flextoolsmcp.server import APIIndex, get_index_dir

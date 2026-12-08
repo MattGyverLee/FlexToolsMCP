@@ -661,13 +661,10 @@ def _stub_execution_preflight(monkeypatch, tmp_path, *, detect_casting_needs, tr
     monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda name: (name, None))
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    patch_preflight(monkeypatch, "certify_script_readonly",
-        lambda code, api_idx, tree: {"is_certified_readonly": True},
-    )
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
     patch_preflight(monkeypatch, "detect_casting_needs", detect_casting_needs)
-    patch_preflight(monkeypatch, "_try_auto_fix_casting", try_auto_fix)
-    patch_preflight(monkeypatch, "_validate_patched_code", validate_patched)
+    patch_preflight(monkeypatch, "try_auto_fix_casting", try_auto_fix)
+    patch_preflight(monkeypatch, "validate_patched_code", validate_patched)
 
 
 def test_partial_auto_fix_reports_only_residual_casting_issue(monkeypatch, tmp_path):

@@ -143,6 +143,9 @@ class Case:
     surface: bool = False
     healthy: bool = True
     kw: Dict[str, Any] = field(default_factory=dict)
+    # Text the gate's note/advisory must carry whenever the expected verdict
+    # is "warn" (a bare note is not enough to call it the right warning).
+    warn: str = ""
 
 
 _STABLE_GETALL = (
@@ -158,12 +161,12 @@ CASES = [
     Case("server_state", "server_state", _CLEAN_MODULE, "reject", "reject", healthy=False),
     Case("partial_module", "partial_module_structure",
          "docs = {FTM_Name: 'x'}" + _NL + _MAIN_WRAPPED_SNIPPET, "reject", "reject"),
-    Case("partial_snippet", "partial_module_structure", _MAIN_WRAPPED_SNIPPET, "warn", "warn"),
+    Case("partial_snippet", "partial_module_structure", _MAIN_WRAPPED_SNIPPET, "warn", "warn", warn='no docs/FlexToolsModule scaffold'),
     Case("partial_skipped", "partial_module_structure",
          "docs = {FTM_Name: 'x'}" + _NL + _MAIN_WRAPPED_SNIPPET, "warn", "warn",
-         kw={"skip_module_check": True}),
+         kw={"skip_module_check": True}, warn='skip_module_check'),
     Case("top_level_main", "top_level_main_invocation",
-         _CLEAN_MODULE + "Main(None, None)" + _NL, "warn", "reject"),
+         _CLEAN_MODULE + "Main(None, None)" + _NL, "warn", "reject", warn='calls `Main(...)` at module level'),
     Case("unknown_import", "unknown_import",
          "from flexicon import WfiWordformOperations" + _NL + "x = 1" + _NL,
          "reject", "reject", surface=True),
@@ -172,7 +175,7 @@ CASES = [
     Case("atomic_iteration", "atomic_property_iteration",
          "for hf in entry.LexemeFormOA:" + _NL + "    pass" + _NL, "reject", "reject"),
     Case("reflection_bypass", "reflection_bypass",
-         "getattr(ms, 'set_String')(ws, value)" + _NL, "warn", "reject"),
+         "getattr(ms, 'set_String')(ws, value)" + _NL, "warn", "reject", warn='reflection present'),
     Case("nested_uow", "nested_unit_of_work",
          _HEADER + "from SIL.LCModel.Infrastructure import UndoableUnitOfWorkHelper" + _NL
          + "def Main(project, report, modifyAllowed=False):" + _NL
@@ -181,14 +184,14 @@ CASES = [
          "pass", "reject"),
     Case("unprotected_writes", "unprotected_writes",
          "project.LexEntry.Create('x')" + _NL, "reject", "reject", index=PinIndex()),
-    Case("raw_addcustomfield", "raw_addcustomfield_write_risk", ACF_MODULE, "warn", "reject"),
-    Case("hvo_literal", "hvo_literal_write_risk", HVO_MODULE, "warn", "reject"),
+    Case("raw_addcustomfield", "raw_addcustomfield_write_risk", ACF_MODULE, "warn", "reject", warn='[raw AddCustomField]'),
+    Case("hvo_literal", "hvo_literal_write_risk", HVO_MODULE, "warn", "reject", warn='[hvo stability]'),
     Case("casting_error_tier", "casting",
          "d = ILexDb(project)" + _NL + "x = d.EntriesOC" + _NL, "reject", "reject",
          index=PinIndex()),
     Case("casting_warning_tier", "casting",
          "def f(ana):" + _NL + "    return ana.CategoryRA" + _NL, "warn", "reject",
-         index=PinIndex()),
+         index=PinIndex(), warn='warning-tier casting issues'),
     Case("api_discovery_required", "api_discovery_required",
          "x = project.POS.GetAll()" + _NL, "pass", "reject",
          index=PinIndex(), skip_api_check=False),
@@ -197,11 +200,11 @@ CASES = [
          + "    report.Info('ok')" + _NL, "pass", "pass",
          index=_FakeIndex(("POSOperations",)), skip_api_check=False),
     Case("undiscovered_auto_discoverable", "undiscovered_entity", _POS_MODULE, "warn", "reject",
-         index=_FakeIndex(("POSOperations",)), skip_api_check=False),
+         index=_FakeIndex(("POSOperations",)), skip_api_check=False, warn='auto-discover POSOperations'),
     Case("undiscovered_redirect", "undiscovered_entity", _POS_MODULE, "reject", "reject",
          index=_FakeIndex(("LexEntryOperations",)), skip_api_check=False),
     Case("discovery_skipped", "undiscovered_entity", _POS_MODULE, "warn", "warn",
-         index=_FakeIndex(("LexEntryOperations",)), skip_api_check=True),
+         index=_FakeIndex(("LexEntryOperations",)), skip_api_check=True, warn='skipped (skip_api_check)'),
     Case("undefined_variables", "undefined_variables",
          "SomeInternalOperations(project)" + _NL, "reject", "reject"),
     Case("missing_imports", "missing_imports",
@@ -216,7 +219,7 @@ CASES = [
     Case("unknown_method", "unknown_method",
          "project.Parser.TryWord('abc')" + _NL, "reject", "reject", index=PinIndex()),
     Case("getall_stable", "getall_unsafe_idiom", _STABLE_GETALL, "warn", "warn",
-         api_mode="flexlibs_stable"),
+         api_mode="flexlibs_stable", warn='[GetAll() container contract]'),
 ]
 
 
@@ -230,6 +233,10 @@ def test_gate_verdict(monkeypatch, tmp_path, case: Case, write: bool):
                  api_mode=case.api_mode, skip_api_check=case.skip_api_check, **case.kw)
     expected = case.write if write else case.read_only
     assert verdict(report, case.gate) == expected, report.outcomes
+    if expected == "warn":
+        assert case.warn, f"{case.id}: a warn case must pin its note text"
+        check = report.outcome(case.gate).check()
+        assert case.warn in (check.get("note") or check.get("advisory") or ""), check
 
 
 def test_getall_gate_is_silent_in_flexicon_mode():
@@ -415,14 +422,6 @@ def test_read_only_session_view_has_no_write_surface():
     with pytest.raises(AttributeError):
         view.discovered_apis = frozenset()
     assert isinstance(view.discovered_apis, frozenset)
-
-
-def test_the_fake_session_really_raises_on_writes():
-    session = StrictSession()
-    with pytest.raises(AssertionError):
-        session.discovered_apis = {"x"}  # type: ignore[misc]  (typing only: __setattr__ raises first)
-    with pytest.raises(AssertionError):
-        session.record_auto_discovered_api("POSOperations")
 
 
 def test_outcome_rendering_is_lazy_and_cached():

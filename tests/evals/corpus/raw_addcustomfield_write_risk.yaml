@@ -1,0 +1,16 @@
+intent: "Create a custom field through the raw metadata cache"
+api_mode: flexicon
+write_enabled: true
+code: |
+  from flexicon import FLExProject
+  def Main(project, report, modifyAllowed=False):
+      mdc = project.project.MetaDataCacheAccessor
+      mdc.AddCustomField('LexEntry', 'X', 13, 0)
+expect:
+  outcome: preflight_reject
+  error_code: raw_addcustomfield_write_risk
+  auto_fixes: 0
+notes: >
+  Issue #70: IFwMetaDataCacheManaged.AddCustomField directly corrupts the
+  project; custom fields go through the flexicon wrapper. Corpus coverage for
+  the raw_addcustomfield_write_risk gate.

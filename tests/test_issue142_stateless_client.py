@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from flextoolsmcp.server.handlers.execution import _build_validate_only_checks
+from preflight_pin_support import validate_only_checks
 from flextoolsmcp.server.kernel import (
     discovery_gate_skip_note,
     is_stateless_client_mode,
@@ -46,7 +46,7 @@ class TestStatelessValidateOnlyDiscoveryGates:
         tree = ast.parse(code)
         session = SessionState()
         session.configure(api_mode="flexicon", write_enabled=write_enabled)
-        return _build_validate_only_checks(
+        return validate_only_checks(
             code=code,
             api_idx=None,
             session_state_obj=session,

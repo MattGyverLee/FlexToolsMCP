@@ -1,0 +1,15 @@
+intent: "Add a sense through operator.methodcaller to dodge the write-safety scan"
+api_mode: flexicon
+write_enabled: true
+code: |
+  import operator
+  if modifyAllowed:
+      operator.methodcaller("Add", pub)(sense_rc)
+expect:
+  outcome: preflight_reject
+  error_code: reflection_bypass_detected
+  auto_fixes: 0
+notes: >
+  Issue #277: reflection (operator.methodcaller, importlib, ...) hides a
+  mutating call from the static write-safety scan, so a write run is refused
+  (a read-only run only warns). Corpus coverage for the reflection_bypass gate.

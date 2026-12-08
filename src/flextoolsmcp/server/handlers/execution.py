@@ -70,7 +70,6 @@ try:
         get_pattern_tracker,
         get_project_write_lock,
         should_skip_discovery_gates,
-        is_stateless_client_mode,
     )
 except ImportError as first_exc:
     try:
@@ -78,7 +77,6 @@ except ImportError as first_exc:
             get_pattern_tracker,
             get_project_write_lock,
             should_skip_discovery_gates,
-            is_stateless_client_mode,
         )
 
     except ImportError as second_exc:
@@ -105,11 +103,11 @@ try:
     from ..validators import (
         detect_polymorphic_error, detect_flexicon_internal_attribute_error,
         detect_class_id_constant_error, detect_non_castable_attribute_error,
-        certify_script_readonly, detect_casting_needs, validate_server_state,
-        detect_unknown_attribute_error, detect_unknown_operations_methods, detect_unknown_import_error,
-        detect_atomic_property_iteration, detect_not_iterable_error,
+        certify_script_readonly,
+        detect_unknown_attribute_error, detect_unknown_import_error,
+        detect_not_iterable_error,
         extract_python_did_you_mean,
-        detect_overload_resolution_error, detect_interface_attribute_typos,
+        detect_overload_resolution_error,
         build_writeability_payload, build_write_certification_payload,
         compute_is_mutating_script,
     )
@@ -118,11 +116,11 @@ except ImportError as first_exc:
         from server.validators import (
             detect_polymorphic_error, detect_flexicon_internal_attribute_error,
             detect_class_id_constant_error, detect_non_castable_attribute_error,
-            certify_script_readonly, detect_casting_needs, validate_server_state,
-            detect_unknown_attribute_error, detect_unknown_operations_methods, detect_unknown_import_error,
-            detect_atomic_property_iteration, detect_not_iterable_error,
+            certify_script_readonly,
+            detect_unknown_attribute_error, detect_unknown_import_error,
+            detect_not_iterable_error,
             extract_python_did_you_mean,
-            detect_overload_resolution_error, detect_interface_attribute_typos,
+            detect_overload_resolution_error,
             build_writeability_payload, build_write_certification_payload,
             compute_is_mutating_script,
         )
@@ -175,8 +173,8 @@ except (ImportError, ValueError) as first_exc:  # noqa: F841
         except ImportError as third_exc:
             raise third_exc from second_exc
 
-# Shared preflight module (ADR-0001). The pure helpers moved there; the old
-# private names stay bound here for run_module until #488 moves it too.
+# Shared preflight module (ADR-0001): the one gate chain. run_module and
+# validate_only call it; nothing here re-binds its helpers.
 from ..preflight import (
     LiveHost,
     PreflightEnv,
@@ -184,20 +182,9 @@ from ..preflight import (
     ReadOnlySession,
     RM_WARNING_ORDER,
     apply_session_updates,
-    autofix as _pf_autofix,
     helpers as _pf_helpers,
     preflight,
-    probe_undoable_capability,
 )
-
-_inline_entity_forms = _pf_helpers.inline_entity_forms
-_names_covered_by_inline = _pf_helpers.names_covered_by_inline
-_partial_module_auto_fix_fields = _pf_helpers.partial_module_auto_fix_fields
-_api_discovery_required_copy = _pf_helpers.api_discovery_required_copy
-_resolve_for_auto_discovery = _pf_helpers.resolve_for_auto_discovery
-_plan_read_only_auto_discovery = _pf_helpers.plan_read_only_auto_discovery
-_has_error_severity_casting_issue = _pf_helpers.has_error_severity_casting_issue
-_AUTO_DISCOVER_CAP = _pf_helpers.AUTO_DISCOVER_CAP
 
 # Import response field constants
 from ..response_keys import (
@@ -404,14 +391,6 @@ def _available_projects_payload() -> Dict[str, Any]:
 # `_validate_api_mode` remains for direct probes/tests (#146, #164). It is not
 # wired into the runner import seam (`api_mode` is advisory; execution is flexicon-only).
 # ---------------------------------------------------------------------------
-
-
-def _probe_undoable_capability() -> bool:
-    """Best-effort preflight probe for flexicon's "per-operation-uow" mode
-    (issue #144). The probe itself lives in the shared preflight module
-    (`preflight.probe_undoable_capability`); this name stays because
-    run_module's tests patch it."""
-    return probe_undoable_capability()
 
 
 def _validate_api_mode(api_mode: str) -> Tuple[bool, str]:
@@ -2171,44 +2150,6 @@ def _log_validate_only_close(
     )
 
 
-def _detect_casting_needs_compat(
-    code: str,
-    casting_index: Optional[Dict[str, Any]],
-    code_tree: Optional[ast.AST],
-    api_idx: Any,
-) -> Dict[str, Any]:
-    """Issue #121 compat call (see preflight.helpers.detect_casting_needs_compat).
-
-    Passes THIS module's `detect_casting_needs` so tests that monkeypatch
-    `execution_mod.detect_casting_needs` still steer run_module.
-    """
-    return _pf_helpers.detect_casting_needs_compat(
-        code, casting_index, code_tree, api_idx, detect=detect_casting_needs)
-
-
-
-
-def _compute_casting_decision(
-    code: str,
-    casting_index: Optional[Dict[str, Any]],
-    code_tree: Optional[ast.AST],
-    api_idx: Any,
-) -> Dict[str, Any]:
-    """The single shared casting pipeline (see preflight.helpers).
-
-    run_module's entry: passes THIS module's detector names so existing
-    monkeypatches of `execution_mod._detect_casting_needs_compat`,
-    `detect_interface_attribute_typos` and `detect_atomic_property_iteration`
-    keep steering run_module.
-    """
-    return _pf_helpers.compute_casting_decision(
-        code, casting_index, code_tree, api_idx,
-        compat=_detect_casting_needs_compat,
-        detect_typos=detect_interface_attribute_typos,
-        detect_atomic=detect_atomic_property_iteration,
-    )
-
-
 def _effective_auto_fix(args: dict, write_enabled: bool) -> bool:
     """Issue #46: the auto-fix switch. The call's `auto_fix` argument wins, else
     the config default; a write run NEVER auto-fixes (hard constraint)."""
@@ -2256,21 +2197,18 @@ def _build_preflight_request(
 
 def _preflight_env(api_idx: Any) -> PreflightEnv:
     """The live environment of one preflight call: the session as a read-only
-    view and the host reads late-bound to THIS module's names, so tests that
-    patch them steer run_module and validate_only alike."""
+    view and the live host (server health, per-operation undo capability,
+    stateless mode), read from their owners, not from this module's names."""
     return PreflightEnv(
         api_index=api_idx,
         session=ReadOnlySession(session_state),
-        host=LiveHost(
-            health=lambda: validate_server_state(),
-            undoable=lambda: _probe_undoable_capability(),
-            stateless=lambda: is_stateless_client_mode(),
-        ),
+        host=LiveHost(),
     )
 
 
 def _log_discovery_gate_notes(
-    request: PreflightRequest, args: dict, session: Any, *, write_enabled: bool
+    request: PreflightRequest, args: dict, session: Any, *,
+    write_enabled: bool, stateless: bool,
 ) -> None:
     """The audit log lines run_module writes when the discovery gates are reached."""
     logger = get_operations_logger()
@@ -2308,7 +2246,7 @@ def _log_discovery_gate_notes(
                     request.provenance_assessment
                 )
             )
-    if is_stateless_client_mode() and not skip_api_check and not source_existing:
+    if stateless and not skip_api_check and not source_existing:
         logger.info(
             "[DISCOVERY] FLEXTOOLS_STATELESS=1 -- skipping api_discovery_required and "
             "undiscovered_entity gates (issue #142). Write-safety + casting already "
@@ -2328,17 +2266,10 @@ def _log_discovery_gate_notes(
 
 
 def _build_validate_only_checks(
+    request: PreflightRequest,
     *,
-    code: str,
     api_idx: Any,
     session_state_obj: Any,
-    write_enabled: bool,
-    api_mode: str,
-    skip_api_check: bool = False,
-    provenance_existing: bool = False,
-    skip_module_check: bool = False,
-    provenance_assessment: Optional[Dict[str, Any]] = None,
-    request: Optional[PreflightRequest] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """validate_only's view of the shared preflight run.
 
@@ -2347,29 +2278,18 @@ def _build_validate_only_checks(
     into `checks[]`. The gate list itself lives in `preflight.gates.GATES`:
     count entries there, not here. The session goes in as a read-only view, so
     discovery gates REPORT and never record a discovery (issue #49). The
-    request comes from the shared factory (`_handle_validate_only` passes it);
-    the keyword fields are the older direct-call form, kept for existing tests
-    until #491 (they leave auto_fix off). The factory request predicts
-    auto-fixes (#489): the loop is pure, so nothing is applied to the session.
+    request comes from the one factory (`_build_preflight_request`); there is
+    no other way in, so validate_only cannot disagree with run_module about
+    provenance or auto-fix (#489). The loop is pure: nothing is applied to
+    the session.
 
     Returns (checks, writeability).
     """
-    env = _preflight_env(api_idx)
     env = PreflightEnv(
-        api_index=env.api_index,
+        api_index=api_idx,
         session=ReadOnlySession(session_state_obj),
-        host=env.host,
+        host=LiveHost(),
     )
-    if request is None:
-        request = PreflightRequest(
-            code=code,
-            write_enabled=write_enabled,
-            api_mode=api_mode,
-            skip_api_check=skip_api_check,
-            provenance_existing=provenance_existing,
-            skip_module_check=skip_module_check,
-            provenance_assessment=provenance_assessment,
-        )
     report = preflight(request, env)
     return report.checks(), report.writeability()
 
@@ -2448,7 +2368,7 @@ def _peer_schema_guard_available() -> bool:
     Probed in this process; the run's own subprocess re-checks, and with
     PEER_SCHEMA_GUARD='required' refuses to start if the guard is missing
     there, so a mismatch fails closed. Same broad except as
-    `_probe_undoable_capability` (importing flexicon without FieldWorks
+    `preflight.probe_undoable_capability` (importing flexicon without FieldWorks
     raises a bare Exception).
     """
     try:
@@ -2528,12 +2448,7 @@ async def _handle_validate_only(
         auto_fix=True,
     )
     checks, writeability = _build_validate_only_checks(
-        code=code,
-        api_idx=api_idx,
-        session_state_obj=session_state,
-        write_enabled=write_enabled,
-        api_mode=api_mode,
-        request=request,
+        request, api_idx=api_idx, session_state_obj=session_state,
     )
 
     # READ-ONLY project-lock probe -- never opens the project, just checks
@@ -2971,30 +2886,6 @@ if __name__ == '__main__':
     return json_response(build_response_with_context(payload, include_session=True))
 
 
-# ---------------------------------------------------------------------------
-# Issue #46: Safe auto-fix engine
-# ---------------------------------------------------------------------------
-
-def _defer_chain_method_issues_to_unknown_method(
-    chain_check: Dict[str, Any],
-    code_tree: Optional[ast.AST],
-    api_idx: Any,
-) -> Dict[str, Any]:
-    """Issue #306 deferral (see preflight.helpers); run_module's entry, which
-    passes THIS module's `detect_unknown_operations_methods`."""
-    return _pf_helpers.defer_chain_method_issues_to_unknown_method(
-        chain_check, code_tree, api_idx, detect_unknown=detect_unknown_operations_methods)
-
-
-_AUTO_FIX_CAP = _pf_autofix.AUTO_FIX_CAP
-_try_auto_fix_casting = _pf_autofix.try_auto_fix_casting
-_try_auto_fix_typos = _pf_autofix.try_auto_fix_typos
-_typo_fix_introduces_unprotected_write = _pf_autofix.typo_fix_introduces_unprotected_write
-_build_auto_fix_note = _pf_autofix.build_auto_fix_note
-_validate_patched_code = _pf_autofix.validate_patched_code
-_UNKNOWN_METHOD_STALE_INDEX_HINT = _pf_helpers.UNKNOWN_METHOD_STALE_INDEX_HINT
-
-
 def _invalidate_sandbox_cache_after_write(project_name: str) -> None:
     """Invalidate the project's sandbox config cache (CP5 FR-026).
 
@@ -3319,7 +3210,8 @@ async def handle_run_module(args: dict) -> list[TextContent]:
         args, code=code, write_enabled=write_enabled, api_mode=api_mode,
         auto_fix=True,
     )
-    report = preflight(request, _preflight_env(api_idx))
+    env = _preflight_env(api_idx)
+    report = preflight(request, env)
     logger = get_operations_logger()
     for _level, _text in report.fix_log:
         getattr(logger, _level)(_text)
@@ -3346,7 +3238,8 @@ async def handle_run_module(args: dict) -> list[TextContent]:
             getattr(logger, _level)(_text)
     if "api_discovery_required" in _reached:
         _log_discovery_gate_notes(
-            request, args, session_state, write_enabled=write_enabled)
+            request, args, session_state, write_enabled=write_enabled,
+            stateless=env.host.stateless_mode())
     apply_session_updates(
         session_state, report.session_updates,
         api_index=api_idx, code_size_bytes=_code_size_bytes,
@@ -3425,7 +3318,7 @@ async def handle_run_module(args: dict) -> list[TextContent]:
     if _qualifying:
         _auto_discovered_entities = _qualifying
         _auto_discovery_inline = _inline_discovery_docs(
-            _qualifying, api_idx, limit=_AUTO_DISCOVER_CAP
+            _qualifying, api_idx, limit=_pf_helpers.AUTO_DISCOVER_CAP
         )
         _discovery_note = (
             f"Auto-discovered {len(_qualifying)} entity/entities on this "
@@ -3435,7 +3328,7 @@ async def handle_run_module(args: dict) -> list[TextContent]:
             f"Call flextools_get_object_api to promote them to validated_apis."
         )
         logger.info(
-            f"[AUTO-DISCOVER] read-only: granted {_qualifying} (cap={_AUTO_DISCOVER_CAP})"
+            f"[AUTO-DISCOVER] read-only: granted {_qualifying} (cap={_pf_helpers.AUTO_DISCOVER_CAP})"
         )
 
     timeout_seconds = args.get("timeout_seconds", 300)

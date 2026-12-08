@@ -41,8 +41,11 @@ class SessionView(Protocol):
 class ReadOnlySession:
     """Live adapter: a SessionView over a SessionState.
 
-    Exposes only the reads above. Every value is a frozen copy, and no other
-    attribute of the wrapped session is reachable through the view.
+    Exposes only the reads above, each as a frozen copy, and refuses attribute
+    assignment. The wrapped session is held in the private `_session` slot: a
+    caller that reaches for that underscore name can still get at it. The
+    guarantee is "no public write method", not an enforced sandbox; the gates
+    only ever use the SessionView protocol.
     """
 
     __slots__ = ("_session",)

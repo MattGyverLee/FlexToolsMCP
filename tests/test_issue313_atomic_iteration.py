@@ -15,7 +15,7 @@ import json
 import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
-from preflight_pin_support import patch_preflight
+from preflight_pin_support import patch_preflight, validate_only_checks
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
     detect_atomic_property_iteration,
@@ -137,10 +137,15 @@ class TestDetectNotIterableError:
 # Casting defense in depth
 # ---------------------------------------------------------------------------
 
-def test_casting_decision_drops_issue_on_iterated_atomic(monkeypatch):
+def test_casting_decision_drops_issue_on_iterated_atomic():
+    """The shared casting decision, fed fakes through its own parameters
+    (no module patching)."""
+    from flextoolsmcp.server.preflight import helpers
+
     code = "for hf in entry.LexemeFormOA:\n    x = entry.Gloss\n"
-    patch_preflight(monkeypatch, "_detect_casting_needs_compat",
-        lambda code, casting_index, tree, api_idx: {
+    check = helpers.compute_casting_decision(
+        code, None, ast.parse(code), None,
+        compat=lambda code, casting_index, tree, api_idx: {
             "has_casting_issues": True,
             "casting_issues": [
                 {"property": "LexemeFormOA", "line": 1, "severity": "warning"},
@@ -148,11 +153,8 @@ def test_casting_decision_drops_issue_on_iterated_atomic(monkeypatch):
             ],
             "severity": "error",
         },
+        detect_typos=lambda tree, api_idx: {"has_typos": False, "issues": []},
     )
-    patch_preflight(monkeypatch, "detect_interface_attribute_typos",
-        lambda tree, api_idx: {"has_typos": False, "issues": []},
-    )
-    check = execution_mod._compute_casting_decision(code, None, ast.parse(code), None)
     assert [i["property"] for i in check["casting_issues"]] == ["Gloss"]
     assert check["has_casting_issues"] is True
 
@@ -163,7 +165,7 @@ def test_casting_decision_drops_issue_on_iterated_atomic(monkeypatch):
 
 class TestValidateOnlyGate:
     def _checks(self, code, *, write_enabled=False):
-        return execution_mod._build_validate_only_checks(
+        return validate_only_checks(
             code=code,
             api_idx=None,
             session_state_obj=object(),
@@ -205,7 +207,7 @@ def _stub_env(monkeypatch, tmp_path):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
     monkeypatch.setattr(execution_mod, "get_project_write_lock", _boom)
     monkeypatch.setattr(execution_mod, "run_script_async", _boom)
 
@@ -217,7 +219,7 @@ class TestRunModule:
         # Since #488 preflight runs EVERY gate, so casting is consulted; but the
         # atomic-iteration gate precedes it and must win. Make casting reject
         # (error tier) so the test fails if the order ever flipped.
-        patch_preflight(monkeypatch, "_compute_casting_decision", lambda *a, **k: {
+        patch_preflight(monkeypatch, "compute_casting_decision", lambda *a, **k: {
             "has_casting_issues": True, "has_error_severity": True, "severity": "error",
             "casting_issues": [{"property": "LexemeFormOA", "line": 2, "severity": "error",
                                 "rewrite": None}],

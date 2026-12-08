@@ -152,7 +152,7 @@ class _FakeAPIIndex:
         # `_interface_member_names` (validators.py) returned `set()` for
         # every interface and `detect_interface_attribute_typos` could
         # NEVER fire in this corpus -- Gate 5 above calls it via
-        # `_compute_casting_decision`, but a real typo (e.g. `ILexDb.
+        # `compute_casting_decision`, but a real typo (e.g. `ILexDb.
         # EntriesOC`) had nothing to be measured against. Populated here
         # with a SMALL number of REAL interface entities, shaped exactly
         # like `src/flextoolsmcp/index/liblcm/liblcm_api_v11.0.0.json`
@@ -225,14 +225,6 @@ class PreflightResult:
     advisories: list = field(default_factory=list)
 
 
-# Gate name (preflight outcome) -> corpus error_code, where they differ.
-_GATE_ERROR_CODES = {
-    "syntax": "syntax_error",
-    "server_state": "server_state_error",
-    "casting": "casting_issues_detected",
-}
-
-
 def run_preflight_chain(entry: Dict[str, Any]) -> PreflightResult:
     """Run the shared preflight module against one corpus entry.
 
@@ -260,12 +252,14 @@ def run_preflight_chain(entry: Dict[str, Any]) -> PreflightResult:
     host = StaticHost(healthy=not entry.get("force_server_unhealthy", False))
     report = preflight(request, PreflightEnv(FAKE_API_INDEX, session, host))
 
-    for outcome in report.outcomes:
-        if not outcome.passed:
-            check = outcome.check()
-            detail = str(check.get("issues", ""))
-            code = _GATE_ERROR_CODES.get(outcome.gate, outcome.gate)
-            return PreflightResult("preflight_reject", code, code, detail)
+    first = report.first_reject
+    if first is not None:
+        # The corpus error_code is the one run_module would answer with: take
+        # it from the gate's own rejection instead of a hand-kept map.
+        code = report.render_first_reject("eval-op", {}).error_code
+        return PreflightResult(
+            "preflight_reject", code, code, str(first.check().get("issues", "")),
+        )
 
     # Non-blocking advisories, read off the passing outcomes.
     advisories: list = []

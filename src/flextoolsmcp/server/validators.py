@@ -1170,7 +1170,7 @@ def detect_not_iterable_error(
 # call on the premise that flexicon's `undoable=True` path opened no
 # UnitOfWork and every mutating call raised. That premise is false on
 # flexicon builds advertising the "per-operation-uow" capability (see
-# handlers/execution.py's `_probe_undoable_capability()` / issue #144):
+# preflight/ports.py's `probe_undoable_capability()` / issue #144):
 # under `undoable=True`, `OpenProject()` opens no session-long envelope
 # BECAUSE each mutation opens its own named task instead
 # (flexicon's FLExProject.py: `writeEnabled and self._undoable` branch) --

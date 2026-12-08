@@ -42,6 +42,7 @@ from typing import Any, Dict, Optional, Tuple
 import pytest
 
 from flextoolsmcp.server.handlers import execution as execution_mod
+from flextoolsmcp.server.preflight import helpers as pf_helpers
 from preflight_pin_support import (
     ACF_MODULE,
     CASTING_FIXABLE_THEN_UNDEFINED,
@@ -256,7 +257,7 @@ def _run(monkeypatch, row: Row, *, write_enabled: bool, validate_only: bool) -> 
     validate-only run)."""
     fresh_session(monkeypatch)
     # healthy is per-row: re-pin the server-health read for this run.
-    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {
+    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {
         "is_healthy": row.healthy,
         "issues": [] if row.healthy else [("error", "api_index not loaded")]})
     index = _row_index(row)
@@ -557,7 +558,7 @@ class _D1Index(PinIndex):
 def test_post_fix_recheck_is_the_full_decision__d1_updated_by_488(env):
     """D1 (accepted in ADR-0001), updated by #488. BEFORE #488 run_module
     rechecked the patched code after a casting auto-fix with the NARROW
-    `_detect_casting_needs_compat` (no typo merge), so this read-only run, whose
+    `detect_casting_needs_compat` (no typo merge), so this read-only run, whose
     patched code the FULL casting decision rejects, ran anyway. NOW the loop
     rechecks from the first gate with the full decision, so the run is rejected
     at casting, on the typo the cast exposed. That is the intended, stricter
@@ -578,8 +579,8 @@ def test_post_fix_recheck_is_the_full_decision__d1_updated_by_488(env):
     # full decision finds the typo the cast exposed.
     patched = "from SIL.LCModel import ILexEntry" + _NL + "result = ILexEntry(entry).HeadWord" + _NL
     tree = ast.parse(patched)
-    narrow = execution_mod._detect_casting_needs_compat(patched, index.casting_index, tree, index)
-    full = execution_mod._compute_casting_decision(patched, index.casting_index, tree, index)
+    narrow = pf_helpers.detect_casting_needs_compat(patched, index.casting_index, tree, index)
+    full = pf_helpers.compute_casting_decision(patched, index.casting_index, tree, index)
     assert narrow["has_casting_issues"] is False
     assert full["has_casting_issues"] is True and full["has_error_severity"] is True
     assert [i["kind"] for i in full["casting_issues"]] == ["interface_attribute_typo"]

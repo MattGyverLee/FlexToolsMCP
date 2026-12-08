@@ -11,8 +11,7 @@ YAML in the same PR (that diff is the review artifact for gate-behavior
 changes -- same philosophy as the index-diff gate in
 docs/STABILIZATION-STRATEGY.md).
 
-TODO(#49): switch to driving `run_module`'s `validate_only` mode once it
-lands, instead of re-implementing the gate chain in preflight_runner.py.
+The runner now calls the shared preflight() module (#490, resolves TODO(#49)).
 
 Entries may set `skip: true` with a `skip_reason` string when the expectation
 cannot be verified without a live FieldWorks project/subprocess, or is out of

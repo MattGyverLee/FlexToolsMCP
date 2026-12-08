@@ -1,5 +1,26 @@
 # Project Status
 
+### UPDATE 2026-12-08 -- arch-deepening cycle 15 synthesized: #492 QC PASS (88/100); cycle 16 = #492 P2 follow-up while #487 is in flight -- `in_progress`
+
+- **Cycle 15 QC of #492 (9d2a031): PASS, 88/100, no P0 or P1.**
+  - The age guard is sound on a single machine: LCM stamps `DateCreated`
+    with local `DateTime.Now`.
+  - Report: `specs/arch-deepening-2026-12/reviews/cycle15-492-lex-qc.md`.
+- **Cycle 16 (T040.3c): one lex-programmer fixes the QC P2s** (refs #492,
+  which is closed). Test-only, same two files, primary checkout, live run on
+  Target.
+  - P2-1: raise the sweep age to 240 minutes and skip negative ages.
+  - P2-2: put the seed write under the contention retry, and move the GUID
+    asserts inside the `try`.
+  - P2-3: add mock tests for the generated delete and scan code.
+  - P2-4: retry the `before` read.
+  - Drop the redundant message assertion.
+  - P2-5 (scan cost) is deferred.
+  - This does not overlap #487: its diff does not touch `tests/test_issue92_*`.
+- **#487 is still in flight.** Its verification and QC are now cycle 17. That
+  cycle's live e2e run on Target also re-verifies the T040.3c fixture.
+- **Next pickup:** synthesize T040.3c. Then wait for #487.
+
 ### UPDATE 2026-12-08 -- arch-deepening cycle 14 partial: #492 landed (9d2a031); #487 still in flight; cycle 15 = QC of #492 only -- `in_progress`
 
 - **#492 (1b/2b) landed as 9d2a031.** It touches two test files only:

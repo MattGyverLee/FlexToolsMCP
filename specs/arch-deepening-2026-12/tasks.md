@@ -499,7 +499,7 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         regeneration false green and the 2N golden runs go to #491 (comment
         on #491). The #474 stand-in assertion
         (`status == "validated"` + `project_lock.probed`) is accepted as is.
-  - [ ] T040.3b #492 1b/2b live fixture hardening on a shared Target
+  - [x] T040.3b #492 1b/2b live fixture hardening on a shared Target
         (test-only; e2e file plus a new sibling mock file
         `tests/test_issue92_fixture_helpers.py`, because the e2e module is
         `requires_flex` throughout; primary checkout; live on Target; blocks
@@ -511,14 +511,27 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         live e2e run (after #487 lands) re-verifies this fixture and also
         covers P-A2 (the live validate_only test), which #487 needs, since
         #487 itself is mock-only.
+        Cycle 15 QC: PASS 88/100, no P0/P1 (reviews/cycle15-492-lex-qc.md).
+        Age guard sound on one machine (LCM stamps DateCreated local).
+  - [ ] T040.3c #492 QC P2 follow-up (refs #492; test-only; same two files;
+        primary checkout; live on Target). Dispatched cycle 16 while #487 is
+        still in flight (no file overlap: #487's diff does not touch
+        tests/test_issue92_*). Scope: P2-1 sweep age 240 min + skip age < 0;
+        P2-2 seed write under contention retry, GUID asserts inside the try;
+        P2-3 mock tests of the generated delete/scan code; P2-4 retry the
+        `before` read; drop the redundant `deleted TEST_ entry` message
+        assert. P2-5 (scan cost) deferred. Report:
+        reviews/cycle16-492b-lex-programmer.md. Re-verified by cycle 17's
+        live e2e run on Target.
   - [ ] T040.4 #487 1b/3 shared module + VO (blk #485; unblocked). Dispatched
         cycle 14 in worktree `.claude/worktrees/arch-1b-3-preflight-module`
         (branch `arch/1b-3-preflight-module`), mock only. Also carries the
         two QC P2s from cycle 13.
         Still in flight at cycle 15 (full-suite chunks under 4 minutes after
         one stall); it pushes to main itself and writes
-        reviews/cycle14-487-lex-programmer.md. Cycle 16 = verification + QC
-        of #487 (full mock suite, live e2e on Target incl. P-A2, residue check).
+        reviews/cycle14-487-lex-programmer.md. Cycle 17 = verification + QC
+        of #487 (full mock suite, live e2e on Target incl. P-A2 and the
+        T040.3c fixture, residue check).
   - [ ] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486; #492 first)
   - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488)
   - [ ] T040.7 #490 1b/6 evals runner on module (blk #487; NOT parallel with

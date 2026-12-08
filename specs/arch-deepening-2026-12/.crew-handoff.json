@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 15,
+  "last_cycle": 16,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -50,7 +50,8 @@
     "P-A3",
     "T040.1",
     "T040.2",
-    "T040.3"
+    "T040.3",
+    "T040.3b"
   ],
   "gate_labels_1a": {
     "13": "nested_unit_of_work",
@@ -59,8 +60,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "1b module landed: #487 on main; cycle 16 lex-verification (full mock suite in <4 min chunks; live e2e file on Target incl. P-A2 + hardened #492 fixture; residue check) + lex-qc of #487",
-  "next_entry": "Synthesize cycle 15 QC of #492 (reviews/cycle15-492-lex-qc.md). If #487 has not landed, return wait. When reviews/cycle14-487-lex-programmer.md exists and #487 is on origin/main, dispatch cycle 16 lex-verification + lex-qc (#487 only); #490 after #487 is verified; #488 only after #487 and #492 are verified.",
+  "next_checkpoint": "1b module landed: #487 on main; cycle 17 lex-verification (full mock suite in <4 min chunks; live e2e file on Target incl. P-A2 + #492 fixture incl. T040.3c; residue check) + lex-qc of #487",
+  "next_entry": "Synthesize cycle 16 (T040.3c #492 P2 follow-up; check reviews/cycle16-492b-lex-programmer.md exists and the commit is on origin/main). If #487 has not landed, return wait. When reviews/cycle14-487-lex-programmer.md exists and #487 is on origin/main, dispatch cycle 17 lex-verification + lex-qc (#487); #490 after #487 is verified; #488 only after #487 and #492 (incl. T040.3c) are verified.",
   "grill_order": [
     "1a",
     "4",
@@ -134,14 +135,14 @@
     "cycle14": {
       "T040.4": "#487 lex-programmer still running in worktree .claude/worktrees/arch-1b-3-preflight-module (branch arch/1b-3-preflight-module), mock only; pushes to main itself; report reviews/cycle14-487-lex-programmer.md"
     },
-    "cycle15": {
-      "T040.3b-qc": "lex-qc static review of #492 (9d2a031) -> reviews/cycle15-492-lex-qc.md"
+    "cycle16": {
+      "T040.3c": "lex-programmer #492 QC P2 follow-up (refs #492) in primary checkout, live on Target -> reviews/cycle16-492b-lex-programmer.md"
     }
   },
   "landed": {
     "485": "1df777a (trailer 'Claude Sonnet 5.5', accepted, no force-push)",
     "486": "3bc655b",
-    "492": "9d2a031 (cycle 14; live 4/0 on Target; QC pending cycle 15)"
+    "492": "9d2a031 (cycle 14; live 4/0 on Target; cycle 15 QC PASS 88/100, no P0/P1)"
   },
   "live_target": {
     "entries_observed": 252,
@@ -152,7 +153,8 @@
   "deferred_p2_candidates": {
     "to_487": "multi-gate passed-value pin; goldens import from preflight_pin_support (comment on #487)",
     "to_491": "golden regenerate-run false green; 2N golden runs (comment on #491)",
-    "accepted": "#474 stand-in assertion (status==validated + project_lock.probed)"
+    "accepted": "#474 stand-in assertion (status==validated + project_lock.probed)",
+    "492_p2_5": "sweep scan cost (GetHeadword per entry) deferred; fine at 252 entries"
   },
   "decisions_cycle13": {
     "verdict": "PASS (verification) / CONDITIONAL (QC 84/100, no P0)",

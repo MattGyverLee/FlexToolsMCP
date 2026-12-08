@@ -1,5 +1,37 @@
 # Project Status
 
+### UPDATE 2026-12-08 -- arch-deepening cycle 19 synthesized: #488 verified PASS, QC CONDITIONAL 86/100 (evidence file only); #489 committed locally; cycle 20 = land #489, live evidence for #488+#489, QC #489, #491 in a worktree -- `in_progress`
+
+- **#488 (3d74da3) verified PASS.** Live e2e 4/0 on Target (252 -> 252,
+  0 `TEST_`); mock 6062 passed / 4 skipped / 0 failed over all 346 files;
+  goldens and parity 230 x2; timing 0.68x-0.85x; all 5 retargeted test files
+  went red under a production mutation. Report:
+  `specs/arch-deepening-2026-12/reviews/cycle19-488-lex-verification.md`.
+- **QC CONDITIONAL 86/100, no P0/P1.** The one condition is process: no
+  `evidence/live-488.md` with run mode, command and pre/post field values.
+  Cycle 20's live run writes it, and #488 closes with #489 after that run.
+  The auto-fix safety property holds: an auto-fix can never reach a write
+  run, and every fix re-runs the full gate chain. Report:
+  `specs/arch-deepening-2026-12/reviews/cycle19-488-490-lex-qc.md`.
+- **#489 committed locally** (8e21f36 in worktree
+  `.claude/worktrees/arch-1b-5-vo-autofix`). validate_only now reports
+  "would auto-fix: ..." on the casting and invalid_api_chain gates. Mock
+  6037 passed + the 1 known failure. Report:
+  `specs/arch-deepening-2026-12/reviews/cycle19-489-lex-programmer.md`.
+- **Cycle 20:**
+  - Group 1: the #489 programmer rewords the commit to `refs #489`, adds
+    the QC P2-4/P2-5 comments, rebases and pushes.
+  - Group 2, in parallel:
+    - lex-verification in the primary checkout: live e2e on Target, a
+      real-index validate_only-vs-run_module probe (read-only), evidence
+      files, full non-flex suite, goldens x2. Closes #488 and #489 on PASS.
+    - lex-qc of #489 (static).
+    - #491 (contract + cleanup) in a new worktree, mock only, local commit
+      only.
+- **Next pickup:** synthesize cycle 20, push #491, run cycle 21 (live +
+  full-suite verification of #491), then the T040.9 review crew and 1b
+  approval.
+
 ### UPDATE 2026-12-08 -- arch-deepening cycle 18 synthesized: #488 landed (3d74da3, refs #488), #490 landed and closed (0177167); find_examples failure diagnosed; cycle 19 = verify + QC of #488/#490, #489 in a worktree -- `in_progress`
 
 - **find_examples failure is a test-isolation bug, not environmental.**

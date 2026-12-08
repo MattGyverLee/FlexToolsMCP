@@ -573,6 +573,19 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         rewritten as behavioural tests. Trailer "Claude Sonnet 5.5" accepted
         (#485 precedent; no force-push). Cycle 19 = lex-verification + lex-qc
         (with #490). Close #488 after verification PASS.
+        Cycle 19: verification PASS (reviews/cycle19-488-lex-verification.md):
+        live 4/0 on Target, 252 -> 252, 0 `TEST_`; mock 6062 passed / 4
+        skipped / 0 failed over 346/346 files in 16 chunks; goldens+parity+
+        module+autofix 230 x2; evals 45/3 skip; timing 0.68x-0.85x; all 5
+        retargeted files red under a production mutation. QC CONDITIONAL
+        86/100, no P0/P1 (reviews/cycle19-488-490-lex-qc.md); the condition
+        is process (G1): no `evidence/live-488.md` with run_mode, command and
+        pre/post field values. `tests/live_status.json` is a flexlibs
+        convention, absent here: recorded N/A. Decision: cycle 20's live run
+        (needed for #489 anyway) writes evidence/live-488.md, then #488 and
+        #489 close together. P2 routing: P2-3 (typo on unknown_method scope
+        change) = comment on #488 at close; P2-4, P2-5 -> #489; P2-1, 2, 6,
+        7, 8, 9 + corpus for the 4 new gates -> #491.
   - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488). Dispatched cycle 19
         in worktree `.claude/worktrees/arch-1b-5-vo-autofix` (branch
         `arch/1b-5-vo-autofix`), mock only, never `requires_flex`. Carries
@@ -580,6 +593,14 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         synthesized (a #488 QC P0/P1 in autofix.py would collide). Its live
         criterion (P-A2 validate_only test) is run by the next verification in
         the primary checkout.
+        Cycle 19: committed locally 8e21f36 (reviews/cycle19-489-lex-
+        programmer.md): VO request uses auto_fix=True; would-fix note on the
+        trigger gate's passed entry; new tests/test_preflight_vo_autofix.py
+        (21 tests, 2 red demos); mock 6037 passed / 3 skip / 1 known failure.
+        Real-index casting prediction untested (PinIndex only). Cycle 20:
+        reword to `refs #489`, fold QC P2-4/P2-5 comments, rebase, push; then
+        live verification (P-A2 + real-index VO-vs-RM probe, evidence file)
+        and lex-qc in parallel with #491 in a worktree.
   - [x] T040.7 #490 1b/6 evals runner on module (blk #487; NOT parallel with
         #487, because it calls preflight(), which #487 creates)
         Dispatched cycle 18 in worktree `.claude/worktrees/arch-1b-6-evals`

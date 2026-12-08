@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 19,
+  "last_cycle": 20,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -63,8 +63,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "cycle 19 synthesized: #488 verified + QC (with #490); #489 committed locally in worktree",
-  "next_entry": "Synthesize cycle 19 (reviews/cycle19-488-lex-verification.md, cycle19-488-490-lex-qc.md, cycle19-489-lex-programmer.md; check each exists). If #488 PASS with no P0/P1: close #488, mark T040.5, let #489 rebase onto origin/main and push (closes #489), then verify #489 in the primary checkout (P-A2 live). Then #491 (incl. find_examples fixture fix), then T040.9.",
+  "next_checkpoint": "cycle 20 synthesized: #489 landed (refs), #488+#489 live evidence + closed, #489 QC, #491 committed locally in worktree",
+  "next_entry": "Synthesize cycle 20 (reviews/cycle20-489-finalize-lex-programmer.md, cycle20-488-489-lex-verification.md, cycle20-489-lex-qc.md, cycle20-491-lex-programmer.md; evidence/live-488.md + live-489.md; check each exists). If PASS/no P0-P1: let #491 rebase+push (refs #491), then cycle 21 = live + full-suite verification of #491 and T040.9 review crew.",
   "grill_order": [
     "1a",
     "4",
@@ -135,10 +135,11 @@
     }
   },
   "in_flight": {
-    "cycle19": {
-      "verify-488": "lex-verification, primary checkout: live e2e Target FLEXLIBS_REQUIRE_LIVE=1, fresh full non-flex suite <4 min chunks, goldens x2, timing, mutation spot-check of 5 retargeted files -> reviews/cycle19-488-lex-verification.md",
-      "qc-488-490": "lex-qc static -> reviews/cycle19-488-490-lex-qc.md (scribe)",
-      "T040.6": "#489 lex-programmer, worktree .claude/worktrees/arch-1b-5-vo-autofix (branch arch/1b-5-vo-autofix), mock only, LOCAL COMMIT ONLY -> reviews/cycle19-489-lex-programmer.md"
+    "cycle20": {
+      "g1-489-finalize": "lex-programmer, worktree arch-1b-5-vo-autofix: reword refs #489, QC P2-4/5 comments, rebase, targeted tests, push HEAD:main",
+      "g2-verify-488-489": "lex-verification primary checkout: live e2e Target + real-index VO probe, evidence/live-488.md + live-489.md, full non-flex suite <3 min chunks, goldens x2; close #488 #489 on PASS",
+      "g2-qc-489": "lex-qc static -> reviews/cycle20-489-lex-qc.md (scribe)",
+      "g2-491": "lex-programmer worktree .claude/worktrees/arch-1b-7-contract-cleanup (branch arch/1b-7-contract-cleanup), mock only, LOCAL COMMIT ONLY"
     }
   },
   "landed": {
@@ -148,7 +149,8 @@
     "487": "747ad35 (closes #487; pre-rebase non-flex 6008/0 in parts; post-rebase targeted reruns only)",
     "492_p2": "062f315 (T040.3c, refs #492; mock 22; live 4/0 on Target; 252->252, 0 TEST_)",
     "488": "3d74da3 (refs #488, OPEN until cycle 19 verification; report commit 4aba524; trailer Sonnet 5.5 accepted)",
-    "490": "0177167 (closes #490, CLOSED; tests/evals only; no corpus change)"
+    "490": "0177167 (closes #490, CLOSED; tests/evals only; no corpus change)",
+    "489": "8e21f36 LOCAL ONLY in worktree arch-1b-5-vo-autofix (cycle 19); cycle 20 rewords to refs #489, folds QC P2-4/5, pushes"
   },
   "live_target": {
     "entries_observed": 252,
@@ -166,7 +168,12 @@
       "to_489": "P2-4 changes-nothing test over write mode + cache check",
       "to_491": "P2-3 ReadOnlySession docstring; P2-5 warn verdict looseness / tautological test"
     },
-    "from_490": "no corpus entries for reflection_bypass/nested_uow/hvo/addcustomfield gates -> #491 candidate"
+    "from_490": "no corpus entries for reflection_bypass/nested_uow/hvo/addcustomfield gates -> #491 candidate",
+    "from_488_qc": {
+      "to_488_comment": "P2-3 typo-on-unknown_method scope change (comment at close)",
+      "to_489": "P2-4 docstring typo_fix_introduces_unprotected_write whole-script; P2-5 comment: re-run from gate 1 is the write-gate guard",
+      "to_491": "P2-1 gate->code map (derive from reject); P2-2 use report.first_reject; P2-6 issue82 source scans; P2-7 patch_preflight shim; P2-8 hvo/acf wording golden spot-check; P2-9 handler-level write_enabled->auto_fix=False test; corpus for 4 new gates"
+    }
   },
   "decisions_cycle13": {
     "verdict": "PASS (verification) / CONDITIONAL (QC 84/100, no P0)",
@@ -175,7 +182,8 @@
     "correction": "#490 is blocked by #487; it is not parallel with #487"
   },
   "verified": {
-    "487": "cycle 17 PASS (live 4/0, mock 6013/1 skip/1 env fail); QC PASS 88/100"
+    "487": "cycle 17 PASS (live 4/0, mock 6013/1 skip/1 env fail); QC PASS 88/100",
+    "488": "cycle 19 PASS (live 4/0; mock 6062/4 skip/0 fail; 346/346 files); QC CONDITIONAL 86/100 (G1 evidence file only)"
   },
   "known_failures": {
     "test_find_examples_success_envelope": "test-isolation bug (cycle 18 diagnosis): test never loads the API index; passes only when an earlier test in-process called kernel.set_api_index(). Chunk boundaries trigger it. Fix test-side in #491 scope. Suite bar until then: no new failures over this one; any other new failure must be rerun alone and with its predecessor."

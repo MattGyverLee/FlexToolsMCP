@@ -1,8 +1,8 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 12,
-  "spurts_completed": 5,
+  "last_cycle": 13,
+  "spurts_completed": 6,
   "tasks_done": [
     "T000",
     "T000b",
@@ -46,7 +46,10 @@
     "T020.3c",
     "T020.3d",
     "T020.4",
-    "T020"
+    "T020",
+    "P-A3",
+    "T040.1",
+    "T040.2"
   ],
   "gate_labels_1a": {
     "13": "nested_unit_of_work",
@@ -55,8 +58,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "1b frontier landed and verified: #485 + #486 on main, cycle 13 lex-verification + lex-qc PASS",
-  "next_entry": "Cycle 13: lex-verification (mock suite on main HEAD + live test_issue92_write_path_e2e.py on Target + idle timing re-measure) and lex-qc on the #485/#486 commits; then dispatch #487 and #490 (both unblocked by #485).",
+  "next_checkpoint": "1b frontier verified: cycle 13 lex-verification + lex-qc PASS on 1df777a/3bc655b",
+  "next_entry": "Synthesize cycle 13 (reviews/cycle13-lex-verification.md + cycle13-lex-qc.md); decide the teardown-retry P2; if PASS dispatch #487 and #490.",
   "grill_order": [
     "1a",
     "4",
@@ -101,7 +104,8 @@
   ],
   "open_user_questions": [
     "Add pytest-randomly to dev requirements? (cycles 7-8 plans assumed it; non-blocking)",
-    "Triage #481 and #483 (both needs-triage; non-blocking)"
+    "Triage #481 and #483 (both needs-triage; non-blocking)",
+    "Move live gates to a tempdir sandbox copy instead of the shared Target? (non-blocking; Principle II already allows Target)"
   ],
   "filed_issues": {
     "481": "order-dependent mock victims (needs-triage, open)",
@@ -124,9 +128,21 @@
     }
   },
   "in_flight": {
-    "cycle12": {
-      "485": "worktree .claude/worktrees/arch-1b-1-pin-preflight (branch arch/1b-1-pin-preflight), mock only",
-      "486": "primary checkout, live on Target"
+    "cycle13": {
+      "T040.3": "lex-verification (full mock on main HEAD, Target TEST_ residue check, live e2e on Target, timing re-measure) + lex-qc on 1df777a/3bc655b; primary checkout, read-only on src"
     }
+  },
+  "landed": {
+    "485": "1df777a (trailer 'Claude Sonnet 5.5', accepted, no force-push)",
+    "486": "3bc655b"
+  },
+  "live_target": {
+    "entries_observed": 252,
+    "observed": "2026-12-07",
+    "invariant": "zero headwords starting with TEST_; count informational",
+    "note": "Target shared with other sessions; populated outside the campaign; see CAMPAIGN.md Live-test assumptions"
+  },
+  "deferred_p2_candidates": {
+    "teardown_retry": "live fixture cannot retry a refused cleanup; count-equality exposed to other writers; decide at cycle 13 synthesis (owner 1b, before #488 live gate or #491)"
   }
 }

@@ -282,6 +282,26 @@ tests/test_issue92_write_path_e2e.py:76), even under
 tests run. P-A1 fixes that. Its skip text ("never run unattended; a human
 must opt in") also contradicts Principle II.
 
+**Live-test assumptions (corrected 2026-12-07, cycle 12).** From cycle 4 to
+cycle 11 the campaign assumed Target was empty (0 entries). It is not: #486
+found 252 entries, populated outside the campaign between sessions. Other
+sessions on this machine also use Target (another workspace's live pytest
+baseline, an "Ejagham Mini" smoke script), and in cycle 12 they held it
+(`project_locked` / `held_by_other`) often enough to refuse one fixture cleanup.
+The rules from now on:
+
+- Target is shared and non-empty. No test may assume an empty Target, use
+  `entries[0]`, or pin an absolute entry count.
+- Live fixtures stay relative: they seed their own `TEST_` entry, pick it by
+  GUID, and compare before and after.
+- The post-run invariant is **zero entries whose headword starts with
+  `TEST_`**. The entry count is informational only, because another session
+  can change it legitimately.
+- A `project_locked` / `held_by_other` result is CONTENTION, not a gate
+  failure. Wait, then retry. Never kill another session's process.
+- Residue is removed only by a guarded script that deletes entries whose
+  headword has the `TEST_seed_` prefix, and nothing else.
+
 **Named live suites (re-baselined from T004).**
 
 | item | live suite | status |

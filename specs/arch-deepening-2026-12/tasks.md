@@ -40,7 +40,7 @@ All reports are in `reviews/cycle2-T00*.md`. They were synthesized in cycle 3.
 
 - [x] P-A1 (#469) [A, owner 1a, fast-path eligible] test_issue92: fail (not skip) under `FLEXLIBS_REQUIRE_LIVE=1` when `FLEXTOOLSMCP_E2E_SCRATCH_PROJECT` is unset; fix the "never unattended" text to match Principle II
 - [x] P-A2 (#474) [A, owner 1a] live validate_only zero-mutation test on Target (model: test_issue92:87)
-- [ ] P-A3 [A, owner 1b] live blocked-write test (unguarded write rejected; value unchanged on reopen) -- ticket #486, dispatched cycle 12 (T040.2)
+- [x] P-A3 [A, owner 1b] live blocked-write test (unguarded write rejected; value unchanged on reopen) -- ticket #486, landed 3bc655b cycle 12 (T040.2); cycle 13 verification pending
 - [ ] P-A4 [A, owner 3, wave 3] live scan-run test via `run_scan_module` / `flextools_grammar_health`; doubles as a #3 golden
 - [ ] P-C1 [C, owner 5] live filing write test (tempdir sandbox or Target; re-query + reopen); fix the cp4 docstring
 
@@ -71,6 +71,10 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         tests seed their own TEST_ entry via a shared GUID-tracked fixture
         (they failed IndexError on entries[0]: Target has 0 entries). Refs #474.
         Landed 6ac1be0; live file 3 passed / 0 skipped; Target count 0 before/after.
+        Correction (2026-12-07, cycle 12): Target is no longer empty. #486 found
+        252 entries, populated outside the campaign between sessions. The
+        fixture is relative (GUID-picked, before == after count), so it still
+        holds; see CAMPAIGN.md "Live-test assumptions".
   - [x] T010.7 lex-verification: mock 5731 passed / 3 skipped / 0 failed;
         live 3 passed / 0 skipped; #469 negative run errors, not skips. PASS.
   - [x] T010.8 lex-qc 88/100 P0=0; lex-domain PASS; main-session
@@ -429,22 +433,53 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
       P2 split (cycle 12; recorded on #485 and #486): the deferred 1a test
       P2s under T010 are split by file. The live-file P2s go to #486, the rest
       stay with #485.
-  - [ ] T040.1 #485 1b/1 characterization (test-only; worktree). Owns
+  - [x] T040.1 #485 1b/1 characterization (test-only; worktree). Owns
         `tests/test_preflight_parity.py`, new golden/characterization test
         files, `_load_server_module` into conftest (+ test_envelope_sweep,
         test_issue243_*, test_issue89_* callers), the parity-hygiene P2s
         (loose `tag in json.dumps`, double `get_api_index` patch, `Row`
         verdict Enum, bare-boolean `_run` args, define-before-use), the
         timing baseline in `evidence/`, and a D1 fixture (#488 updates it).
-  - [ ] T040.2 #486 1b/2 P-A3 live blocked-write on Target (primary
+        LANDED 1df777a (closes #485), cycle 12; verification pending (T040.3).
+        Report: reviews/cycle12-485-lex-programmer.md. Every Table A gate
+        has a row in both modes; 26 byte-for-byte goldens (no normalised
+        fields); 3 isolated intended-change tests (#487 VO order, #488 D1
+        narrow recheck, #489 VO false failure); D1 fixture built; timing
+        baseline about 32-34 ms median under load. Every new pin was shown red
+        when its expectation was altered. Full suite NOT run by the
+        programmer. Trailer reads "Claude Sonnet 5.5" (the subagent's actual
+        model); accepted as is, no force-push. Note: .venv has no editable
+        install (`import flextoolsmcp` works only under pytest's conftest
+        path).
+  - [x] T040.2 #486 1b/2 P-A3 live blocked-write on Target (primary
         checkout). Owns `tests/test_issue92_write_path_e2e.py`,
         `tests/test_issue92_write_path_gate.py`, and the live-file P2s:
         `_missing()` into conftest (gate test stops importing e2e privates;
         cp4/cp5 copies left alone, lane C), `_Seeded.lookup_lines` via
         `project.Object(guid)`, teardown asserts out of `finally`, #474
         asserts `run_mode: live`, `TEST_TEST_seed_*` doubled prefix.
-  - [ ] T040.3 cycle 13: lex-verification (mock suite on main HEAD; live
-        e2e file on Target) + lex-qc on #485/#486.
+        LANDED 3bc655b (closes #486), cycle 12; verification pending (T040.3).
+        Report: reviews/cycle12-486-lex-programmer.md. Gate 4
+        `unprotected_writes` rejects an unguarded `Senses.SetGloss` on a write
+        run; the gloss is unchanged on reopen; a guarded control write
+        persists. Live file 4 passed / 0 skipped. Deviations for QC:
+        `project.Object(guid)` needs an `ILexEntry`/`ILexSense` cast;
+        `run_mode` is not a response field, so #474 asserts
+        `status == "validated"` + `project_lock.probed`. Incident: contention
+        from other sessions (`held_by_other`) refused one cleanup, leaving
+        TEST_seed_d032f430; the programmer deleted it with a guarded
+        prefix-only script (Target back to 252). Teardown cannot retry a
+        failed cleanup.
+  - [ ] T040.3 cycle 13 (dispatched): lex-verification (full mock suite on
+        main HEAD; Target residue check = zero `TEST_` headwords, count
+        informational; live e2e file on Target; timing re-measure with CPU
+        load recorded) + lex-qc on 1df777a/3bc655b.
+  - Deferred P2 candidate (cycle 12, decide at cycle 13 synthesis): the
+    live fixture's teardown cannot retry a refused cleanup, and its
+    count-equality assertion is exposed to other sessions writing Target.
+    Options: a session-start guarded `TEST_seed_` residue sweep, a cleanup
+    retry, or a prefix-absence assertion. Owner 1b (before #488's live
+    gate, or #491).
   - [ ] T040.4 #487 1b/3 shared module + VO (blk #485)
   - [ ] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486)
   - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488)

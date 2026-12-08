@@ -1,5 +1,50 @@
 # Project Status
 
+### UPDATE 2026-12-07 -- arch-deepening cycle 12 synthesized: #485 + #486 landed; Target found non-empty; cycle 13 verify + QC dispatched -- `in_progress`
+
+- **#485 (1b/1) landed as 1df777a (closes #485). It is test-only.**
+  - Parity now covers every Table A gate in both modes.
+  - 26 byte-for-byte goldens, with no normalised fields.
+  - Three isolated intended-change tests, for #487, #488 (D1) and #489.
+  - `_load_server_module` moved into conftest.
+  - Timing baseline: about 32-34 ms median, measured under load.
+  - Every new pin was shown to fail when its expectation was altered. The
+    full suite was not run.
+  - The commit trailer says "Claude Sonnet 5.5". That is accepted; there
+    will be no force-push.
+- **#486 (1b/2, P-A3) landed as 3bc655b (closes #486).**
+  - Gate 4 `unprotected_writes` rejects an unguarded `Senses.SetGloss` on a
+    write run, and the gloss is unchanged on reopen.
+  - Live file: 4 passed, 0 skipped.
+  - The live-file P2s are closed. There are two deviations for QC to
+    confirm: the `ILexEntry`/`ILexSense` cast on `project.Object`, and the
+    #474 assertion, which uses `status == "validated"` because `run_mode`
+    is not a response field.
+- **Target is not empty: it has 252 entries.** The campaign had assumed 0
+  since cycle 4, and the entries came from outside the campaign.
+  - Other sessions held Target during #486. One refused cleanup left a
+    `TEST_seed_` entry, which the programmer removed with a guarded,
+    prefix-only delete.
+  - The fixtures are relative (seeded by GUID, before == after), so they
+    still hold.
+  - New CAMPAIGN.md "Live-test assumptions": no test may assume an empty
+    Target; the invariant is zero `TEST_` headwords, and the count is
+    informational; `held_by_other` counts as contention, not failure.
+  - tasks.md T010.6b now carries a dated correction.
+  - Deferred P2 candidate: teardown cannot retry a refused cleanup. To be
+    decided at cycle 13.
+- **Cycle 13 (T040.3):**
+  - lex-verification: full mock suite on `main` HEAD, a Target residue
+    check, the live e2e file on Target, and a timing re-measure.
+  - lex-qc on 1df777a and 3bc655b, in parallel.
+- **Next pickup:** if cycle 13 passes, dispatch #487 (module + VO) and
+  #490 (evals runner).
+- **Non-blocking user questions:**
+  - Should live gates use a tempdir sandbox copy instead of the shared
+    Target? Principle II already allows Target.
+  - pytest-randomly in the dev requirements.
+  - Triage #481 and #483.
+
 ### UPDATE 2026-12-07 -- arch-deepening cycle 12: Wave 2 lane A (1b) opened; #485 + #486 dispatched -- `in_progress`
 
 - **D0 met for 1b (T040).**

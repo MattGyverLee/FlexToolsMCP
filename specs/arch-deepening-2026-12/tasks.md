@@ -500,8 +500,12 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         on #491). The #474 stand-in assertion
         (`status == "validated"` + `project_lock.probed`) is accepted as is.
   - [ ] T040.3b #492 1b/2b live fixture hardening on a shared Target
-        (test-only; e2e file only; primary checkout; live on Target; blocks
-        #488's live gate). Dispatched cycle 14.
+        (test-only; e2e file plus a new sibling mock file
+        `tests/test_issue92_fixture_helpers.py`, because the e2e module is
+        `requires_flex` throughout; primary checkout; live on Target; blocks
+        #488's live gate). Dispatched cycle 14. Cycle 15's live e2e run also
+        covers P-A2 (the live validate_only test), which #487 needs, since
+        #487 itself is mock-only.
   - [ ] T040.4 #487 1b/3 shared module + VO (blk #485; unblocked). Dispatched
         cycle 14 in worktree `.claude/worktrees/arch-1b-3-preflight-module`
         (branch `arch/1b-3-preflight-module`), mock only. Also carries the

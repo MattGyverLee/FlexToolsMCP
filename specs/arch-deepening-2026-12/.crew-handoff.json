@@ -60,7 +60,7 @@
     "473": "in-place edit of Gates 6+7"
   },
   "next_checkpoint": "1b module landed: #487 + #492 on main, then cycle 15 lex-verification (incl. live #492 file on Target) + lex-qc",
-  "next_entry": "Synthesize cycle 14 (reviews/cycle14-487-lex-programmer.md + cycle14-492-lex-programmer.md); if both landed, dispatch cycle 15 verification + QC; #490 after #487 is verified; #488 only after #492 is verified.",
+  "next_entry": "Synthesize cycle 14 (reviews/cycle14-487-lex-programmer.md + cycle14-492-lex-programmer.md); if both landed, dispatch cycle 15 lex-verification (full mock suite; live e2e file on Target, which includes P-A2 live validate_only for #487 and the hardened #492 fixture; residue check) + lex-qc; #490 after #487 is verified; #488 only after #492 is verified.",
   "grill_order": [
     "1a",
     "4",

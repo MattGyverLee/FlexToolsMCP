@@ -1,5 +1,32 @@
 # Project Status
 
+### UPDATE 2026-12-08 -- arch-deepening cycle 20 synthesized: #488 and #489 verified live and CLOSED; #489 QC PASS 90/100; #491 committed locally but criterion 2 only partly met; cycle 21 = finish #491 in its worktree -- `in_progress`
+
+- **#489 landed** (dccf0ff, refs #489). Live verification PASS on Target
+  (4/0, 0 `TEST_` before and after). A real-index probe confirmed that the
+  validate_only "would auto-fix" note names the same casting and typo fix
+  the real run applies. Evidence: `evidence/live-488.md`, `live-489.md`.
+  Report: `specs/arch-deepening-2026-12/reviews/cycle20-488-489-lex-verification.md`.
+  #488 and #489 are closed.
+- **Target had 0 entries** before and after the run, where cycle 19 saw
+  252. Target is shared, and the count is informational. The invariant
+  (zero `TEST_` headwords) held.
+- **#489 QC PASS 90/100**, no P0/P1. Its four P2s are folded into #491's
+  cycle 21 commit. Report: `specs/arch-deepening-2026-12/reviews/cycle20-489-lex-qc.md`.
+- **#491 is committed locally** (870372b, worktree
+  `.claude/worktrees/arch-1b-7-contract-cleanup`). Mock 6092 / 0 failed;
+  the find_examples isolation bug is fixed. Criterion 2 is only partly met:
+  host reads are patched at their owners instead of passed as a StaticHost,
+  18 tests still force detector verdicts through `patch_preflight`, and
+  `config_get` is still patched. The ticket body and ADR-0001 make this the
+  ticket's core, so it is not deferred. Report:
+  `specs/arch-deepening-2026-12/reviews/cycle20-491-lex-programmer.md`.
+- **Cycle 21:** the same worktree finishes criterion 2 inside the ADR, folds
+  in the #489 P2s, rebases and pushes `refs #491`.
+- **Next pickup:** cycle 22 = live verification and QC of #491 in parallel,
+  then close #491. After that comes the T040.9 review crew and the 1b
+  approval.
+
 ### UPDATE 2026-12-08 -- arch-deepening cycle 19 synthesized: #488 verified PASS, QC CONDITIONAL 86/100 (evidence file only); #489 committed locally; cycle 20 = land #489, live evidence for #488+#489, QC #489, #491 in a worktree -- `in_progress`
 
 - **#488 (3d74da3) verified PASS.** Live e2e 4/0 on Target (252 -> 252,

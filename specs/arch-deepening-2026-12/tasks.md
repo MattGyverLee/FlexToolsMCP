@@ -554,7 +554,7 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         P2 routing: P2-1 stateless port, P2-2 hvo/acf wording, P2-6 ADR
         phasing -> #488; P2-4 changes-nothing test -> #489; P2-3, P2-5 ->
         #491.
-  - [ ] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486; #492 first)
+  - [x] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486; #492 first)
         Dispatched cycle 18 (primary checkout; after the find_examples
         diagnosis). Carries #487 QC P2-1/2/6. Commit `refs #488`; close after
         cycle 19 lex-verification (criterion requires its evidence).
@@ -586,7 +586,10 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         #489 close together. P2 routing: P2-3 (typo on unknown_method scope
         change) = comment on #488 at close; P2-4, P2-5 -> #489; P2-1, 2, 6,
         7, 8, 9 + corpus for the 4 new gates -> #491.
-  - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488). Dispatched cycle 19
+        Cycle 20: evidence/live-488.md written (live 4/0 on Target, run_mode
+        live; reviews/cycle20-488-489-lex-verification.md). QC condition G1
+        met. #488 CLOSED.
+  - [x] T040.6 #489 1b/5 VO would-auto-fix (blk #488). Dispatched cycle 19
         in worktree `.claude/worktrees/arch-1b-5-vo-autofix` (branch
         `arch/1b-5-vo-autofix`), mock only, never `requires_flex`. Carries
         #487 QC P2-4. COMMITS LOCALLY ONLY; does not push until cycle 19 is
@@ -601,6 +604,21 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         reword to `refs #489`, fold QC P2-4/P2-5 comments, rebase, push; then
         live verification (P-A2 + real-index VO-vs-RM probe, evidence file)
         and lex-qc in parallel with #491 in a worktree.
+        Cycle 20: LANDED dccf0ff (refs #489; report a422810,
+        reviews/cycle20-489-finalize-lex-programmer.md). Verification PASS
+        (reviews/cycle20-488-489-lex-verification.md, evidence/live-489.md):
+        live 4/0 on Target, 0 `TEST_` before and after (entry count 0
+        before and after, versus 252 in cycle 19; Target is shared and the
+        count is informational); the real-index probe shows the validate_only
+        note names the same casting and typo fix the real run applies; mock
+        6082 passed / 4 skipped / 1 known failure (find_examples, #491);
+        goldens x2 251. QC PASS 90/100, no P0/P1
+        (reviews/cycle20-489-lex-qc.md). #489 CLOSED. QC P2s all go to #491's
+        cycle 21 commit: P2-1 (types.py:238-247 "would auto-fix" note on a
+        `passed: False` entry: test it or skip the note), P2-2 (note merge
+        and casting+typo tests), P2-3 (write-run test compares the real run's
+        error_code with VO's failing gate), P2-4 (one line in
+        docs/TOOL-CONTRACT.md and USAGE.md).
   - [x] T040.7 #490 1b/6 evals runner on module (blk #487; NOT parallel with
         #487, because it calls preflight(), which #487 creates)
         Dispatched cycle 18 in worktree `.claude/worktrees/arch-1b-6-evals`
@@ -619,6 +637,26 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         restores the previous value, as tests/test_catalog_list_envelope.py
         does). Needed because #491's criterion is "full non-flex suite
         passes". This is not the #481 triage (pending with the user).
+        Cycle 20: committed LOCALLY 870372b in worktree
+        `.claude/worktrees/arch-1b-7-contract-cleanup` (branch
+        `arch/1b-7-contract-cleanup`, base a422810; refs #491; not pushed;
+        reviews/cycle20-491-lex-programmer.md). Mock 6092 passed / 4 skipped /
+        0 failed; find_examples passes alone; goldens and parity x2. Items
+        A-E done, BUT criterion 2 is only partly met: host reads are patched
+        at their owners (validators, ports), not injected as a StaticHost;
+        18 tests still force detector verdicts via `patch_preflight` (one on
+        execution.py, the exclusive-access re-certify); `config_get` is still
+        patched on execution_mod.
+        Cycle 20 synthesis decision: NOT deferred. The #491 body, ADR-0001
+        line 41 and spec #484 story 37 / line 159 make the move onto fakes
+        passed through the request and HostProbe the ticket's core; a
+        follow-up ticket would amend an ADR the user accepted. Cycle 21 =
+        the same programmer worktree finishes criterion 2 inside the ADR
+        (stop and report on any ADR conflict), folds the #489 QC P2-1..4,
+        rebases onto origin/main and pushes `refs #491` (#491 stays open).
+        Cycle 22 = lex-verification (live P-A3 + validate_only on Target,
+        criterion 4; chunked suite; goldens x2) + lex-qc in parallel; close
+        #491 on PASS. Then T040.9.
   - [ ] T040.9 1b review: lex-qc + /code-review, lex-domain, lex-author;
         lex-synthesis; lex-lead approval
 - [ ] T050 [B] 7 library-registry (grilled 2026-12-03; decisions in CAMPAIGN.md

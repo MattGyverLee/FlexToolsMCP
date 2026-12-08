@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 20,
+  "last_cycle": 21,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -54,7 +54,9 @@
     "T040.3b",
     "T040.3c",
     "T040.4",
-    "T040.7"
+    "T040.7",
+    "T040.5",
+    "T040.6"
   ],
   "gate_labels_1a": {
     "13": "nested_unit_of_work",
@@ -63,8 +65,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "cycle 20 synthesized: #489 landed (refs), #488+#489 live evidence + closed, #489 QC, #491 committed locally in worktree",
-  "next_entry": "Synthesize cycle 20 (reviews/cycle20-489-finalize-lex-programmer.md, cycle20-488-489-lex-verification.md, cycle20-489-lex-qc.md, cycle20-491-lex-programmer.md; evidence/live-488.md + live-489.md; check each exists). If PASS/no P0-P1: let #491 rebase+push (refs #491), then cycle 21 = live + full-suite verification of #491 and T040.9 review crew.",
+  "next_checkpoint": "cycle 21: #491 criterion 2 finished inside ADR-0001 + #489 QC P2s folded, rebased, pushed refs #491",
+  "next_entry": "Synthesize cycle 21 (reviews/cycle21-491-lex-programmer.md; check commit on origin/main). If pushed and no ADR conflict: cycle 22 = lex-verification (primary checkout, live P-A3 + validate_only on Target, chunked suite, goldens x2; close #491 on PASS) + lex-qc static in parallel; then T040.9.",
   "grill_order": [
     "1a",
     "4",
@@ -135,11 +137,8 @@
     }
   },
   "in_flight": {
-    "cycle20": {
-      "g1-489-finalize": "lex-programmer, worktree arch-1b-5-vo-autofix: reword refs #489, QC P2-4/5 comments, rebase, targeted tests, push HEAD:main",
-      "g2-verify-488-489": "lex-verification primary checkout: live e2e Target + real-index VO probe, evidence/live-488.md + live-489.md, full non-flex suite <3 min chunks, goldens x2; close #488 #489 on PASS",
-      "g2-qc-489": "lex-qc static -> reviews/cycle20-489-lex-qc.md (scribe)",
-      "g2-491": "lex-programmer worktree .claude/worktrees/arch-1b-7-contract-cleanup (branch arch/1b-7-contract-cleanup), mock only, LOCAL COMMIT ONLY"
+    "cycle21": {
+      "g1-491-finish": "lex-programmer, worktree .claude/worktrees/arch-1b-7-contract-cleanup (branch arch/1b-7-contract-cleanup), mock only: finish criterion 2 (StaticHost/fakes through request+HostProbe, 18 forced-verdict sites, config_get), fold #489 QC P2-1..4, rebase onto origin/main, push HEAD:main refs #491; #491 stays open"
     }
   },
   "landed": {
@@ -148,15 +147,16 @@
     "492": "9d2a031 (cycle 14; live 4/0 on Target; cycle 15 QC PASS 88/100, no P0/P1)",
     "487": "747ad35 (closes #487; pre-rebase non-flex 6008/0 in parts; post-rebase targeted reruns only)",
     "492_p2": "062f315 (T040.3c, refs #492; mock 22; live 4/0 on Target; 252->252, 0 TEST_)",
-    "488": "3d74da3 (refs #488, OPEN until cycle 19 verification; report commit 4aba524; trailer Sonnet 5.5 accepted)",
+    "488": "3d74da3 (refs #488); CLOSED after cycle 20 live evidence (evidence/live-488.md)",
     "490": "0177167 (closes #490, CLOSED; tests/evals only; no corpus change)",
-    "489": "8e21f36 LOCAL ONLY in worktree arch-1b-5-vo-autofix (cycle 19); cycle 20 rewords to refs #489, folds QC P2-4/5, pushes"
+    "489": "dccf0ff (refs #489; report a422810); CLOSED after cycle 20 verification",
+    "491": "870372b LOCAL ONLY (cycle 20, worktree arch-1b-7-contract-cleanup); criterion 2 partial; cycle 21 finishes and pushes"
   },
   "live_target": {
-    "entries_observed": 252,
-    "observed": "2026-12-07",
+    "entries_observed": 0,
+    "observed": "2026-12-08",
     "invariant": "zero headwords starting with TEST_; count informational",
-    "note": "Target shared with other sessions; populated outside the campaign; see CAMPAIGN.md Live-test assumptions"
+    "note": "Target shared with other sessions; populated outside the campaign; see CAMPAIGN.md Live-test assumptions; cycle 20 saw 0 entries before and after (was 252 on 2026-12-07); external change, invariant held"
   },
   "deferred_p2_candidates": {
     "to_487": "multi-gate passed-value pin; goldens import from preflight_pin_support (comment on #487)",
@@ -173,6 +173,9 @@
       "to_488_comment": "P2-3 typo-on-unknown_method scope change (comment at close)",
       "to_489": "P2-4 docstring typo_fix_introduces_unprotected_write whole-script; P2-5 comment: re-run from gate 1 is the write-gate guard",
       "to_491": "P2-1 gate->code map (derive from reject); P2-2 use report.first_reject; P2-6 issue82 source scans; P2-7 patch_preflight shim; P2-8 hvo/acf wording golden spot-check; P2-9 handler-level write_enabled->auto_fix=False test; corpus for 4 new gates"
+    },
+    "from_489_qc": {
+      "to_491_cycle21": "P2-1 would-auto-fix note on passed:False entry (types.py:238-247; test or skip note); P2-2 note-merge + casting+typo tests; P2-3 write-run error_code vs VO gate; P2-4 TOOL-CONTRACT.md + USAGE.md one line"
     }
   },
   "decisions_cycle13": {
@@ -183,9 +186,14 @@
   },
   "verified": {
     "487": "cycle 17 PASS (live 4/0, mock 6013/1 skip/1 env fail); QC PASS 88/100",
-    "488": "cycle 19 PASS (live 4/0; mock 6062/4 skip/0 fail; 346/346 files); QC CONDITIONAL 86/100 (G1 evidence file only)"
+    "488": "cycle 19 PASS (live 4/0; mock 6062/4 skip/0 fail; 346/346 files); QC CONDITIONAL 86/100 (G1 evidence file only); cycle 20 G1 met: evidence/live-488.md, live 4/0 Target",
+    "489": "cycle 20 PASS (live 4/0 Target; real-index VO-vs-RM probe agrees; mock 6082/4 skip/1 known; goldens 251 x2); QC PASS 90/100"
   },
   "known_failures": {
-    "test_find_examples_success_envelope": "test-isolation bug (cycle 18 diagnosis): test never loads the API index; passes only when an earlier test in-process called kernel.set_api_index(). Chunk boundaries trigger it. Fix test-side in #491 scope. Suite bar until then: no new failures over this one; any other new failure must be rerun alone and with its predecessor."
+    "test_find_examples_success_envelope": "test-isolation bug (cycle 18 diagnosis): test never loads the API index; passes only when an earlier test in-process called kernel.set_api_index(). Chunk boundaries trigger it. Fix test-side in #491 scope. Suite bar until then: no new failures over this one; any other new failure must be rerun alone and with its predecessor. Fixed in 870372b (#491, local); bar stays until #491 lands."
+  },
+  "decisions_cycle20": {
+    "491_criterion2": "not deferred: #491 body, ADR-0001 l.41, spec #484 story 37/l.159 make fakes-through-request+HostProbe the core; a follow-up ticket would amend a user-accepted ADR. Programmer stops and reports on any ADR conflict (-> needs_human).",
+    "code_review": "T040.9 /code-review runs as two axis sub-agents (cycle 8 precedent); confirm subagent type before dispatch"
   }
 }

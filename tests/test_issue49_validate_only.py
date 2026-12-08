@@ -26,6 +26,7 @@ from flextoolsmcp.server.models import RunModuleInput
 from flextoolsmcp.server.validators import build_writeability_payload
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.handlers.execution import _build_validate_only_checks
+from flextoolsmcp.server.preflight import gates as pf_gates, helpers as pf_helpers
 from flextoolsmcp.server import kernel, project_discovery, project_access
 from flextoolsmcp.server.project_access import LockHolder, ProjectAccess
 
@@ -234,8 +235,6 @@ class TestBuildValidateOnlyChecks:
 
         checks, writeability = _build_validate_only_checks(
             code="def broken(:\n",
-            code_tree=None,
-            syntax_error=syn_exc,
             api_idx=None,
             session_state_obj=self._fake_session_state(),
             write_enabled=False,
@@ -257,8 +256,6 @@ class TestBuildValidateOnlyChecks:
         tree = ast.parse(code)
         checks, writeability = _build_validate_only_checks(
             code=code,
-            code_tree=tree,
-            syntax_error=None,
             api_idx=None,
             session_state_obj=self._fake_session_state(),
             write_enabled=False,
@@ -267,18 +264,17 @@ class TestBuildValidateOnlyChecks:
             provenance_existing=False,
             skip_module_check=True,
         )
-        # All 15 production gates present, in production order.
+        # Every gate present, in run_module's production order (#487).
         gate_order = [c["gate"] for c in checks]
         assert gate_order == [
             "syntax", "server_state", "partial_module_structure",
             "top_level_main_invocation", "unknown_import", "deprecated_member",
-            "atomic_property_iteration", "reflection_bypass", "unprotected_writes", "casting",
-            "api_discovery_required",
+            "atomic_property_iteration", "reflection_bypass",
+            "nested_unit_of_work", "unprotected_writes",
+            "raw_addcustomfield_write_risk", "hvo_literal_write_risk",
+            "casting", "api_discovery_required",
             "undiscovered_entity", "undefined_variables", "missing_imports",
             "wrong_library_imports", "invalid_api_chain", "unknown_method",
-            "nested_unit_of_work",
-            "hvo_literal_write_risk",
-            "raw_addcustomfield_write_risk",
         ]
         assert all(c["passed"] for c in checks)
         assert writeability["is_mutating_script"] is False
@@ -291,7 +287,7 @@ class TestBuildValidateOnlyChecks:
             lambda: {"is_healthy": False, "issues": [("error", "api_index not loaded")]},
         )
         monkeypatch.setattr(
-            execution_mod, "detect_casting_needs",
+            pf_helpers, "detect_casting_needs",
             lambda code, casting_index, tree: {
                 "has_casting_issues": True,
                 # Issue #49 B-5: per-issue severity now drives the verdict
@@ -305,7 +301,7 @@ class TestBuildValidateOnlyChecks:
             },
         )
         monkeypatch.setattr(
-            execution_mod, "detect_undefined_variables",
+            pf_gates, "detect_undefined_variables",
             lambda code, tree: {"has_undefined": True, "undefined_vars": ["SomeInternal"]},
         )
 
@@ -313,8 +309,6 @@ class TestBuildValidateOnlyChecks:
         tree = ast.parse(code)
         checks, _ = _build_validate_only_checks(
             code=code,
-            code_tree=tree,
-            syntax_error=None,
             api_idx=None,
             session_state_obj=self._fake_session_state(),
             write_enabled=False,
@@ -338,7 +332,7 @@ class TestBuildValidateOnlyChecks:
         """Regression for #44: a mutating script's writeability block must
         carry BOTH wrapper and raw_lcm kinds when both are present."""
         monkeypatch.setattr(
-            execution_mod, "certify_script_readonly",
+            pf_gates, "certify_script_readonly",
             lambda code, api_idx, tree: {
                 "is_certified_readonly": False,
                 "mutating_calls": [
@@ -350,15 +344,13 @@ class TestBuildValidateOnlyChecks:
             },
         )
         monkeypatch.setattr(
-            execution_mod, "detect_cud_operations",
+            pf_gates, "detect_cud_operations",
             lambda code: {"is_cud": True, "operations": ["CREATE (Create())"]},
         )
         code = "project.LexEntry.Create(x)\n"
         tree = ast.parse(code)
         checks, writeability = _build_validate_only_checks(
             code=code,
-            code_tree=tree,
-            syntax_error=None,
             api_idx=None,
             session_state_obj=self._fake_session_state(),
             write_enabled=False,
@@ -389,7 +381,7 @@ class TestCastingGateAgreesWithRealGate:
 
     def _checks_for(self, monkeypatch, *, issues, write_enabled):
         monkeypatch.setattr(
-            execution_mod, "detect_casting_needs",
+            pf_helpers, "detect_casting_needs",
             lambda code, casting_index, tree: {
                 "has_casting_issues": True,
                 "casting_issues": issues,
@@ -400,8 +392,6 @@ class TestCastingGateAgreesWithRealGate:
         tree = ast.parse(code)
         checks, _ = _build_validate_only_checks(
             code=code,
-            code_tree=tree,
-            syntax_error=None,
             api_idx=None,
             session_state_obj=self._fake_session_state(),
             write_enabled=write_enabled,
@@ -514,13 +504,13 @@ def _stub_agreement_env(monkeypatch, tmp_path):
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: _RealCastingFakeIndex())
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
     monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    monkeypatch.setattr(
-        execution_mod, "certify_script_readonly",
-        lambda code, api_idx, tree: {
-            "is_certified_readonly": True, "confidence": "high",
-            "mutating_calls": [], "unprotected_liblcm_calls": [],
-        },
-    )
+    _readonly_cert = lambda code, api_idx, tree: {  # noqa: E731
+        "is_certified_readonly": True, "confidence": "high",
+        "mutating_calls": [], "unprotected_liblcm_calls": [],
+    }
+    # run_module reads its own name; validate_only runs on the shared preflight module.
+    monkeypatch.setattr(execution_mod, "certify_script_readonly", _readonly_cert)
+    monkeypatch.setattr(pf_gates, "certify_script_readonly", _readonly_cert)
 
     async def fake_run_script_async(path, timeout_seconds=None):
         return {
@@ -705,7 +695,7 @@ class TestHandleRunModuleValidateOnly:
     def test_mutating_script_writeability_end_to_end(self, monkeypatch, tmp_path):
         _stub_validate_only_env(monkeypatch, tmp_path)
         monkeypatch.setattr(
-            execution_mod, "certify_script_readonly",
+            pf_gates, "certify_script_readonly",
             lambda code, api_idx, tree: {
                 "is_certified_readonly": False,
                 "mutating_calls": [

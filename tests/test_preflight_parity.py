@@ -43,7 +43,17 @@ import pytest
 
 from flextoolsmcp.server.handlers import execution as execution_mod
 from preflight_pin_support import (
+    ACF_MODULE,
+    CASTING_FIXABLE_THEN_UNDEFINED,
+    HVO_AND_ACF_MODULE,
+    HVO_MODULE,
     PinIndex,
+    _CLEAN_MODULE,
+    _FakeIndex,
+    _HEADER,
+    _MAIN_WRAPPED_SNIPPET,
+    _NL,
+    _POS_MODULE,
     fresh_session,
     install_env,
     install_fake_flexicon_surface,
@@ -74,47 +84,12 @@ TABLE_A_GATES = (
     "getall_unsafe_idiom",
 )
 
-_NL = "\n"
-_HEADER = "from flexicon import FLExProject" + _NL
-_CLEAN_MODULE = (
-    _HEADER
-    + "def Main(project, report, modifyAllowed=False):" + _NL
-    + "    report.Info('ok')" + _NL
-)
 _STABLE_GETALL_MODULE = (
     "from flexlibs import FLExProject" + _NL
     + "def Main(project, report, modifyAllowed=False):" + _NL
     + "    senses = project.LexiconAllEntries()" + _NL
     + "    report.Info(str(len(senses)))" + _NL
 )
-_POS_MODULE = (
-    _HEADER
-    + "def Main(project, report, modifyAllowed=False):" + _NL
-    + "    project.POS.GetAll()" + _NL
-)
-_MAIN_WRAPPED_SNIPPET = (
-    "def Main(project, report, modifyAllowed):" + _NL
-    + "    report.Info('hello')" + _NL
-)
-HVO_MODULE = (
-    _HEADER
-    + "def Main(project, report, modifyAllowed=False):" + _NL
-    + "    project.Foo.Bar(sense_or_hvo=12345)" + _NL
-)
-ACF_MODULE = (
-    _HEADER
-    + "def Main(project, report, modifyAllowed=False):" + _NL
-    + "    mdc = project.project.MetaDataCacheAccessor" + _NL
-    + "    mdc.AddCustomField('LexEntry', 'X', 13, 0)" + _NL
-)
-
-
-class _FakeIndex:
-    """Entity-table-only index for the undiscovered_entity rows."""
-
-    def __init__(self, names):
-        self.flexicon = {"entities": {n: {} for n in (*names, "FLExProject")}}
-        self.casting_index = None
 
 
 @dataclass(frozen=True)
@@ -427,17 +402,38 @@ def _failed_gates(vo_data: dict) -> set:
     return {c["gate"] for c in vo_data["checks"] if not c["passed"]}
 
 
+def _passed_by_gate(vo_data: dict) -> dict:
+    """gate -> passed, for every checks[] entry. Order-independent on purpose:
+    the checks[] order changes in #487 and is pinned only by name elsewhere."""
+    return {c["gate"]: c["passed"] for c in vo_data["checks"]}
+
+
+# Every gate a multi-gate fixture can emit (getall_unsafe_idiom is absent: it
+# only emits in flexlibs_stable mode). Used to pin `passed` for EVERY gate, so
+# a change to any one verdict (not just the named failing gates) is caught.
+_ALL_GATES_PASSING = {
+    gate: True for gate in (
+        "syntax", "server_state", "partial_module_structure",
+        "top_level_main_invocation", "unknown_import", "deprecated_member",
+        "atomic_property_iteration", "reflection_bypass", "unprotected_writes",
+        "casting", "api_discovery_required", "undiscovered_entity",
+        "undefined_variables", "missing_imports", "wrong_library_imports",
+        "invalid_api_chain", "unknown_method", "nested_unit_of_work",
+        "hvo_literal_write_risk", "raw_addcustomfield_write_risk",
+    )
+}
+
+
+def _passed_with(**failing: bool) -> dict:
+    expected = dict(_ALL_GATES_PASSING)
+    expected.update(failing)
+    return expected
+
+
 def _multi(code: str, **kw) -> Row:
     return Row("multi", code, "syntax", {False: P, True: P}, **kw)
 
 
-HVO_AND_ACF_MODULE = (
-    _HEADER
-    + "def Main(project, report, modifyAllowed=False):" + _NL
-    + "    mdc = project.project.MetaDataCacheAccessor" + _NL
-    + "    mdc.AddCustomField('LexEntry', 'X', 13, 0)" + _NL
-    + "    project.Foo.Bar(sense_or_hvo=12345)" + _NL
-)
 
 
 def test_multi_gate_hvo_and_acf_on_a_write_run(env):
@@ -446,6 +442,8 @@ def test_multi_gate_hvo_and_acf_on_a_write_run(env):
     row = _multi(HVO_AND_ACF_MODULE)
     vo = _run(env, row, write_enabled=True, validate_only=True)
     assert {"hvo_literal_write_risk", "raw_addcustomfield_write_risk"} <= _failed_gates(vo)
+    assert _passed_by_gate(vo) == _passed_with(
+        hvo_literal_write_risk=False, raw_addcustomfield_write_risk=False)
     real = _run(env, row, write_enabled=True, validate_only=False)
     assert real["error_code"] == "raw_addcustomfield_write_risk"
 
@@ -456,6 +454,7 @@ def test_multi_gate_hvo_and_acf_on_a_read_only_run(env):
     vo = _run(env, row, write_enabled=False, validate_only=True)
     for gate in ("hvo_literal_write_risk", "raw_addcustomfield_write_risk"):
         assert vo_verdict(vo, gate) is W
+    assert _passed_by_gate(vo) == _passed_with()  # both warn: passed stays True
     real = _run(env, row, write_enabled=False, validate_only=False)
     assert "error_code" not in real
     tags = [w.split("]")[0] + "]" for w in real["warnings"]
@@ -464,11 +463,6 @@ def test_multi_gate_hvo_and_acf_on_a_read_only_run(env):
         "today's RM warning order (RM_WARNING_ORDER must preserve it)")
 
 
-# A fixable casting problem (`entry.HeadWord` -> ILexEntry(entry).HeadWord)
-# plus a LATER-gate failure (undefined_variables).
-CASTING_FIXABLE_THEN_UNDEFINED = (
-    "result = entry.HeadWord" + _NL + "SomeInternalOperations(project)" + _NL
-)
 
 
 def test_multi_gate_fixable_casting_then_later_failure_read_only(env):
@@ -481,6 +475,9 @@ def test_multi_gate_fixable_casting_then_later_failure_read_only(env):
     assert real["error_code"] == "undefined_variables"
     vo = _run(env, row, write_enabled=False, validate_only=True)
     assert "undefined_variables" in _failed_gates(vo)
+    # `casting: False` is TODAY's false failure on a fixable problem (#489
+    # flips it, and updates this pin on purpose); #487 must not change it.
+    assert _passed_by_gate(vo) == _passed_with(casting=False, undefined_variables=False)
 
 
 def test_multi_gate_casting_then_later_failure_write_run(env):
@@ -491,6 +488,7 @@ def test_multi_gate_casting_then_later_failure_write_run(env):
     assert real["error_code"] == "casting_issues_detected"
     vo = _run(env, row, write_enabled=True, validate_only=True)
     assert {"casting", "undefined_variables"} <= _failed_gates(vo)
+    assert _passed_by_gate(vo) == _passed_with(casting=False, undefined_variables=False)
 
 
 # ---------------------------------------------------------------------------
@@ -499,8 +497,9 @@ def test_multi_gate_casting_then_later_failure_write_run(env):
 # ---------------------------------------------------------------------------
 
 def test_today_vo_checks_order__updated_by_487(env):
-    """TODAY's validate-only checks[] order. #487 reorders it to run_module's
-    production order; update THIS test (and only this one) there."""
+    """Validate-only checks[] order. #487 changed it from the old hand-written
+    order (nested_unit_of_work and the two write-risk gates last) to
+    run_module's production order; this is the only test that pins it."""
     row = Row("order_probe", _STABLE_GETALL_MODULE, "syntax", {False: P, True: P},
               index=PinIndex(), skip_api_check=False, prior_discovery=True,
               api_mode="flexlibs_stable")
@@ -508,12 +507,12 @@ def test_today_vo_checks_order__updated_by_487(env):
     assert [c["gate"] for c in data["checks"]] == [
         "syntax", "server_state", "partial_module_structure",
         "top_level_main_invocation", "unknown_import", "deprecated_member",
-        "atomic_property_iteration", "reflection_bypass", "unprotected_writes",
+        "atomic_property_iteration", "reflection_bypass",
+        "nested_unit_of_work", "unprotected_writes",
+        "raw_addcustomfield_write_risk", "hvo_literal_write_risk",
         "casting", "api_discovery_required", "undiscovered_entity",
         "undefined_variables", "missing_imports", "wrong_library_imports",
-        "invalid_api_chain", "unknown_method", "nested_unit_of_work",
-        "hvo_literal_write_risk", "raw_addcustomfield_write_risk",
-        "getall_unsafe_idiom",
+        "invalid_api_chain", "unknown_method", "getall_unsafe_idiom",
     ]
 
 

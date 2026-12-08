@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Pure helpers shared by the preflight gates and by handle_run_module.
+
+These were private functions of handlers/execution.py. They moved here so the
+shared preflight module owns one copy; execution.py re-imports them under
+their old names for run_module (which #488 moves onto preflight).
+
+Everything here is side-effect free: it reads a session through the
+read-only view, an API index passed as a plain value, and parsed code.
+
+The three casting/chain helpers take their detector as an optional argument.
+run_module's own wrappers in execution.py pass THEIR module-level detector so
+that the many tests which monkeypatch ``execution_mod.detect_casting_needs``
+(etc.) for run_module keep working unchanged. Preflight itself passes
+nothing and uses this module's detector names.
+"""
+
+import ast
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+
+from ..validators import (
+    _accessor_to_ops_map,
+    detect_atomic_property_iteration,
+    detect_casting_needs,
+    detect_interface_attribute_typos,
+    detect_unknown_operations_methods,
+)
+
+# Issue #47: max entities auto-discovered per READ-ONLY run.
+AUTO_DISCOVER_CAP = 5
+
+
+def inline_entity_forms(name: str) -> Set[str]:
+    """Accessor <-> ops-class spellings of one entity name (POS <-> POSOperations)."""
+    if name.endswith("Operations"):
+        return {name, name[: -len("Operations")]}
+    return {name, name + "Operations"}
+
+
+def names_covered_by_inline(names: List[str], inline: Dict[str, Any]) -> List[str]:
+    """The subset of ``names`` whose docs ``_inline_discovery_docs`` returned.
+
+    ``_inline_discovery_docs`` keys its result by the name it found in the
+    index, which may be the swapped accessor/ops-class form of the requested
+    name, so match on both spellings.
+    """
+    keys: Set[str] = set()
+    for key in inline or {}:
+        keys |= inline_entity_forms(key)
+    return [n for n in names if inline_entity_forms(n) & keys]
+
+
+def partial_module_auto_fix_fields(rejection: Dict[str, Any]) -> Dict[str, Any]:
+    """Extra partial_module_structure fields for the bare-snippet auto-fix (#334).
+
+    ``auto_fixed_code`` is present only when the rejection leads with it (the
+    transform was safe and the code has no unguarded writes); otherwise
+    ``auto_fix_unavailable_reason`` says why, so the model is not left
+    guessing whether one exists.
+    """
+    auto_fix = rejection.get("auto_fix") or None
+    if not auto_fix:
+        return {}
+    if auto_fix.get("available") and not rejection.get("also_unprotected_writes"):
+        return {
+            "auto_fixed_code": auto_fix["code"],
+            "auto_fix_kind": "bare_snippet",
+            "main_line": auto_fix.get("main_line"),
+            "main_line_text": auto_fix.get("main_line_text"),
+        }
+    reason = auto_fix.get("reason") or (
+        "the code also has unguarded writes" if rejection.get("also_unprotected_writes") else ""
+    )
+    return {"auto_fix_unavailable_reason": reason} if reason else {}
+
+
+def api_discovery_required_copy(
+    session_state: Any,
+    *,
+    has_inline_discovery: bool,
+    inlined_entities: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """User-facing copy for the write-only api_discovery_required gate (#244).
+
+    Read-only runs may auto-discover entities (issue #47) without adding them to
+    ``discovered_apis``. The first WRITE run then hits the zero-discovery gate
+    with a misleading "No APIs discovered yet" unless we name the auto-grants.
+
+    ``inlined_entities`` (issue #340): the entities whose docs were inlined and
+    recorded as discovered by ``_record_inline_discovery``. When present the
+    copy names them and says a resubmit now passes this gate; an
+    auto-discovered entity they cover is no longer listed as pending.
+    """
+    auto = sorted(getattr(session_state, "auto_discovered_apis", None) or [])
+    if inlined_entities:
+        covered = set(names_covered_by_inline(auto, {n: {} for n in inlined_entities}))
+        auto = [a for a in auto if a not in covered]
+    auto_joined = ", ".join(auto)
+
+    if auto:
+        log_summary = (
+            f"Write blocked: auto-discovered but not validated via get_object_api: "
+            f"{auto_joined}"
+        )
+        auto_paragraph = (
+            f"During earlier read-only runs, {len(auto)} entit"
+            f"{'y was' if len(auto) == 1 else 'ies were'} auto-discovered "
+            f"({auto_joined}) — that does not satisfy the write gate. Call "
+            f"flextools_get_object_api(object_type=...) for each entity you use "
+            f"before resubmitting WRITE code.\n\n"
+        )
+    else:
+        log_summary = (
+            "No APIs discovered yet -- call start() / get_object_api() / "
+            "search_by_capability() first."
+        )
+        auto_paragraph = ""
+
+    if has_inline_discovery and inlined_entities:
+        inlined_joined = ", ".join(inlined_entities)
+        message = (
+            "Discovery required before a WRITE run, so I ran get_object_api "
+            f"for the entities I detected in your code ({inlined_joined}) -- see "
+            "_inline_discovery -- and recorded them as discovered for this "
+            "session. Check your calls against these method/property shapes "
+            "and resubmit: the same code now passes this gate.\n\n"
+        )
+        if auto_paragraph:
+            message += auto_paragraph
+        message += (
+            "(Entities not listed above still need get_object_api(object_type='...'); "
+            "start(task='...') and search_by_capability(query='...') also work.)"
+        )
+        hint = (
+            "Check your calls against _inline_discovery, then resubmit -- "
+            f"{inlined_joined} now count as discovered."
+        )
+        if auto:
+            hint += (
+                f" Also validate auto-discovered entities via get_object_api: "
+                f"{auto_joined}."
+            )
+    elif has_inline_discovery:
+        message = (
+            "Discovery required before a WRITE run, but I ran get_object_api "
+            "for the entities I detected in your code -- see _inline_discovery. "
+            "Use these method/property shapes and resubmit.\n\n"
+        )
+        if auto_paragraph:
+            message += auto_paragraph
+        message += (
+            "(You can also call start(task='...'), get_object_api(object_type='...'), "
+            "or search_by_capability(query='...') for additional entities.)"
+        )
+        hint = "Apply the method/property shapes from _inline_discovery and resubmit."
+        if auto:
+            hint += (
+                f" Also validate auto-discovered entities via get_object_api: "
+                f"{auto_joined}."
+            )
+    elif auto:
+        message = (
+            "No APIs have been validated yet for a WRITE run.\n\n"
+            + auto_paragraph
+            + "Before running WRITE code, you MUST validate APIs explicitly:\n"
+            "1. get_object_api(object_type='...') — required for each Operations entity\n"
+            "2. start(task='...') — discovers relevant APIs automatically\n"
+            "3. search_by_capability(query='...') — search for APIs by description\n\n"
+            "Auto-discovery on read-only runs is intentionally separate from validated "
+            "discovery; this prevents using incorrect/hallucinated method names on writes."
+        )
+        hint = (
+            f"Call flextools_get_object_api for the auto-discovered entities: "
+            f"{auto_joined}."
+        )
+    else:
+        message = (
+            "No APIs have been discovered yet. Before running WRITE code, you "
+            "MUST use one of these tools first:\n"
+            "1. start(task='...') - discovers relevant APIs automatically\n"
+            "2. get_object_api(object_type='...') - get API for specific object\n"
+            "3. search_by_capability(query='...') - search for APIs by description\n\n"
+            "This prevents using incorrect/hallucinated method names."
+        )
+        hint = (
+            "Call get_object_api() for each object/operation you use "
+            "(FLExProject, LexEntryOperations, etc.), then write code using "
+            "those discovered APIs."
+        )
+
+    return {
+        "message": message,
+        "hint": hint,
+        "log_summary": log_summary,
+        "auto_discovered_pending_validation": auto,
+    }
+
+
+def resolve_for_auto_discovery(
+    entity_names: List[str],
+    api_idx: Any,
+) -> List[str]:
+    """Filter entity_names to those that qualify for auto-discovery (#47).
+
+    Resolve criterion (all three must hold):
+    1. Entity name is a key in the ACTIVE api_mode entity table (flexicon
+       entities dict from the loaded index -- NOT a union across modes).
+    2. For accessor-form names (not ending in 'Operations'), the name must
+       resolve via _accessor_to_ops_map to a SINGLE non-ambiguous result that
+       is also a key in the entity table.
+    3. Entities that match ONLY via the naive f'{name}Operations' fallback
+       (i.e., _accessor_to_ops_map did NOT return a result for this name)
+       are REJECTED -- the fallback is known to produce wrong class names for
+       most project accessors.
+
+    Returns only the entities that pass all three criteria, preserving order,
+    capped at AUTO_DISCOVER_CAP.
+
+    Write isolation: this function never touches session_state directly.
+    The caller records qualifying names in auto_discovered_apis (not
+    validated_apis) after this function returns.
+    """
+    if not entity_names or api_idx is None:
+        return []
+
+    flexicon = getattr(api_idx, "flexicon", None) or {}
+    entities = flexicon.get("entities") or {}
+    if not entities:
+        return []
+
+    accessor_map = _accessor_to_ops_map(api_idx)  # accessor -> OpsClass (index-derived)
+
+    qualifying: List[str] = []
+    for name in entity_names:
+        if len(qualifying) >= AUTO_DISCOVER_CAP:
+            break
+
+        # An entity that already ends in 'Operations' just needs to be in the table.
+        if name.endswith("Operations"):
+            if name in entities:
+                qualifying.append(name)
+            continue
+
+        # Accessor form: MUST resolve via the index-derived map (not the naive fallback).
+        # If the accessor is NOT in accessor_map, we cannot safely infer the ops class.
+        if name not in accessor_map:
+            # Explicitly rejected: naive fallback is not allowed.
+            continue
+
+        ops_class = accessor_map[name]
+        # The resolved ops class must also be in the entity table.
+        if ops_class in entities:
+            qualifying.append(ops_class)  # Store canonical ops class name for inline docs
+
+    return qualifying
+
+
+def plan_read_only_auto_discovery(
+    undiscovered: List[str],
+    session_state: Any,
+    api_idx: Any,
+) -> Tuple[List[str], List[str]]:
+    """Pure split of undiscovered entities for a READ-ONLY run (#47, #80).
+
+    Returns ``(qualifying, still_undiscovered)``: ``qualifying`` are the
+    entities the real run would newly auto-discover now; ``still_undiscovered``
+    are those it could not resolve (the real run redirects for them). Entities
+    already auto-discovered this session count as satisfied (sticky, #47).
+
+    The stickiness is intentional: once an entity was auto-discovered on a
+    prior read run it stays satisfied for every later read run in the session,
+    even if the index changes between runs. It is not re-qualified, because
+    re-qualifying would break the single-fire contract and could silently
+    reopen a write gate for an entity whose docs the user has already seen.
+
+    Side-effect free: reads ``session_state`` and ``api_idx`` only. Both the
+    real run (which then records the grants) and validate-only (which must not)
+    call this, so they cannot drift on what "would auto-discover" means.
+    """
+    new_undiscovered = [e for e in undiscovered if not session_state.was_auto_discovered(e)]
+    qualifying = resolve_for_auto_discovery(new_undiscovered, api_idx)
+    granted = set(qualifying) | {e for e in undiscovered if session_state.was_auto_discovered(e)}
+    return qualifying, [e for e in undiscovered if e not in granted]
+
+
+def has_error_severity_casting_issue(issues: List[Dict[str, Any]]) -> bool:
+    """Issue #40 B-1 / #49 B-5: True if ANY casting issue is 'error' severity.
+
+    Shared predicate for the read-only warning-tier downgrade. A
+    known-pattern hit (or a genuine attribute typo merged in by
+    handle_run_module) is 'error'; an index-derived lookup with no
+    corroborating known pattern is 'warning'. handle_run_module (the real
+    gate) and _build_validate_only_checks (the dry-run preview) BOTH call
+    this -- do not reimplement the severity check at either call site, or
+    the two will drift apart again (issue #49 B-5).
+    """
+    return any((i.get("severity") == "error") for i in issues)
+
+
+def detect_casting_needs_compat(
+    code: str,
+    casting_index: Optional[Dict[str, Any]],
+    code_tree: Optional[ast.AST],
+    api_idx: Any,
+    *,
+    detect: Optional[Callable[..., Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Issue #121: call `detect_casting_needs` with its optional `api_index`
+    param, but ONLY when there is an index to give it.
+
+    Several tests monkeypatch the detector with hand-written 3-positional-arg
+    stubs `(code, casting_index, tree)`. Every one of those tests also stubs
+    `get_api_index()` to None, so omitting the keyword when `api_idx` is None
+    keeps those stubs' arity satisfied while the real path still passes the
+    index. Functionally identical either way: the detector's own default for
+    that parameter is also None.
+
+    `detect` overrides the detector (run_module's wrappers pass theirs).
+    """
+    fn = detect if detect is not None else detect_casting_needs
+    if api_idx is not None:
+        return fn(code, casting_index, code_tree, api_index=api_idx)
+    return fn(code, casting_index, code_tree)
+
+
+def compute_casting_decision(
+    code: str,
+    casting_index: Optional[Dict[str, Any]],
+    code_tree: Optional[ast.AST],
+    api_idx: Any,
+    *,
+    compat: Optional[Callable[..., Dict[str, Any]]] = None,
+    detect_typos: Optional[Callable[..., Dict[str, Any]]] = None,
+    detect_atomic: Optional[Callable[..., Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Issue #39/#40 P1-2: the SINGLE casting-decision pipeline.
+
+    Every caller that needs a casting verdict (the casting gate of preflight,
+    and handle_run_module) MUST go through this function instead of calling
+    `detect_casting_needs` + `detect_interface_attribute_typos` separately:
+    sharing only the has-error predicate but not the inputs is what produced
+    the P1-2 false reassurance (validate_only said `passed: True` for code
+    run_module hard-rejects).
+
+    Returns the shape of `detect_casting_needs()`, with `casting_issues`
+    /`has_casting_issues`/`severity` updated to include any merged-in typo
+    issues, plus one key:
+      - has_error_severity: bool -- the shared predicate's verdict.
+
+    The keyword arguments are test seams (see the module docstring).
+    """
+    compat_fn = compat if compat is not None else detect_casting_needs_compat
+    typos_fn = detect_typos if detect_typos is not None else detect_interface_attribute_typos
+    atomic_fn = detect_atomic if detect_atomic is not None else detect_atomic_property_iteration
+    casting_check = compat_fn(code, casting_index, code_tree, api_idx)
+    typo_check = typos_fn(code_tree, api_idx)
+    if typo_check["has_typos"]:
+        # Issue #39: a pure attribute typo (e.g. ILexDb.EntriesOC) exists on
+        # no interface, so the casting_index lookup silently misses it --
+        # merge it into the same casting_issues list/reject path so it can't
+        # slip through as a "warning"-tier issue eligible for the read-only
+        # downgrade.
+        casting_check["casting_issues"] = (
+            casting_check.get("casting_issues") or []
+        ) + typo_check["issues"]
+        casting_check["has_casting_issues"] = True
+        casting_check["severity"] = "error"
+    # Issue #313 (defense in depth): a casting advisory on a property the code
+    # ITERATES as an *OA/*RA atomic is the wrong diagnosis -- the
+    # atomic_property_iteration gate owns that line. Drop it here.
+    atomic_check = atomic_fn(code, code_tree)
+    if atomic_check["has_atomic_iteration"] and casting_check.get("casting_issues"):
+        _atomic_keys = {(f["property"], f["line"]) for f in atomic_check["findings"]}
+        kept = [
+            i for i in casting_check["casting_issues"]
+            if (i.get("property"), i.get("line")) not in _atomic_keys
+        ]
+        if len(kept) != len(casting_check["casting_issues"]):
+            casting_check["casting_issues"] = kept
+            casting_check["has_casting_issues"] = bool(kept)
+            casting_check["severity"] = "error" if kept else "none"
+    casting_check["has_error_severity"] = has_error_severity_casting_issue(
+        casting_check.get("casting_issues") or []
+    )
+    return casting_check
+
+
+def defer_chain_method_issues_to_unknown_method(
+    chain_check: Dict[str, Any],
+    code_tree: Optional[ast.AST],
+    api_idx: Any,
+    *,
+    detect_unknown: Optional[Callable[..., Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Drop `kind == "method"` chain issues the unknown_method gate also reports.
+
+    Issue #306: a direct TryWord call on `project.Parser` is both an
+    invalid_api_chain method issue (when difflib finds a close-enough name)
+    and an unknown_method call, while the aliased `p.TryWord(...)` is only the
+    latter. Leaving the shared ones to unknown_method makes the direct and
+    aliased forms answer with the same code. Applied AFTER the typo auto-fix
+    (issue #46). Issues the unknown_method gate does not cover (accessor
+    typos, non-call references) are kept.
+    """
+    if not chain_check.get("has_invalid"):
+        return chain_check
+    unknown_fn = detect_unknown if detect_unknown is not None else detect_unknown_operations_methods
+    covered = {
+        (i["lineno"], i["method"])
+        for i in unknown_fn(code_tree, api_idx).get("issues", [])
+    }
+    if not covered:
+        return chain_check
+    kept = [
+        i for i in chain_check.get("issues", [])
+        if not (i.get("kind") == "method" and (i.get("lineno"), i.get("typo_attr")) in covered)
+    ]
+    if len(kept) == len(chain_check.get("issues", [])):
+        return chain_check
+    if not kept:
+        return {"has_invalid": False, "issues": []}
+    return {
+        "has_invalid": any(i.get("blocking", True) for i in kept),
+        "issues": kept,
+        "suggestion": " ".join(i["suggestion"] for i in kept),
+    }

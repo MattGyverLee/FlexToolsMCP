@@ -205,3 +205,62 @@ def run_module(code: str, *, write_enabled: bool = False, validate_only: bool = 
         return asyncio.run(execution_mod.handle_run_module(args))
     finally:
         execution_mod.get_api_index = orig
+
+
+# ---------------------------------------------------------------------------
+# Fixture modules and the entity-table fake index, shared by the parity,
+# golden and preflight-seam tests.
+# ---------------------------------------------------------------------------
+
+_NL = "\n"
+_HEADER = "from flexicon import FLExProject" + _NL
+_CLEAN_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    report.Info('ok')" + _NL
+)
+
+_POS_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    project.POS.GetAll()" + _NL
+)
+
+_MAIN_WRAPPED_SNIPPET = (
+    "def Main(project, report, modifyAllowed):" + _NL
+    + "    report.Info('hello')" + _NL
+)
+
+HVO_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    project.Foo.Bar(sense_or_hvo=12345)" + _NL
+)
+
+ACF_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    mdc = project.project.MetaDataCacheAccessor" + _NL
+    + "    mdc.AddCustomField('LexEntry', 'X', 13, 0)" + _NL
+)
+
+HVO_AND_ACF_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    mdc = project.project.MetaDataCacheAccessor" + _NL
+    + "    mdc.AddCustomField('LexEntry', 'X', 13, 0)" + _NL
+    + "    project.Foo.Bar(sense_or_hvo=12345)" + _NL
+)
+
+class _FakeIndex:
+    """Entity-table-only index for the undiscovered_entity rows."""
+
+    def __init__(self, names):
+        self.flexicon = {"entities": {n: {} for n in (*names, "FLExProject")}}
+        self.casting_index = None
+
+# A fixable casting problem (`entry.HeadWord` -> ILexEntry(entry).HeadWord)
+# plus a LATER-gate failure (undefined_variables).
+CASTING_FIXABLE_THEN_UNDEFINED = (
+    "result = entry.HeadWord" + _NL + "SomeInternalOperations(project)" + _NL
+)

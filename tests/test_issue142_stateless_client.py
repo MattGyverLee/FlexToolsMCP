@@ -48,8 +48,6 @@ class TestStatelessValidateOnlyDiscoveryGates:
         session.configure(api_mode="flexicon", write_enabled=write_enabled)
         return _build_validate_only_checks(
             code=code,
-            code_tree=tree,
-            syntax_error=None,
             api_idx=None,
             session_state_obj=session,
             write_enabled=write_enabled,

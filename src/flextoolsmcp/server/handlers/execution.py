@@ -25,7 +25,7 @@ import hashlib
 import heapq
 import time
 import itertools
-from typing import List, Dict, Any, Tuple, Optional, Set, Sequence
+from typing import List, Dict, Any, Tuple, Optional, Sequence
 from mcp.types import TextContent
 
 from ._import_helper import (
@@ -70,7 +70,6 @@ try:
         get_pattern_tracker,
         get_project_write_lock,
         should_skip_discovery_gates,
-        discovery_gate_skip_note,
         is_stateless_client_mode,
     )
 except ImportError as first_exc:
@@ -79,7 +78,6 @@ except ImportError as first_exc:
             get_pattern_tracker,
             get_project_write_lock,
             should_skip_discovery_gates,
-            discovery_gate_skip_note,
             is_stateless_client_mode,
         )
 
@@ -119,7 +117,7 @@ try:
         detect_candidate_entities, extract_python_did_you_mean,
         detect_overload_resolution_error, detect_getall_unsafe_idiom,
         detect_interface_attribute_typos,
-        _collect_all_imported_names, _accessor_to_ops_map,
+        _collect_all_imported_names,
         annotate_properties_with_casting, build_casting_notes,
         build_writeability_payload, build_write_certification_payload,
         compute_is_mutating_script, detect_nested_unit_of_work,
@@ -144,7 +142,7 @@ except ImportError as first_exc:
             detect_candidate_entities, extract_python_did_you_mean,
             detect_overload_resolution_error, detect_getall_unsafe_idiom,
             detect_interface_attribute_typos,
-            _collect_all_imported_names, _accessor_to_ops_map,
+            _collect_all_imported_names,
             annotate_properties_with_casting, build_casting_notes,
             build_writeability_payload, build_write_certification_payload,
             compute_is_mutating_script, detect_nested_unit_of_work,
@@ -201,6 +199,27 @@ except (ImportError, ValueError) as first_exc:  # noqa: F841
             from server.response_utils import build_response_with_context, error_response
         except ImportError as third_exc:
             raise third_exc from second_exc
+
+# Shared preflight module (ADR-0001). The pure helpers moved there; the old
+# private names stay bound here for run_module until #488 moves it too.
+from ..preflight import (
+    LiveHost,
+    PreflightEnv,
+    PreflightRequest,
+    ReadOnlySession,
+    helpers as _pf_helpers,
+    preflight,
+    probe_undoable_capability,
+)
+
+_inline_entity_forms = _pf_helpers.inline_entity_forms
+_names_covered_by_inline = _pf_helpers.names_covered_by_inline
+_partial_module_auto_fix_fields = _pf_helpers.partial_module_auto_fix_fields
+_api_discovery_required_copy = _pf_helpers.api_discovery_required_copy
+_resolve_for_auto_discovery = _pf_helpers.resolve_for_auto_discovery
+_plan_read_only_auto_discovery = _pf_helpers.plan_read_only_auto_discovery
+_has_error_severity_casting_issue = _pf_helpers.has_error_severity_casting_issue
+_AUTO_DISCOVER_CAP = _pf_helpers.AUTO_DISCOVER_CAP
 
 # Import response field constants
 from ..response_keys import (
@@ -410,32 +429,11 @@ def _available_projects_payload() -> Dict[str, Any]:
 
 
 def _probe_undoable_capability() -> bool:
-    """Best-effort preflight probe for flexicon's "per-operation-uow" mode.
-
-    Mirrors the OpenProject-time probe in the generated runner template
-    (issue #144): the one-line ``getattr(..., frozenset())`` form flexicon's
-    own docstring prescribes for this consumer. Used here only to choose
-    which variant of the nested_unit_of_work rejection message to show --
-    the actual OpenProject() call happens in the subprocess, not here, so
-    this is advisory (e.g. a mismatched flexicon install between the server
-    process and the subprocess's venv would only affect message wording,
-    never the gate's correctness -- the gate itself is unconditional
-    regardless of mode, see the module comment above detect_nested_unit_of_work).
-    """
-    try:
-        import flexicon  # type: ignore
-    except Exception:  # noqa: BLE001 -- see below; do not narrow to ImportError
-        # Deliberately broad. `import flexicon` runs
-        # FLExGlobals.InitialiseFWGlobals() at import time, which raises a
-        # BARE Exception ("64bit FieldWorks 9 not found") on any host without
-        # a FieldWorks install -- a headless CI runner, or a Windows box with
-        # pyflexicon installed but no FLEx. That is not an ImportError, so an
-        # `except ImportError` here lets it escape and takes down a caller
-        # that only wanted to pick message wording. Same reasoning as
-        # tests/test_issue84_project_lexsense_accessor.py::_require_live_flexicon.
-        return False
-    _caps = getattr(flexicon, "CAPABILITIES", frozenset())
-    return "per-operation-uow" in _caps
+    """Best-effort preflight probe for flexicon's "per-operation-uow" mode
+    (issue #144). The probe itself lives in the shared preflight module
+    (`preflight.probe_undoable_capability`); this name stays because
+    run_module's tests patch it."""
+    return probe_undoable_capability()
 
 
 def _validate_api_mode(api_mode: str) -> Tuple[bool, str]:
@@ -2047,24 +2045,8 @@ def _inline_discovery_docs(
     return inlined
 
 
-def _inline_entity_forms(name: str) -> Set[str]:
-    """Accessor <-> ops-class spellings of one entity name (POS <-> POSOperations)."""
-    if name.endswith("Operations"):
-        return {name, name[: -len("Operations")]}
-    return {name, name + "Operations"}
 
 
-def _names_covered_by_inline(names: List[str], inline: Dict[str, Any]) -> List[str]:
-    """The subset of ``names`` whose docs ``_inline_discovery_docs`` returned.
-
-    ``_inline_discovery_docs`` keys its result by the name it found in the
-    index, which may be the swapped accessor/ops-class form of the requested
-    name, so match on both spellings.
-    """
-    keys: Set[str] = set()
-    for key in inline or {}:
-        keys |= _inline_entity_forms(key)
-    return [n for n in names if _inline_entity_forms(n) & keys]
 
 
 def _record_inline_discovery(session: Any, inline: Dict[str, Any]) -> List[str]:
@@ -2094,150 +2076,8 @@ def _record_inline_discovery(session: Any, inline: Dict[str, Any]) -> List[str]:
     return recorded
 
 
-def _partial_module_auto_fix_fields(rejection: Dict[str, Any]) -> Dict[str, Any]:
-    """Extra partial_module_structure fields for the bare-snippet auto-fix (#334).
-
-    ``auto_fixed_code`` is present only when the rejection leads with it (the
-    transform was safe and the code has no unguarded writes); otherwise
-    ``auto_fix_unavailable_reason`` says why, so the model is not left
-    guessing whether one exists.
-    """
-    auto_fix = rejection.get("auto_fix") or None
-    if not auto_fix:
-        return {}
-    if auto_fix.get("available") and not rejection.get("also_unprotected_writes"):
-        return {
-            "auto_fixed_code": auto_fix["code"],
-            "auto_fix_kind": "bare_snippet",
-            "main_line": auto_fix.get("main_line"),
-            "main_line_text": auto_fix.get("main_line_text"),
-        }
-    reason = auto_fix.get("reason") or (
-        "the code also has unguarded writes" if rejection.get("also_unprotected_writes") else ""
-    )
-    return {"auto_fix_unavailable_reason": reason} if reason else {}
 
 
-def _api_discovery_required_copy(
-    session_state: Any,
-    *,
-    has_inline_discovery: bool,
-    inlined_entities: Optional[List[str]] = None,
-) -> Dict[str, Any]:
-    """User-facing copy for the write-only api_discovery_required gate (#244).
-
-    Read-only runs may auto-discover entities (issue #47) without adding them to
-    ``discovered_apis``. The first WRITE run then hits the zero-discovery gate
-    with a misleading "No APIs discovered yet" unless we name the auto-grants.
-
-    ``inlined_entities`` (issue #340): the entities whose docs were inlined and
-    recorded as discovered by ``_record_inline_discovery``. When present the
-    copy names them and says a resubmit now passes this gate; an
-    auto-discovered entity they cover is no longer listed as pending.
-    """
-    auto = sorted(getattr(session_state, "auto_discovered_apis", None) or [])
-    if inlined_entities:
-        covered = set(_names_covered_by_inline(auto, {n: {} for n in inlined_entities}))
-        auto = [a for a in auto if a not in covered]
-    auto_joined = ", ".join(auto)
-
-    if auto:
-        log_summary = (
-            f"Write blocked: auto-discovered but not validated via get_object_api: "
-            f"{auto_joined}"
-        )
-        auto_paragraph = (
-            f"During earlier read-only runs, {len(auto)} entit"
-            f"{'y was' if len(auto) == 1 else 'ies were'} auto-discovered "
-            f"({auto_joined}) — that does not satisfy the write gate. Call "
-            f"flextools_get_object_api(object_type=...) for each entity you use "
-            f"before resubmitting WRITE code.\n\n"
-        )
-    else:
-        log_summary = (
-            "No APIs discovered yet -- call start() / get_object_api() / "
-            "search_by_capability() first."
-        )
-        auto_paragraph = ""
-
-    if has_inline_discovery and inlined_entities:
-        inlined_joined = ", ".join(inlined_entities)
-        message = (
-            "Discovery required before a WRITE run, so I ran get_object_api "
-            f"for the entities I detected in your code ({inlined_joined}) -- see "
-            "_inline_discovery -- and recorded them as discovered for this "
-            "session. Check your calls against these method/property shapes "
-            "and resubmit: the same code now passes this gate.\n\n"
-        )
-        if auto_paragraph:
-            message += auto_paragraph
-        message += (
-            "(Entities not listed above still need get_object_api(object_type='...'); "
-            "start(task='...') and search_by_capability(query='...') also work.)"
-        )
-        hint = (
-            "Check your calls against _inline_discovery, then resubmit -- "
-            f"{inlined_joined} now count as discovered."
-        )
-        if auto:
-            hint += (
-                f" Also validate auto-discovered entities via get_object_api: "
-                f"{auto_joined}."
-            )
-    elif has_inline_discovery:
-        message = (
-            "Discovery required before a WRITE run, but I ran get_object_api "
-            "for the entities I detected in your code -- see _inline_discovery. "
-            "Use these method/property shapes and resubmit.\n\n"
-        )
-        if auto_paragraph:
-            message += auto_paragraph
-        message += (
-            "(You can also call start(task='...'), get_object_api(object_type='...'), "
-            "or search_by_capability(query='...') for additional entities.)"
-        )
-        hint = "Apply the method/property shapes from _inline_discovery and resubmit."
-        if auto:
-            hint += (
-                f" Also validate auto-discovered entities via get_object_api: "
-                f"{auto_joined}."
-            )
-    elif auto:
-        message = (
-            "No APIs have been validated yet for a WRITE run.\n\n"
-            + auto_paragraph
-            + "Before running WRITE code, you MUST validate APIs explicitly:\n"
-            "1. get_object_api(object_type='...') — required for each Operations entity\n"
-            "2. start(task='...') — discovers relevant APIs automatically\n"
-            "3. search_by_capability(query='...') — search for APIs by description\n\n"
-            "Auto-discovery on read-only runs is intentionally separate from validated "
-            "discovery; this prevents using incorrect/hallucinated method names on writes."
-        )
-        hint = (
-            f"Call flextools_get_object_api for the auto-discovered entities: "
-            f"{auto_joined}."
-        )
-    else:
-        message = (
-            "No APIs have been discovered yet. Before running WRITE code, you "
-            "MUST use one of these tools first:\n"
-            "1. start(task='...') - discovers relevant APIs automatically\n"
-            "2. get_object_api(object_type='...') - get API for specific object\n"
-            "3. search_by_capability(query='...') - search for APIs by description\n\n"
-            "This prevents using incorrect/hallucinated method names."
-        )
-        hint = (
-            "Call get_object_api() for each object/operation you use "
-            "(FLExProject, LexEntryOperations, etc.), then write code using "
-            "those discovered APIs."
-        )
-
-    return {
-        "message": message,
-        "hint": hint,
-        "log_summary": log_summary,
-        "auto_discovered_pending_validation": auto,
-    }
 
 
 def _build_capability_query(
@@ -2329,95 +2169,10 @@ def _search_capability_inline(query: str, api_index: Any, limit: int = 5) -> Lis
         return []
 
 
-# Issue #47: max entities auto-discovered per READ-ONLY run.
-_AUTO_DISCOVER_CAP = 5
 
 
-def _resolve_for_auto_discovery(
-    entity_names: List[str],
-    api_idx: Any,
-) -> List[str]:
-    """Filter entity_names to those that qualify for auto-discovery (#47).
-
-    Resolve criterion (all three must hold):
-    1. Entity name is a key in the ACTIVE api_mode entity table (flexicon
-       entities dict from the loaded index -- NOT a union across modes).
-    2. For accessor-form names (not ending in 'Operations'), the name must
-       resolve via _accessor_to_ops_map to a SINGLE non-ambiguous result that
-       is also a key in the entity table.
-    3. Entities that match ONLY via the naive f'{name}Operations' fallback
-       (i.e., _accessor_to_ops_map did NOT return a result for this name)
-       are REJECTED -- the fallback is known to produce wrong class names for
-       most project accessors.
-
-    Returns only the entities that pass all three criteria, preserving order,
-    capped at _AUTO_DISCOVER_CAP.
-
-    Write isolation: this function never touches session_state directly.
-    The caller records qualifying names in auto_discovered_apis (not
-    validated_apis) after this function returns.
-    """
-    if not entity_names or api_idx is None:
-        return []
-
-    flexicon = getattr(api_idx, "flexicon", None) or {}
-    entities = flexicon.get("entities") or {}
-    if not entities:
-        return []
-
-    accessor_map = _accessor_to_ops_map(api_idx)  # accessor -> OpsClass (index-derived)
-
-    qualifying: List[str] = []
-    for name in entity_names:
-        if len(qualifying) >= _AUTO_DISCOVER_CAP:
-            break
-
-        # An entity that already ends in 'Operations' just needs to be in the table.
-        if name.endswith("Operations"):
-            if name in entities:
-                qualifying.append(name)
-            continue
-
-        # Accessor form: MUST resolve via the index-derived map (not the naive fallback).
-        # If the accessor is NOT in accessor_map, we cannot safely infer the ops class.
-        if name not in accessor_map:
-            # Explicitly rejected: naive fallback is not allowed.
-            continue
-
-        ops_class = accessor_map[name]
-        # The resolved ops class must also be in the entity table.
-        if ops_class in entities:
-            qualifying.append(ops_class)  # Store canonical ops class name for inline docs
-
-    return qualifying
 
 
-def _plan_read_only_auto_discovery(
-    undiscovered: List[str],
-    session_state: Any,
-    api_idx: Any,
-) -> Tuple[List[str], List[str]]:
-    """Pure split of undiscovered entities for a READ-ONLY run (#47, #80).
-
-    Returns ``(qualifying, still_undiscovered)``: ``qualifying`` are the
-    entities the real run would newly auto-discover now; ``still_undiscovered``
-    are those it could not resolve (the real run redirects for them). Entities
-    already auto-discovered this session count as satisfied (sticky, #47).
-
-    The stickiness is intentional: once an entity was auto-discovered on a
-    prior read run it stays satisfied for every later read run in the session,
-    even if the index changes between runs. It is not re-qualified, because
-    re-qualifying would break the single-fire contract and could silently
-    reopen a write gate for an entity whose docs the user has already seen.
-
-    Side-effect free: reads ``session_state`` and ``api_idx`` only. Both the
-    real run (which then records the grants) and validate-only (which must not)
-    call this, so they cannot drift on what "would auto-discover" means.
-    """
-    new_undiscovered = [e for e in undiscovered if not session_state.was_auto_discovered(e)]
-    qualifying = _resolve_for_auto_discovery(new_undiscovered, api_idx)
-    granted = set(qualifying) | {e for e in undiscovered if session_state.was_auto_discovered(e)}
-    return qualifying, [e for e in undiscovered if e not in granted]
 
 
 def _capture_skeletons_after_success(
@@ -2534,39 +2289,15 @@ def _detect_casting_needs_compat(
     code_tree: Optional[ast.AST],
     api_idx: Any,
 ) -> Dict[str, Any]:
-    """Issue #121: call `detect_casting_needs` with its new optional
-    `api_index` param, but ONLY when there's actually an index to give it.
+    """Issue #121 compat call (see preflight.helpers.detect_casting_needs_compat).
 
-    Several existing tests monkeypatch `execution_mod.detect_casting_needs`
-    with hand-written 3-positional-arg stubs `(code, casting_index, tree)`
-    that don't accept a 4th argument at all -- see
-    tests/test_issue40_casting_severity.py, tests/test_issue49_validate_only.py,
-    tests/test_diagnostic_report_reconstruction.py. Every one of those tests
-    also stubs `get_api_index()` to return None, so `api_idx` is None at
-    every one of their call sites. Omitting the `api_index` keyword entirely
-    when `api_idx` is None keeps those stubs' arity satisfied without
-    touching six test files, while still passing it through in the real
-    (non-test) path where callers actually hold an APIIndex -- functionally
-    identical either way, since `detect_casting_needs`'s own default for
-    that parameter is also None.
+    Passes THIS module's `detect_casting_needs` so tests that monkeypatch
+    `execution_mod.detect_casting_needs` still steer run_module.
     """
-    if api_idx is not None:
-        return detect_casting_needs(code, casting_index, code_tree, api_index=api_idx)
-    return detect_casting_needs(code, casting_index, code_tree)
+    return _pf_helpers.detect_casting_needs_compat(
+        code, casting_index, code_tree, api_idx, detect=detect_casting_needs)
 
 
-def _has_error_severity_casting_issue(issues: List[Dict[str, Any]]) -> bool:
-    """Issue #40 B-1 / #49 B-5: True if ANY casting issue is 'error' severity.
-
-    Shared predicate for the read-only warning-tier downgrade. A
-    known-pattern hit (or a genuine attribute typo merged in by
-    handle_run_module) is 'error'; an index-derived lookup with no
-    corroborating known pattern is 'warning'. handle_run_module (the real
-    gate) and _build_validate_only_checks (the dry-run preview) BOTH call
-    this -- do not reimplement the severity check at either call site, or
-    the two will drift apart again (issue #49 B-5).
-    """
-    return any((i.get("severity") == "error") for i in issues)
 
 
 def _compute_casting_decision(
@@ -2575,66 +2306,24 @@ def _compute_casting_decision(
     code_tree: Optional[ast.AST],
     api_idx: Any,
 ) -> Dict[str, Any]:
-    """Issue #39/#40 P1-2 (cycle 5): the SINGLE shared casting-decision
-    pipeline. Cycle 4's `handle_run_module` folded
-    `detect_interface_attribute_typos` into `casting_issues` and forced
-    `severity="error"` at its own call site; `_build_validate_only_checks`'s
-    Gate 5 (and the Tier-1 eval runner's own Gate 5) never called
-    `detect_interface_attribute_typos` at all. Only the has-error PREDICATE
-    (`_has_error_severity_casting_issue`) was shared -- sharing the
-    predicate but not the inputs is exactly what produced the P1-2 false
-    reassurance (`validate_only` said `passed: True` for code
-    `run_module` hard-rejects). Every caller that needs a casting
-    verdict -- `handle_run_module`, `_handle_validate_only`'s Gate 5, and
-    `tests/evals/preflight_runner.py`'s Gate 5 -- MUST go through this
-    function instead of calling `detect_casting_needs` +
-    `detect_interface_attribute_typos` separately.
+    """The single shared casting pipeline (see preflight.helpers).
 
-    Returns the same shape as `detect_casting_needs()`, with `casting_issues`
-    /`has_casting_issues`/`severity` updated to include any merged-in typo
-    issues, plus one new key:
-      - has_error_severity: bool -- the shared predicate's verdict, so
-        callers never re-derive it (and can't drift) either.
+    run_module's entry: passes THIS module's detector names so existing
+    monkeypatches of `execution_mod._detect_casting_needs_compat`,
+    `detect_interface_attribute_typos` and `detect_atomic_property_iteration`
+    keep steering run_module.
     """
-    casting_check = _detect_casting_needs_compat(code, casting_index, code_tree, api_idx)
-    typo_check = detect_interface_attribute_typos(code_tree, api_idx)
-    if typo_check["has_typos"]:
-        # Issue #39: a pure attribute typo (e.g. ILexDb.EntriesOC) doesn't
-        # exist on ANY interface, so detect_casting_needs' casting_index
-        # lookup silently misses it -- merge it into the same
-        # casting_issues list/reject path so it can't slip through as a
-        # "warning"-tier issue eligible for the read-only downgrade below.
-        casting_check["casting_issues"] = (
-            casting_check.get("casting_issues") or []
-        ) + typo_check["issues"]
-        casting_check["has_casting_issues"] = True
-        casting_check["severity"] = "error"
-    # Issue #313 (defense in depth): a casting advisory on a property the
-    # code ITERATES as an *OA/*RA atomic is the wrong diagnosis -- the
-    # atomic_property_iteration gate owns that line. Drop it here so no
-    # caller can surface "cast LexemeFormOA" for `for x in e.LexemeFormOA:`.
-    atomic_check = detect_atomic_property_iteration(code, code_tree)
-    if atomic_check["has_atomic_iteration"] and casting_check.get("casting_issues"):
-        _atomic_keys = {(f["property"], f["line"]) for f in atomic_check["findings"]}
-        kept = [
-            i for i in casting_check["casting_issues"]
-            if (i.get("property"), i.get("line")) not in _atomic_keys
-        ]
-        if len(kept) != len(casting_check["casting_issues"]):
-            casting_check["casting_issues"] = kept
-            casting_check["has_casting_issues"] = bool(kept)
-            casting_check["severity"] = "error" if kept else "none"
-    casting_check["has_error_severity"] = _has_error_severity_casting_issue(
-        casting_check.get("casting_issues") or []
+    return _pf_helpers.compute_casting_decision(
+        code, casting_index, code_tree, api_idx,
+        compat=_detect_casting_needs_compat,
+        detect_typos=detect_interface_attribute_typos,
+        detect_atomic=detect_atomic_property_iteration,
     )
-    return casting_check
 
 
 def _build_validate_only_checks(
     *,
     code: str,
-    code_tree: Optional[ast.AST],
-    syntax_error: Optional[SyntaxError],
     api_idx: Any,
     session_state_obj: Any,
     write_enabled: bool,
@@ -2644,439 +2333,38 @@ def _build_validate_only_checks(
     skip_module_check: bool,
     provenance_assessment: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Run every run_module preflight gate, in production order, WITHOUT
-    short-circuiting, except that a syntax failure blocks every AST-dependent
-    gate after it (per spec). This function IS the canonical gate list: each
-    gate appends one `checks[]` entry, so count the entries rather than
-    restating a number anywhere. The `# --- Gate N ---` labels below are
-    positional section names shared with tests/evals/preflight_runner.py (and
-    cross-referenced as e.g. "Gate 5" for casting); a gate inserted between
-    two others gets a letter suffix (3a, 3b2), one appended gets the next
-    number -- so the labels are not a count either.
+    """validate_only's view of the shared preflight run.
 
-    Side-effect free: does NOT call session_state_obj.record_auto_discovered_api
-    or any other mutating method -- discovery gates REPORT here, they never
-    mark entities as discovered (issue #49).
+    Runs `preflight()` (every gate, run_module's production order, no
+    short-circuit except a syntax failure) and renders the report's outcomes
+    into `checks[]`. The gate list itself lives in `preflight.gates.GATES`:
+    count entries there, not here. The session goes in as a read-only view, so
+    discovery gates REPORT and never record a discovery (issue #49).
 
-    Returns (checks, writeability) where `checks` is the ordered per-gate list
-    and `writeability` is the shared #49/#55 builder payload.
+    Returns (checks, writeability).
     """
-    checks: List[Dict[str, Any]] = []
-
-    # --- Gate 1: syntax ---
-    if syntax_error is not None:
-        checks.append({
-            "gate": "syntax",
-            "passed": False,
-            "issues": [{"line": syntax_error.lineno, "message": syntax_error.msg}],
-        })
-        # Stop: every later gate is skipped without a parse tree (per spec).
-        writeability = {
-            "is_mutating_script": False,
-            "mutations_detected": [],
-            "would_require": {"write_enabled": False, "project_lock": False},
-        }
-        return checks, writeability
-    checks.append({"gate": "syntax", "passed": True})
-
-    # --- Gate 2: server_state ---
-    server_health = validate_server_state()
-    if not server_health["is_healthy"]:
-        errors = [msg for sev, msg in server_health["issues"] if sev == "error"]
-        checks.append({"gate": "server_state", "passed": False, "issues": errors})
-    else:
-        checks.append({"gate": "server_state", "passed": True})
-
-    # --- Gate 3: partial_module_structure ---
-    if not skip_module_check:
-        partial_check = detect_partial_module_structure(code, code_tree)
-        if partial_check["is_partial_module"]:
-            # Same builder as the live gate (issue #303): combined with the
-            # unprotected-writes requirement when both apply.
-            rejection = build_partial_module_rejection(
-                partial_check, certify_script_readonly(code, api_idx, code_tree),
-                code, code_tree,
-            )
-            _partial_check_entry = {
-                "gate": "partial_module_structure",
-                "passed": False,
-                "issues": [rejection["message"]],
-                "missing_elements": partial_check.get("missing_elements"),
-                "suggested_scaffold": partial_check["suggested_scaffold"],
-                "also_unprotected_writes": rejection["also_unprotected_writes"],
-                "mutations_found": rejection["mutations_found"],
-                "next_steps": rejection["next_steps"],
-            }
-            _partial_check_entry.update(_partial_module_auto_fix_fields(rejection))
-            checks.append(_partial_check_entry)
-        elif partial_check["is_main_wrapped_snippet"]:
-            # Issue #303: runs as a snippet; the live gate warns, not rejects.
-            checks.append({
-                "gate": "partial_module_structure",
-                "passed": True,
-                "advisory": partial_check["advisory"],
-                "suggested_scaffold": partial_check["suggested_scaffold"],
-            })
-        else:
-            checks.append({"gate": "partial_module_structure", "passed": True})
-    else:
-        checks.append({"gate": "partial_module_structure", "passed": True, "note": "skipped (skip_module_check=True)"})
-
-    # --- Gate 3a: top_level_main_invocation (issue #279) ---
-    top_level_main_check = detect_top_level_main_invocation(code, code_tree)
-    if top_level_main_check["has_top_level_main_call"]:
-        if write_enabled:
-            checks.append({
-                "gate": "top_level_main_invocation",
-                "passed": False,
-                "issues": [top_level_main_check["message"]],
-                "call_lines": top_level_main_check["call_lines"],
-            })
-        else:
-            checks.append({
-                "gate": "top_level_main_invocation",
-                "passed": True,
-                "advisory": top_level_main_check["message"],
-                "call_lines": top_level_main_check["call_lines"],
-            })
-    else:
-        checks.append({"gate": "top_level_main_invocation", "passed": True})
-
-    # --- Gate 3a2: unknown_import (issue #305) ---
-    unknown_import_check = detect_unknown_flexicon_imports(code_tree, api_idx)
-    if unknown_import_check["has_unknown"]:
-        checks.append({
-            "gate": "unknown_import",
-            "passed": False,
-            "issues": unknown_import_check["issues"],
-            "did_you_mean": unknown_import_check["did_you_mean"],
-        })
-    else:
-        checks.append({"gate": "unknown_import", "passed": True})
-
-    # --- Gate 3b: deprecated_member (curated_deprecations.py) ---
-    # Same detector + message builder handle_run_module uses; hard-rejects
-    # there on read-only and write-enabled runs alike.
-    deprecated_check = detect_deprecated_members(code, code_tree)
-    if deprecated_check["has_deprecated"]:
-        rejection = build_deprecated_member_rejection(deprecated_check)
-        checks.append({
-            "gate": "deprecated_member",
-            "passed": False,
-            "issues": deprecated_check["findings"],
-            "message": rejection["message"],
-            "next_steps": rejection["next_steps"],
-        })
-    else:
-        checks.append({"gate": "deprecated_member", "passed": True})
-
-    # --- Gate 3b2: atomic_property_iteration (issue #313) ---
-    # Same detector handle_run_module uses; hard-rejects there on read-only
-    # and write-enabled runs alike (a guaranteed "not iterable" TypeError).
-    atomic_iteration_check = detect_atomic_property_iteration(code, code_tree)
-    if atomic_iteration_check["has_atomic_iteration"]:
-        checks.append({
-            "gate": "atomic_property_iteration",
-            "passed": False,
-            "issues": atomic_iteration_check["findings"],
-            "message": atomic_iteration_check["message"],
-            "next_steps": atomic_iteration_check["next_steps"],
-        })
-    else:
-        checks.append({"gate": "atomic_property_iteration", "passed": True})
-
-    # --- Gate 3c: reflection_bypass (issue #277) ---
-    # Same detector + refusal rule handle_run_module uses (reject on write
-    # runs only). The preview must agree with execution: without this gate a
-    # write script using reflection previews `validated` and then refuses at
-    # the live gate. Mirrors production order (deprecated -> reflection).
-    reflection_check = detect_reflection_bypass(code, code_tree)
-    if reflection_check["has_reflection_bypass"] and write_enabled:
-        rejection = build_reflection_bypass_rejection(reflection_check)
-        checks.append({
-            "gate": "reflection_bypass",
-            "passed": False,
-            "issues": reflection_check["findings"],
-            "message": rejection["message"],
-            "next_steps": rejection["next_steps"],
-        })
-    elif reflection_check["has_reflection_bypass"]:
-        checks.append({
-            "gate": "reflection_bypass",
-            "passed": True,
-            "advisory": (
-                "reflection present, but the live gate refuses reflection "
-                "only on write runs -- a read-only run_module would proceed "
-                "without rejecting"
-            ),
-            "findings": reflection_check["findings"],
-        })
-    else:
-        checks.append({"gate": "reflection_bypass", "passed": True})
-
-    # --- Gate 4: unprotected_writes (also feeds the writeability builder) ---
-    cud_info = detect_cud_operations(code)
-    cert = certify_script_readonly(code, api_idx, code_tree)
-    if not cert["is_certified_readonly"]:
-        guidance = get_unprotected_write_guidance(cert, code, code_tree)
-        checks.append({
-            "gate": "unprotected_writes",
-            "passed": False,
-            "issues": guidance.get("mutations_found", []),
-            "guidance": guidance,
-        })
-    else:
-        checks.append({"gate": "unprotected_writes", "passed": True})
-
-    # --- Gate 5: casting ---
-    # Issue #39/#40 P1-2 (cycle 5): route through the SAME shared pipeline
-    # handle_run_module uses (_compute_casting_decision), not just the same
-    # PREDICATE. Cycle 4 shared only `_has_error_severity_casting_issue` and
-    # never called detect_interface_attribute_typos here at all, so a pure
-    # attribute typo (e.g. ILexDb.EntriesOC) was invisible to validate_only
-    # even though it hard-rejects in the real run_module call -- a false
-    # "passed: True" reassurance for the whole #39 typo class.
-    casting_index = getattr(api_idx, "casting_index", None) if api_idx else None
-    casting_check = _compute_casting_decision(code, casting_index, code_tree, api_idx)
-    if casting_check["has_casting_issues"]:
-        issues = casting_check["casting_issues"]
-        # Issue #49 B-5: this verdict must agree with what handle_run_module
-        # would actually do for the same code and write_enabled value -- a
-        # dry-run validator that disagrees with the real gate teaches users
-        # to ignore it (issue #40). Reuse the SAME predicate result the real
-        # gate uses (see _has_error_severity_casting_issue, computed once
-        # inside _compute_casting_decision) rather than keying on
-        # has_casting_issues alone. Issues are still fully reported either
-        # way; only the pass/fail verdict is affected.
-        _has_error = casting_check["has_error_severity"]
-        _downgraded = (not write_enabled) and not _has_error
-        check_entry = {
-            "gate": "casting",
-            "passed": _downgraded,
-            "issues": issues,
-            "severity": casting_check.get("severity"),
-        }
-        if _downgraded:
-            check_entry["note"] = (
-                "read-only run; only warning-tier casting issues -- "
-                "run_module would proceed without rejecting (issue #40 B-1)"
-            )
-        checks.append(check_entry)
-    else:
-        checks.append({"gate": "casting", "passed": True})
-
-    # --- Gates 6+7: API discovery (REPORT ONLY -- no session mutation) ---
-    _skip_discovery_gates = should_skip_discovery_gates(
-        skip_api_check=skip_api_check,
-        provenance_existing=provenance_existing,
-    )
-    if _skip_discovery_gates:
-        _skip_note = discovery_gate_skip_note(
+    report = preflight(
+        PreflightRequest(
+            code=code,
+            write_enabled=write_enabled,
+            api_mode=api_mode,
             skip_api_check=skip_api_check,
             provenance_existing=provenance_existing,
-        )
-        checks.append({"gate": "api_discovery_required", "passed": True, "note": _skip_note})
-        checks.append({"gate": "undiscovered_entity", "passed": True, "note": _skip_note})
-    else:
-        no_prior_discovery = len(session_state_obj.get_discovered_apis()) == 0
-        if no_prior_discovery and write_enabled:
-            discovery_copy = _api_discovery_required_copy(
-                session_state_obj, has_inline_discovery=False
-            )
-            _revocation_entry: Dict[str, Any] = {
-                "gate": "api_discovery_required",
-                "passed": False,
-                "issues": [discovery_copy["log_summary"]],
-            }
-            if provenance_assessment is not None:
-                # S-P1-3 revocation diagnostic: name the match and its delta
-                # so a blocked caller can see why without re-running the
-                # matcher by hand.
-                _revocation_entry["existing_source_revocation"] = provenance_assessment
-                _revocation_entry["issues"].append(
-                    _recipes_module().existing_source_revocation_summary(
-                        provenance_assessment
-                    )
-                )
-            checks.append(_revocation_entry)
-        else:
-            checks.append({"gate": "api_discovery_required", "passed": True})
-
-        undiscovered_check = detect_undiscovered_entities(code_tree, session_state_obj, api_idx)
-        if undiscovered_check["has_undiscovered"]:
-            _undiscovered_list = undiscovered_check.get("undiscovered") or []
-            if write_enabled:
-                checks.append({
-                    "gate": "undiscovered_entity",
-                    "passed": False,
-                    "issues": _undiscovered_list,
-                })
-            else:
-                # READ-ONLY: predict the real run's outcome (#47, #80) via the
-                # shared pure helper -- no discovery recorded, no inline docs.
-                _would_grant, _would_remain = _plan_read_only_auto_discovery(
-                    _undiscovered_list, session_state_obj, api_idx
-                )
-                if not _would_remain:
-                    _entry: Dict[str, Any] = {"gate": "undiscovered_entity", "passed": True}
-                    if _would_grant:
-                        _entry["note"] = (
-                            "read-only run; the real run would auto-discover "
-                            f"{', '.join(_would_grant)} and run (issue #47) -- "
-                            "validate-only records nothing"
-                        )
-                    checks.append(_entry)
-                else:
-                    checks.append({
-                        "gate": "undiscovered_entity",
-                        "passed": False,
-                        "issues": _would_remain,
-                        "note": (
-                            "read-only run; the real run would redirect to discovery "
-                            f"for {', '.join(_would_remain)} rather than run your code "
-                            "(issue #80)"
-                        ),
-                    })
-        else:
-            checks.append({"gate": "undiscovered_entity", "passed": True})
-
-    # --- Gate 8: undefined_variables ---
-    undefined_check = detect_undefined_variables(code, code_tree)
-    if undefined_check["has_undefined"]:
-        checks.append({
-            "gate": "undefined_variables",
-            "passed": False,
-            "issues": undefined_check.get("undefined_vars") or [],
-        })
-    else:
-        checks.append({"gate": "undefined_variables", "passed": True})
-
-    # --- Gate 9: missing_imports ---
-    missing_ops_check = detect_missing_operations_imports(code, api_mode)
-    if missing_ops_check["has_missing"]:
-        checks.append({
-            "gate": "missing_imports",
-            "passed": False,
-            "issues": missing_ops_check.get("missing_imports") or [],
-        })
-    else:
-        checks.append({"gate": "missing_imports", "passed": True})
-
-    # --- Gate 10: wrong_library_imports ---
-    wrong_imports_check = detect_wrong_library_imports(code, api_mode)
-    if wrong_imports_check["has_wrong_imports"]:
-        checks.append({
-            "gate": "wrong_library_imports",
-            "passed": False,
-            "issues": wrong_imports_check.get("wrong_imports") or [],
-        })
-    else:
-        checks.append({"gate": "wrong_library_imports", "passed": True})
-
-    # --- Gate 11: invalid_api_chain ---
-    chain_check = _defer_chain_method_issues_to_unknown_method(
-        detect_invalid_project_chains(code_tree, api_idx), code_tree, api_idx
-    )
-    if chain_check["has_invalid"]:
-        checks.append({
-            "gate": "invalid_api_chain",
-            "passed": False,
-            "issues": chain_check.get("issues") or [],
-        })
-    else:
-        checks.append({"gate": "invalid_api_chain", "passed": True})
-
-    # --- Gate 12: unknown_method (issue #306; appended after Gate 11) ---
-    unknown_method_check = detect_unknown_operations_methods(code_tree, api_idx)
-    if unknown_method_check["has_unknown"]:
-        checks.append({
-            "gate": "unknown_method",
-            "passed": False,
-            "issues": unknown_method_check.get("issues") or [],
-        })
-    else:
-        checks.append({"gate": "unknown_method", "passed": True})
-
-    # --- Gate 13: nested_unit_of_work (appended after Gate 12) ---
-    # Write-only, hard reject: mirrors the real run's `if write_enabled:`
-    # gate. A read-only run opens no UnitOfWork, so nothing can nest.
-    nested_uow_check = (
-        detect_nested_unit_of_work(code, code_tree)
-        if write_enabled else {"has_nested_uow_risk": False}
-    )
-    if nested_uow_check["has_nested_uow_risk"]:
-        checks.append({
-            "gate": "nested_unit_of_work",
-            "passed": False,
-            "issues": nested_uow_check.get("constructs") or [],
-        })
-    else:
-        checks.append({"gate": "nested_unit_of_work", "passed": True})
-
-    # --- Gate 14: hvo_literal_write_risk (appended after Gate 13) ---
-    # Same detector and severity split as the real run (#103): a write run
-    # is rejected, a read-only run passes with a warning note.
-    hvo_literal_check = detect_hvo_literal_args(code, code_tree, api_idx)
-    if hvo_literal_check["has_hvo_literal_risk"]:
-        _hvo_entry: Dict[str, Any] = {
-            "gate": "hvo_literal_write_risk",
-            "passed": not write_enabled,
-        }
-        if write_enabled:
-            _hvo_entry["issues"] = hvo_literal_check["findings"]
-        else:
-            _hvo_entry["note"] = (
-                "[hvo stability] integer literal passed to an hvo-accepting "
-                "parameter; a write-enabled run would be rejected. "
-                + "; ".join(
-                    f"line {f['line']}: {f['detail']}"
-                    for f in hvo_literal_check["findings"][:5]
-                )
-            )
-        checks.append(_hvo_entry)
-    else:
-        checks.append({"gate": "hvo_literal_write_risk", "passed": True})
-
-    # --- Gate 15: raw_addcustomfield_write_risk (appended after Gate 14) ---
-    addcustomfield_check = detect_raw_addcustomfield_risk(code, code_tree)
-    if addcustomfield_check["has_raw_addcustomfield_risk"]:
-        _acf_entry: Dict[str, Any] = {
-            "gate": "raw_addcustomfield_write_risk",
-            "passed": not write_enabled,
-        }
-        if write_enabled:
-            _acf_entry["issues"] = addcustomfield_check["findings"]
-        else:
-            _acf_entry["note"] = (
-                "[raw AddCustomField] raw IFwMetaDataCacheManaged.AddCustomField "
-                "bypasses flexicon schema guards (issue #70); a write-enabled "
-                "run would be rejected. "
-                + "; ".join(
-                    f"line {f['line']}: {f['detail']}"
-                    for f in addcustomfield_check["findings"][:5]
-                )
-            )
-        checks.append(_acf_entry)
-    else:
-        checks.append({"gate": "raw_addcustomfield_write_risk", "passed": True})
-
-    # --- Gate 16: getall_unsafe_idiom (appended after Gate 15) ---
-    # Advisory only, exactly as the real run: never rejects (passed is always
-    # True) and reports nothing at all when the detector is silent
-    # (flexicon mode, or no unsafe idiom found).
-    getall_check = detect_getall_unsafe_idiom(code_tree, api_mode, api_idx)
-    if getall_check["has_unsafe_idiom"]:
-        checks.append({
-            "gate": "getall_unsafe_idiom",
-            "passed": True,
-            "note": (
-                "[GetAll() container contract] "
-                + getall_check["suggestion"]
+            skip_module_check=skip_module_check,
+            provenance_assessment=provenance_assessment,
+        ),
+        PreflightEnv(
+            api_index=api_idx,
+            session=ReadOnlySession(session_state_obj),
+            # Late-bound so tests that patch this module's health/undo reads
+            # steer validate_only exactly as they steer run_module.
+            host=LiveHost(
+                health=lambda: validate_server_state(),
+                undoable=lambda: _probe_undoable_capability(),
             ),
-        })
-
-    writeability = build_writeability_payload(code, api_idx, code_tree, cud_info=cud_info, cert=cert)
-    return checks, writeability
+        ),
+    )
+    return report.checks(), report.writeability()
 
 
 _RUNNER_PEER_GUARD_LINE = "PEER_SCHEMA_GUARD = 'off'\n"
@@ -3211,19 +2499,19 @@ async def _handle_validate_only(
 ) -> list[TextContent]:
     """Issue #49: run the full preflight + a read-only lock probe, then STOP.
 
-    The gate list lives in _build_validate_only_checks (one `checks[]` entry
-    per gate); do not restate its count here.
+    The gate list lives in preflight.gates.GATES (one `checks[]` entry per
+    gate); do not restate its count here.
 
     Never opens the project, never spawns the subprocess. Reports ALL faults
     in one response (no short-circuit except syntax_error, which blocks the
     AST-dependent gates after it).
     """
+    # Parsed here only for the exclusive-access report below; the gates parse
+    # for themselves (a syntax failure is preflight's syntax outcome).
     try:
         code_tree: Optional[ast.AST] = ast.parse(code)
-        syntax_error: Optional[SyntaxError] = None
-    except SyntaxError as e:
+    except SyntaxError:
         code_tree = None
-        syntax_error = e
 
     api_idx = get_api_index()
     _source_existing = args.get("source", "authored") == "existing"
@@ -3234,8 +2522,6 @@ async def _handle_validate_only(
     )
     checks, writeability = _build_validate_only_checks(
         code=code,
-        code_tree=code_tree,
-        syntax_error=syntax_error,
         api_idx=api_idx,
         session_state_obj=session_state,
         write_enabled=write_enabled,
@@ -3802,38 +3088,10 @@ def _defer_chain_method_issues_to_unknown_method(
     code_tree: Optional[ast.AST],
     api_idx: Any,
 ) -> Dict[str, Any]:
-    """Drop `kind == "method"` chain issues the unknown_method gate also reports.
-
-    Issue #306: a direct TryWord call on `project.Parser` is both an invalid_api_chain
-    method issue (when difflib finds a close-enough name) and an
-    unknown_method call, while the aliased `p.TryWord(...)` is only the
-    latter. Leaving the shared ones to unknown_method makes the direct and
-    aliased forms answer with the same code. Applied AFTER the typo auto-fix
-    (issue #46), so auto-correction of high-confidence typos is unchanged.
-    Issues the unknown_method gate does not cover (accessor typos, non-call
-    references) are kept.
-    """
-    if not chain_check.get("has_invalid"):
-        return chain_check
-    covered = {
-        (i["lineno"], i["method"])
-        for i in detect_unknown_operations_methods(code_tree, api_idx).get("issues", [])
-    }
-    if not covered:
-        return chain_check
-    kept = [
-        i for i in chain_check.get("issues", [])
-        if not (i.get("kind") == "method" and (i.get("lineno"), i.get("typo_attr")) in covered)
-    ]
-    if len(kept) == len(chain_check.get("issues", [])):
-        return chain_check
-    if not kept:
-        return {"has_invalid": False, "issues": []}
-    return {
-        "has_invalid": any(i.get("blocking", True) for i in kept),
-        "issues": kept,
-        "suggestion": " ".join(i["suggestion"] for i in kept),
-    }
+    """Issue #306 deferral (see preflight.helpers); run_module's entry, which
+    passes THIS module's `detect_unknown_operations_methods`."""
+    return _pf_helpers.defer_chain_method_issues_to_unknown_method(
+        chain_check, code_tree, api_idx, detect_unknown=detect_unknown_operations_methods)
 
 
 def _typo_fix_introduces_unprotected_write(patched_code: str, api_idx: Any) -> bool:

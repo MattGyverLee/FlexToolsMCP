@@ -16,11 +16,11 @@ Now:
   bare snippets and shows a bare-snippet fix.
 """
 
-import ast
 import asyncio
 import json
 
 from flextoolsmcp.server.handlers import execution as execution_mod
+from flextoolsmcp.server.preflight import gates as pf_gates
 from flextoolsmcp.server.validators import (
     build_partial_module_rejection,
     detect_partial_module_structure,
@@ -188,11 +188,9 @@ class TestUnprotectedWriteGuidance:
 # ---------------------------------------------------------------------------
 
 def _validate_only_gate(code, monkeypatch, cert=READONLY_CERT):
-    monkeypatch.setattr(execution_mod, "certify_script_readonly", lambda c, i, t: cert)
+    monkeypatch.setattr(pf_gates, "certify_script_readonly", lambda c, i, t: cert)
     checks = execution_mod._build_validate_only_checks(
         code=code,
-        code_tree=ast.parse(code),
-        syntax_error=None,
         api_idx=None,
         session_state_obj=object(),
         write_enabled=False,

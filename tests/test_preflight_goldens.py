@@ -38,22 +38,20 @@ import pytest
 from flextoolsmcp.server import project_discovery
 from flextoolsmcp.server.handlers import execution as execution_mod
 from preflight_pin_support import (
+    ACF_MODULE,
+    CASTING_FIXABLE_THEN_UNDEFINED,
+    HVO_AND_ACF_MODULE,
+    HVO_MODULE,
     PinIndex,
+    _CLEAN_MODULE,
+    _FakeIndex,
+    _MAIN_WRAPPED_SNIPPET,
+    _POS_MODULE,
     fresh_session,
     install_env,
     install_fake_flexicon_surface,
     raw_text,
     run_module,
-)
-from test_preflight_parity import (
-    ACF_MODULE,
-    CASTING_FIXABLE_THEN_UNDEFINED,
-    HVO_AND_ACF_MODULE,
-    HVO_MODULE,
-    _CLEAN_MODULE,
-    _MAIN_WRAPPED_SNIPPET,
-    _POS_MODULE,
-    _FakeIndex,
 )
 
 GOLDEN_DIR = Path(__file__).parent / "golden" / "preflight"

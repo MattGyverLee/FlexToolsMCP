@@ -333,8 +333,6 @@ class TestRunModule:
 
         checks, _w = execution_mod._build_validate_only_checks(
             code=code,
-            code_tree=ast.parse(code),
-            syntax_error=None,
             api_idx=IDX,
             session_state_obj=_Session(),
             write_enabled=False,

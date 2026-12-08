@@ -105,22 +105,32 @@ def should_skip_discovery_gates(
     *,
     skip_api_check: bool = False,
     provenance_existing: bool = False,
+    stateless: Optional[bool] = None,
 ) -> bool:
-    """Whether api_discovery_required and undiscovered_entity gates are bypassed."""
-    return skip_api_check or provenance_existing or is_stateless_client_mode()
+    """Whether api_discovery_required and undiscovered_entity gates are bypassed.
+
+    `stateless` is the stateless-client reading; None reads the environment.
+    The shared preflight module passes its HostProbe's answer.
+    """
+    if stateless is None:
+        stateless = is_stateless_client_mode()
+    return skip_api_check or provenance_existing or stateless
 
 
 def discovery_gate_skip_note(
     *,
     skip_api_check: bool = False,
     provenance_existing: bool = False,
+    stateless: Optional[bool] = None,
 ) -> str:
     """Human-readable reason string for skipped discovery gates (checks[] note)."""
+    if stateless is None:
+        stateless = is_stateless_client_mode()
     if skip_api_check:
         return "skipped (skip_api_check)"
     if provenance_existing:
         return "skipped (source=existing)"
-    if is_stateless_client_mode():
+    if stateless:
         return "skipped (FLEXTOOLS_STATELESS=1)"
     return "skipped"
 

@@ -1,5 +1,32 @@
 # Project Status
 
+### UPDATE 2026-12-08 -- arch-deepening cycle 18 synthesized: #488 landed (3d74da3, refs #488), #490 landed and closed (0177167); find_examples failure diagnosed; cycle 19 = verify + QC of #488/#490, #489 in a worktree -- `in_progress`
+
+- **find_examples failure is a test-isolation bug, not environmental.**
+  The test never loads the API index, so it only passes when an earlier test
+  in the same process has called `kernel.set_api_index()`. Chunked suite runs
+  break that order. Fix is test-side only and goes into #491's scope (its
+  criterion is a green full suite). Report:
+  `specs/arch-deepening-2026-12/reviews/cycle18-find-examples-lex-verification.md`.
+- **#488 landed** (3d74da3, `refs #488`, still OPEN). Programmer live e2e
+  4/0 on Target, 252 -> 252, 0 `TEST_`. The mock run predates two issue313
+  fixes and 3 added tests, so cycle 19 re-runs it. Report:
+  `specs/arch-deepening-2026-12/reviews/cycle18-488-lex-programmer.md`.
+- **#490 landed and closed** (0177167). tests/evals only, no corpus change.
+  Report: `specs/arch-deepening-2026-12/reviews/cycle18-490-lex-programmer.md`.
+- **Cycle 19, in parallel:**
+  - lex-verification of #488 in the primary checkout: live e2e on Target
+    (P-A3 + P-A2) with `FLEXLIBS_REQUIRE_LIVE=1`, a fresh full non-flex
+    suite in chunks under 4 minutes, goldens x2, timing, and a mutation
+    spot-check of 5 retargeted test files.
+  - lex-qc of #488 + #490 (static), focused on the auto-fix safety property
+    (a fix can never reach or reclassify a write run).
+  - #489 lex-programmer in worktree `.claude/worktrees/arch-1b-5-vo-autofix`,
+    mock only, local commit only (no push until cycle 19 is synthesized).
+- **Next pickup:** synthesize cycle 19. If #488 passes, close #488, then let
+  #489 rebase and push, verify #489 (incl. the live validate_only test), then
+  #491, then T040.9 review.
+
 ### UPDATE 2026-12-08 -- arch-deepening cycle 17 synthesized: #487 verified (PASS) and QC PASS 88/100; cycle 18 = find_examples diagnosis, then #488 + #490 in parallel -- `in_progress`
 
 - **#487 (747ad35) is verified.** Report:

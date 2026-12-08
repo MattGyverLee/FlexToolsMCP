@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 18,
+  "last_cycle": 19,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -53,7 +53,8 @@
     "T040.3",
     "T040.3b",
     "T040.3c",
-    "T040.4"
+    "T040.4",
+    "T040.7"
   ],
   "gate_labels_1a": {
     "13": "nested_unit_of_work",
@@ -62,8 +63,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "cycle 18 synthesized: find_examples diagnosis recorded; #488 landed (refs #488) and #490 landed",
-  "next_entry": "Synthesize cycle 18 (reviews/cycle18-find-examples-lex-verification.md, cycle18-488-lex-programmer.md, cycle18-490-lex-programmer.md; check each exists). Then cycle 19: lex-verification (live P-A3 + P-A2 on Target with FLEXLIBS_REQUIRE_LIVE=1, full non-flex suite in <4 min chunks, goldens x2, timing) + lex-qc of #488 (and #490 if landed). Close #488 after verification PASS. Then #489, then #491, then T040.9.",
+  "next_checkpoint": "cycle 19 synthesized: #488 verified + QC (with #490); #489 committed locally in worktree",
+  "next_entry": "Synthesize cycle 19 (reviews/cycle19-488-lex-verification.md, cycle19-488-490-lex-qc.md, cycle19-489-lex-programmer.md; check each exists). If #488 PASS with no P0/P1: close #488, mark T040.5, let #489 rebase onto origin/main and push (closes #489), then verify #489 in the primary checkout (P-A2 live). Then #491 (incl. find_examples fixture fix), then T040.9.",
   "grill_order": [
     "1a",
     "4",
@@ -134,10 +135,10 @@
     }
   },
   "in_flight": {
-    "cycle18": {
-      "find-examples-diag": "lex-verification: run tests/test_find_examples_success_envelope.py alone in primary checkout, capture error payload -> reviews/cycle18-find-examples-lex-verification.md (runs BEFORE #488 edits src)",
-      "T040.5": "#488 lex-programmer, primary checkout, write path, live gate on Target; commit refs #488 -> reviews/cycle18-488-lex-programmer.md",
-      "T040.7": "#490 lex-programmer, worktree .claude/worktrees/arch-1b-6-evals, tests/evals/ only, closes #490 -> reviews/cycle18-490-lex-programmer.md"
+    "cycle19": {
+      "verify-488": "lex-verification, primary checkout: live e2e Target FLEXLIBS_REQUIRE_LIVE=1, fresh full non-flex suite <4 min chunks, goldens x2, timing, mutation spot-check of 5 retargeted files -> reviews/cycle19-488-lex-verification.md",
+      "qc-488-490": "lex-qc static -> reviews/cycle19-488-490-lex-qc.md (scribe)",
+      "T040.6": "#489 lex-programmer, worktree .claude/worktrees/arch-1b-5-vo-autofix (branch arch/1b-5-vo-autofix), mock only, LOCAL COMMIT ONLY -> reviews/cycle19-489-lex-programmer.md"
     }
   },
   "landed": {
@@ -145,7 +146,9 @@
     "486": "3bc655b",
     "492": "9d2a031 (cycle 14; live 4/0 on Target; cycle 15 QC PASS 88/100, no P0/P1)",
     "487": "747ad35 (closes #487; pre-rebase non-flex 6008/0 in parts; post-rebase targeted reruns only)",
-    "492_p2": "062f315 (T040.3c, refs #492; mock 22; live 4/0 on Target; 252->252, 0 TEST_)"
+    "492_p2": "062f315 (T040.3c, refs #492; mock 22; live 4/0 on Target; 252->252, 0 TEST_)",
+    "488": "3d74da3 (refs #488, OPEN until cycle 19 verification; report commit 4aba524; trailer Sonnet 5.5 accepted)",
+    "490": "0177167 (closes #490, CLOSED; tests/evals only; no corpus change)"
   },
   "live_target": {
     "entries_observed": 252,
@@ -162,7 +165,8 @@
       "to_488": "P2-1 stateless= port; P2-2 hvo/acf wording = run_module's; P2-6 ADR phasing",
       "to_489": "P2-4 changes-nothing test over write mode + cache check",
       "to_491": "P2-3 ReadOnlySession docstring; P2-5 warn verdict looseness / tautological test"
-    }
+    },
+    "from_490": "no corpus entries for reflection_bypass/nested_uow/hvo/addcustomfield gates -> #491 candidate"
   },
   "decisions_cycle13": {
     "verdict": "PASS (verification) / CONDITIONAL (QC 84/100, no P0)",
@@ -174,6 +178,6 @@
     "487": "cycle 17 PASS (live 4/0, mock 6013/1 skip/1 env fail); QC PASS 88/100"
   },
   "known_failures": {
-    "test_find_examples_success_envelope": "environmental (fails alone and at 747ad35~1; no src/test/conftest change since 425959a except 747ad35); diagnosis cycle 18; suite bar = no new failures over 6013 + this one"
+    "test_find_examples_success_envelope": "test-isolation bug (cycle 18 diagnosis): test never loads the API index; passes only when an earlier test in-process called kernel.set_api_index(). Chunk boundaries trigger it. Fix test-side in #491 scope. Suite bar until then: no new failures over this one; any other new failure must be rerun alone and with its predecessor."
   }
 }

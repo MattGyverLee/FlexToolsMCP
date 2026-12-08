@@ -559,13 +559,45 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         diagnosis). Carries #487 QC P2-1/2/6. Commit `refs #488`; close after
         cycle 19 lex-verification (criterion requires its evidence).
         Suite bar: no new failures over 6013 passed + 1 known failure.
-  - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488)
-  - [ ] T040.7 #490 1b/6 evals runner on module (blk #487; NOT parallel with
+        LANDED 3d74da3 (refs #488; report reviews/cycle18-488-lex-programmer.md,
+        commit 4aba524). Programmer: live e2e 4/0 on Target, 252 -> 252, 0
+        `TEST_`; mock 6013 / 1 skip / 1 known failure, BUT two issue313 fixes
+        and 3 tests came after that run and the chunks ran 3 lanes at 4-7 min,
+        so cycle 19 re-runs the full suite fresh on HEAD. 29 test files were
+        retargeted from execution_mod to the preflight modules; only the new
+        autofix tests had red demos, so cycle 19 mutation-spot-checks 5 of the
+        retargeted files. Deviations for QC: typo fix also fires when the
+        first reject is unknown_method; cert/cud_info/is_mutating_script come
+        from the patched code after a read-only fix; session.summary() on
+        every reject; issue313 expectation changed; issue80/82 source scans
+        rewritten as behavioural tests. Trailer "Claude Sonnet 5.5" accepted
+        (#485 precedent; no force-push). Cycle 19 = lex-verification + lex-qc
+        (with #490). Close #488 after verification PASS.
+  - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488). Dispatched cycle 19
+        in worktree `.claude/worktrees/arch-1b-5-vo-autofix` (branch
+        `arch/1b-5-vo-autofix`), mock only, never `requires_flex`. Carries
+        #487 QC P2-4. COMMITS LOCALLY ONLY; does not push until cycle 19 is
+        synthesized (a #488 QC P0/P1 in autofix.py would collide). Its live
+        criterion (P-A2 validate_only test) is run by the next verification in
+        the primary checkout.
+  - [x] T040.7 #490 1b/6 evals runner on module (blk #487; NOT parallel with
         #487, because it calls preflight(), which #487 creates)
         Dispatched cycle 18 in worktree `.claude/worktrees/arch-1b-6-evals`
         (mock only, `tests/evals/` only; stop and report if src is needed;
         rebase onto origin/main before pushing).
-  - [ ] T040.8 #491 1b/7 contract + cleanup (blk #488 #489 #490)
+        LANDED 0177167 (closes #490, CLOSED; report
+        reviews/cycle18-490-lex-programmer.md): tests/evals only, no corpus
+        change; evals 45 passed / 3 skipped. Gate name -> error code map lives
+        in the runner (QC checks it is not a second chain). No corpus entries
+        for the 4 new gates: P2 candidate for #491. QC'd in cycle 19.
+  - [ ] T040.8 #491 1b/7 contract + cleanup (blk #488 #489 #490). Scope adds
+        the find_examples fixture fix (cycle 18 diagnosis,
+        reviews/cycle18-find-examples-lex-verification.md: test-isolation bug,
+        the test never loads the API index, so it fails whenever a chunk
+        boundary drops its predecessor; fix = load the index in a fixture that
+        restores the previous value, as tests/test_catalog_list_envelope.py
+        does). Needed because #491's criterion is "full non-flex suite
+        passes". This is not the #481 triage (pending with the user).
   - [ ] T040.9 1b review: lex-qc + /code-review, lex-domain, lex-author;
         lex-synthesis; lex-lead approval
 - [ ] T050 [B] 7 library-registry (grilled 2026-12-03; decisions in CAMPAIGN.md

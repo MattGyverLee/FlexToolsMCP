@@ -1,0 +1,74 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "unknown_method",
+  "message": "'TryWord' is not a method on ParserOperations (project.Parser.TryWord, line 1). Did you mean: TraceWordXml, ParseWord, ParseWordXml? If the method is new in your installed flexicon version, the API index may be stale: run `python -m flextoolsmcp.refresh` (or `flextools-mcp-refresh`), restart the MCP server, and re-run.",
+  "issues": [
+    {
+      "class": "ParserOperations",
+      "method": "TryWord",
+      "expr": "project.Parser.TryWord",
+      "lineno": 1,
+      "col_offset": 0,
+      "did_you_mean": [
+        "TraceWordXml",
+        "ParseWord",
+        "ParseWordXml"
+      ],
+      "available_methods": [
+        "MoveUp",
+        "ParseWord",
+        "ParseWordXml",
+        "TraceWordXml"
+      ],
+      "suggestion": "'TryWord' is not a method on ParserOperations (project.Parser.TryWord, line 1). Did you mean: TraceWordXml, ParseWord, ParseWordXml?"
+    }
+  ],
+  "did_you_mean": [
+    "TraceWordXml",
+    "ParseWord",
+    "ParseWordXml"
+  ],
+  "next_steps": [
+    "Line 1: replace TryWord with one of TraceWordXml, ParseWord, ParseWordXml (check the signature with flextools_get_object_api(\"ParserOperations\")).",
+    "Do not add an `if modifyAllowed:` guard for this -- the method is not in the API index, so a guard does not change this rejection.",
+    "If the method is new in your installed flexicon version, the API index may be stale: run `python -m flextoolsmcp.refresh` (or `flextools-mcp-refresh`), restart the MCP server, and re-run."
+  ],
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "unknown_method",
+    "message": "'TryWord' is not a method on ParserOperations (project.Parser.TryWord, line 1). Did you mean: TraceWordXml, ParseWord, ParseWordXml? If the method is new in your installed flexicon version, the API index may be stale: run `python -m flextoolsmcp.refresh` (or `flextools-mcp-refresh`), restart the MCP server, and re-run.",
+    "issues": [
+      {
+        "class": "ParserOperations",
+        "method": "TryWord",
+        "expr": "project.Parser.TryWord",
+        "lineno": 1,
+        "col_offset": 0,
+        "did_you_mean": [
+          "TraceWordXml",
+          "ParseWord",
+          "ParseWordXml"
+        ],
+        "available_methods": [
+          "MoveUp",
+          "ParseWord",
+          "ParseWordXml",
+          "TraceWordXml"
+        ],
+        "suggestion": "'TryWord' is not a method on ParserOperations (project.Parser.TryWord, line 1). Did you mean: TraceWordXml, ParseWord, ParseWordXml?"
+      }
+    ],
+    "did_you_mean": [
+      "TraceWordXml",
+      "ParseWord",
+      "ParseWordXml"
+    ],
+    "next_steps": [
+      "Line 1: replace TryWord with one of TraceWordXml, ParseWord, ParseWordXml (check the signature with flextools_get_object_api(\"ParserOperations\")).",
+      "Do not add an `if modifyAllowed:` guard for this -- the method is not in the API index, so a guard does not change this rejection.",
+      "If the method is new in your installed flexicon version, the API index may be stale: run `python -m flextoolsmcp.refresh` (or `flextools-mcp-refresh`), restart the MCP server, and re-run."
+    ],
+    "op_id": "op-000000000-001"
+  }
+}

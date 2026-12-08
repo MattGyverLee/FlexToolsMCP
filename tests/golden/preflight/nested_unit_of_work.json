@@ -1,0 +1,36 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "nested_unit_of_work",
+  "message": "Code opens its own raw liblcm UnitOfWork, which nests inside the runner's already-open non-undoable task and will discard this run's writes.",
+  "constructs": [
+    {
+      "construct": "UndoableUnitOfWorkHelper.Do(...)",
+      "line": 5
+    }
+  ],
+  "next_steps": [
+    "1. Drop the UndoableUnitOfWorkHelper/NonUndoableUnitOfWorkHelper wrapper (or the raw BeginUndoTask/BeginNonUndoableTask call) -- the runner's session-long task is already open around the whole run on this flexicon build.",
+    "2. Just perform the mutation directly (guarded by `if modifyAllowed:` as usual); that session task captures it.",
+    "3. project.UndoableOperation() is unavailable in this mode (it needs undoable=True); Flexicon operations wrappers (project.POS.*, project.LexEntry.*) work as usual.",
+    "4. Re-run flextools_run_module()"
+  ],
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "nested_unit_of_work",
+    "message": "Code opens its own raw liblcm UnitOfWork, which nests inside the runner's already-open non-undoable task and will discard this run's writes.",
+    "constructs": [
+      {
+        "construct": "UndoableUnitOfWorkHelper.Do(...)",
+        "line": 5
+      }
+    ],
+    "next_steps": [
+      "1. Drop the UndoableUnitOfWorkHelper/NonUndoableUnitOfWorkHelper wrapper (or the raw BeginUndoTask/BeginNonUndoableTask call) -- the runner's session-long task is already open around the whole run on this flexicon build.",
+      "2. Just perform the mutation directly (guarded by `if modifyAllowed:` as usual); that session task captures it.",
+      "3. project.UndoableOperation() is unavailable in this mode (it needs undoable=True); Flexicon operations wrappers (project.POS.*, project.LexEntry.*) work as usual.",
+      "4. Re-run flextools_run_module()"
+    ],
+    "op_id": "op-000000000-001"
+  }
+}

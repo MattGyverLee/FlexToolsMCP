@@ -1,285 +1,381 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Preflight parity (arch-deepening item 1a): a validate-only run and a real
-run of the same module must reach the same per-gate verdict.
+"""Preflight parity (arch-deepening items 1a and 1b/1): a validate-only run
+and a real run of the same module must reach the same per-gate verdict, for
+EVERY gate in T001 Table A, on write runs and read-only runs.
 
 The seam is `handle_run_module` (flextools_run_module). Each fixture module
 runs under write_enabled False and True; each of those runs twice, once with
 validate_only=True and once as a real run with script execution faked. A
 false pass (validate-only green, real run rejects) is the bug this guards.
 
-Verdict normalisation (see GLOSSARY.md: gate, false pass, false failure):
-  validate-only: checks[] entry passed False -> "reject"; passed True with a
-                 `note`/`advisory` -> "warn"; passed True -> "pass".
-  real run:      response `error_code` -> "reject" at that gate; a warning
-                 emitted by that gate -> "warn"; otherwise "pass".
+Verdicts (see GLOSSARY.md: gate, false pass, false failure):
+  validate-only: checks[] entry passed False -> REJECT; passed True with a
+                 `note`/`advisory` -> WARN; passed True -> PASS.
+  real run:      response `error_code` -> REJECT at that gate; a warning
+                 emitted by that gate -> WARN; otherwise PASS.
 
 Adding a row: append a `Row(...)` to ROWS. Each fixture must trip exactly ONE
 gate -- the real run short-circuits at the first reject, so multi-gate modules
-make per-gate parity ill-defined. `real_error_code` is the real run's
-`error_code` for that gate (defaults to the gate name).
+make per-gate parity ill-defined (multi-gate behaviour is pinned separately,
+further down). `real_error_code` is the real run's `error_code` for that gate
+(defaults to the gate name).
+
+Intended-change isolation (these tests must stay green, unchanged, through
+later 1b tickets, EXCEPT the three named below):
+  - checks[] order is asserted by NAME everywhere; today's order lives only in
+    test_today_vo_checks_order__updated_by_487.
+  - VO's false failure on a fixable casting/typo problem lives only in
+    test_today_vo_false_failure_on_fixable_fixes__updated_by_489.
+  - The narrow post-fix recheck (D1) lives only in
+    test_today_post_fix_recheck_is_narrow__updated_by_488.
+Parity rows therefore never use a fixable casting/typo problem on a read-only
+run: casting rows use an unfixable typo, and the invalid_api_chain row passes
+auto_fix=False for the read-only run.
 """
 
-import asyncio
+import enum
 import json
-from dataclasses import dataclass
-from typing import Dict, Optional
-from unittest import mock
+from dataclasses import dataclass, field
+from typing import Any, Dict, Optional, Tuple
 
 import pytest
 
-from flextoolsmcp.server import kernel, project_access, project_discovery
 from flextoolsmcp.server.handlers import execution as execution_mod
-from flextoolsmcp.server.project_access import ProjectAccess
+from preflight_pin_support import (
+    PinIndex,
+    fresh_session,
+    install_env,
+    install_fake_flexicon_surface,
+    parse,
+    run_module,
+)
+
+
+class Verdict(enum.Enum):
+    REJECT = "reject"
+    WARN = "warn"
+    PASS = "pass"
+
+
+R, W, P = Verdict.REJECT, Verdict.WARN, Verdict.PASS
+
+# T001 Table A, as validate-only gate names (the checks[] `gate` values).
+# project_name_required / resolve are argument validation (by-design, no VO
+# entry); they are pinned by goldens, not parity.
+TABLE_A_GATES = (
+    "syntax", "server_state", "partial_module_structure",
+    "top_level_main_invocation", "unknown_import", "deprecated_member",
+    "atomic_property_iteration", "reflection_bypass", "nested_unit_of_work",
+    "unprotected_writes", "raw_addcustomfield_write_risk",
+    "hvo_literal_write_risk", "casting", "api_discovery_required",
+    "undiscovered_entity", "undefined_variables", "missing_imports",
+    "wrong_library_imports", "invalid_api_chain", "unknown_method",
+    "getall_unsafe_idiom",
+)
+
+_NL = "\n"
+_HEADER = "from flexicon import FLExProject" + _NL
+_CLEAN_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    report.Info('ok')" + _NL
+)
+_STABLE_GETALL_MODULE = (
+    "from flexlibs import FLExProject" + _NL
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    senses = project.LexiconAllEntries()" + _NL
+    + "    report.Info(str(len(senses)))" + _NL
+)
+_POS_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    project.POS.GetAll()" + _NL
+)
+_MAIN_WRAPPED_SNIPPET = (
+    "def Main(project, report, modifyAllowed):" + _NL
+    + "    report.Info('hello')" + _NL
+)
+HVO_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    project.Foo.Bar(sense_or_hvo=12345)" + _NL
+)
+ACF_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    mdc = project.project.MetaDataCacheAccessor" + _NL
+    + "    mdc.AddCustomField('LexEntry', 'X', 13, 0)" + _NL
+)
+
+
+class _FakeIndex:
+    """Entity-table-only index for the undiscovered_entity rows."""
+
+    def __init__(self, names):
+        self.flexicon = {"entities": {n: {} for n in (*names, "FLExProject")}}
+        self.casting_index = None
 
 
 @dataclass(frozen=True)
 class Row:
     """One parity fixture: `gate` is the gate under test (VO checks[] name);
-    `expected` maps write_enabled -> verdict ("reject" | "pass")."""
+    `expected` maps write_enabled -> Verdict."""
     id: str
     code: str
     gate: str
-    expected: Dict[bool, str]
+    expected: Dict[bool, Verdict]
     real_error_code: Optional[str] = None
-    real_warning_tag: Optional[str] = None  # text a real-run warning carries
+    # Where a real-run WARN shows up: (response key, text the warning starts
+    # with). "warnings" is a list of strings; any other key holds one string.
+    real_warning: Optional[Tuple[str, str]] = None
     api_mode: str = "flexicon"  # session api_mode the row runs under
     vo_silent: bool = False  # the gate is silent in this mode: VO has NO entry
-    discovery_entities: Optional[tuple] = None  # fake index entity table; None = discovery gates skipped
+    discovery_entities: Optional[tuple] = None  # undiscovered_entity fake index
+    index: Optional[Any] = None  # explicit index (else _FakeIndex/None)
+    skip_api_check: Optional[bool] = None  # None: skip unless undiscovered_entity is under test
+    prior_discovery: bool = False  # one unrelated prior discovery in the session
+    healthy: bool = True
+    surface: bool = False  # install the synthetic flexicon import surface
+    extra_args: Dict[str, Any] = field(default_factory=dict)
+    extra_args_read_only: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def error_code(self) -> str:
         return self.real_error_code or self.gate
 
 
-_CLEAN_MODULE = (
-    "from flexicon import FLExProject\n"
-    "def Main(project, report, modifyAllowed=False):\n"
-    "    report.Info('ok')\n"
-)
-
-_POS_MODULE = (
-    "from flexicon import FLExProject\n"
-    "def Main(project, report, modifyAllowed=False):\n"
-    "    project.POS.GetAll()\n"
-)
-
-
-class _FakeIndex:
-    def __init__(self, names):
-        self.flexicon = {"entities": {n: {} for n in (*names, "FLExProject")}}
-        self.casting_index = None
-
-
 ROWS = [
-    Row("clean_module", _CLEAN_MODULE, "syntax", {False: "pass", True: "pass"}),
-    Row(
-        "wrong_library_imports",
-        "from flexlibs import FLExProject\n"
-        "def Main(project, report, modifyAllowed=False):\n"
-        "    report.Info('ok')\n",
-        "wrong_library_imports",
-        {False: "reject", True: "reject"},
-    ),
-    Row(
-        "top_level_main_invocation",
-        _CLEAN_MODULE + "Main(None, None)\n",
-        "top_level_main_invocation",
-        {False: "warn", True: "reject"},
-        real_warning_tag="[double Main execution]",
-    ),
-    Row(
-        "nested_unit_of_work",
-        "from flexicon import FLExProject\n"
-        "from SIL.LCModel.Infrastructure import UndoableUnitOfWorkHelper\n"
-        "def Main(project, report, modifyAllowed=False):\n"
-        "    if modifyAllowed:\n"
-        "        UndoableUnitOfWorkHelper.Do('u', 'r', project.project.ActionHandlerAccessor, lambda: None)\n",
-        "nested_unit_of_work",
-        {False: "pass", True: "reject"},
-    ),
-    Row(
-        "hvo_literal_write_risk",
-        "from flexicon import FLExProject\n"
-        "def Main(project, report, modifyAllowed=False):\n"
-        "    project.Foo.Bar(sense_or_hvo=12345)\n",
-        "hvo_literal_write_risk",
-        {False: "warn", True: "reject"},
-        real_warning_tag="[hvo stability]",
-    ),
-    Row(
-        "raw_addcustomfield_write_risk",
-        "from flexicon import FLExProject\n"
-        "def Main(project, report, modifyAllowed=False):\n"
-        "    mdc = project.project.MetaDataCacheAccessor\n"
-        "    mdc.AddCustomField('LexEntry', 'X', 13, 0)\n",
-        "raw_addcustomfield_write_risk",
-        {False: "warn", True: "reject"},
-        real_warning_tag="[raw AddCustomField]",
-    ),
+    Row("clean_module", _CLEAN_MODULE, "syntax", {False: P, True: P}),
+    Row("syntax_error", "def f(:" + _NL, "syntax", {False: R, True: R},
+        real_error_code="syntax_error"),
+    Row("server_state_unhealthy", _CLEAN_MODULE, "server_state", {False: R, True: R},
+        real_error_code="server_state_error", healthy=False),
+    Row("partial_module_structure",
+        "docs = {FTM_Name: 'x'}" + _NL + _MAIN_WRAPPED_SNIPPET,
+        "partial_module_structure", {False: R, True: R}),
+    Row("partial_module_main_wrapped_snippet", _MAIN_WRAPPED_SNIPPET,
+        "partial_module_structure", {False: W, True: W},
+        real_warning=("warnings", "[module scaffold]")),
+    Row("wrong_library_imports",
+        "from flexlibs import FLExProject" + _NL
+        + "def Main(project, report, modifyAllowed=False):" + _NL
+        + "    report.Info('ok')" + _NL,
+        "wrong_library_imports", {False: R, True: R}),
+    Row("top_level_main_invocation", _CLEAN_MODULE + "Main(None, None)" + _NL,
+        "top_level_main_invocation", {False: W, True: R},
+        real_warning=("warnings", "[double Main execution]")),
+    Row("unknown_import", "from flexicon import WfiWordformOperations" + _NL + "x = 1" + _NL,
+        "unknown_import", {False: R, True: R}, surface=True),
+    Row("deprecated_member", "b = entry.DoNotUseForParsing" + _NL,
+        "deprecated_member", {False: R, True: R}),
+    Row("atomic_property_iteration",
+        "for hf in entry.LexemeFormOA:" + _NL + "    pass" + _NL,
+        "atomic_property_iteration", {False: R, True: R}),
+    Row("reflection_bypass",
+        "getattr(ms, 'set_String')(ws, value)" + _NL,
+        "reflection_bypass", {False: W, True: R},
+        real_error_code="reflection_bypass_detected",
+        real_warning=("warnings", "[reflection bypass]")),
+    Row("nested_unit_of_work",
+        _HEADER
+        + "from SIL.LCModel.Infrastructure import UndoableUnitOfWorkHelper" + _NL
+        + "def Main(project, report, modifyAllowed=False):" + _NL
+        + "    if modifyAllowed:" + _NL
+        + "        UndoableUnitOfWorkHelper.Do('u', 'r', project.project.ActionHandlerAccessor, lambda: None)" + _NL,
+        "nested_unit_of_work", {False: P, True: R}),
+    Row("unprotected_writes", "project.LexEntry.Create('x')" + _NL,
+        "unprotected_writes", {False: R, True: R}, index=PinIndex()),
+    Row("raw_addcustomfield_write_risk", ACF_MODULE,
+        "raw_addcustomfield_write_risk", {False: W, True: R},
+        real_warning=("warnings", "[raw AddCustomField]")),
+    Row("hvo_literal_write_risk", HVO_MODULE,
+        "hvo_literal_write_risk", {False: W, True: R},
+        real_warning=("warnings", "[hvo stability]")),
+    # casting: an attribute typo is error-tier and unfixable (no rewrite), so
+    # both modes reject; the warning-tier issue downgrades on read-only runs.
+    Row("casting_error_tier_typo",
+        "d = ILexDb(project)" + _NL + "x = d.EntriesOC" + _NL,
+        "casting", {False: R, True: R},
+        real_error_code="casting_issues_detected", index=PinIndex()),
+    Row("casting_warning_tier",
+        "def f(ana):" + _NL + "    return ana.CategoryRA" + _NL,
+        "casting", {False: W, True: R},
+        real_error_code="casting_issues_detected", index=PinIndex(),
+        real_warning=("warnings", "[casting")),
+    # api_discovery_required: write runs reject; read-only runs defer to
+    # auto-discovery (a warn-level note, never a reject).
+    Row("api_discovery_required",
+        "x = project.POS.GetAll()" + _NL,
+        "api_discovery_required", {False: P, True: R},
+        index=PinIndex(), skip_api_check=False),
+    Row("undefined_variables", "SomeInternalOperations(project)" + _NL,
+        "undefined_variables", {False: R, True: R}),
+    Row("missing_imports",
+        "def f(LexEntryOperations):" + _NL + "    return LexEntryOperations" + _NL,
+        "missing_imports", {False: R, True: R}),
+    # invalid_api_chain: a read-only real run auto-fixes a high-confidence
+    # typo (by design); auto_fix=False keeps the read-only row a clean reject.
+    Row("invalid_api_chain", "project.LexEntrys.GetAll()" + _NL,
+        "invalid_api_chain", {False: R, True: R}, index=PinIndex(),
+        extra_args_read_only={"auto_fix": False}),
+    Row("unknown_method", "project.Parser.TryWord('abc')" + _NL,
+        "unknown_method", {False: R, True: R}, index=PinIndex()),
     # getall_unsafe_idiom: advisory only, stable mode only (silent in flexicon).
-    Row(
-        "getall_unsafe_idiom_stable",
-        "from flexlibs import FLExProject\n"
-        "def Main(project, report, modifyAllowed=False):\n"
-        "    senses = project.LexiconAllEntries()\n"
-        "    report.Info(str(len(senses)))\n",
-        "getall_unsafe_idiom",
-        {False: "warn", True: "warn"},
-        real_warning_tag="[GetAll() container contract]",
-        api_mode="flexlibs_stable",
-    ),
-    Row(
-        "getall_unsafe_idiom_flexicon_silent",
-        "from flexicon import FLExProject\n"
-        "def Main(project, report, modifyAllowed=False):\n"
-        "    senses = project.LexiconAllEntries()\n"
-        "    report.Info(str(len(senses)))\n",
-        "getall_unsafe_idiom",
-        {False: "pass", True: "pass"},
-        real_warning_tag="[GetAll() container contract]",
-        vo_silent=True,
-    ),
+    Row("getall_unsafe_idiom_stable",
+        "from flexlibs import FLExProject" + _NL
+        + "def Main(project, report, modifyAllowed=False):" + _NL
+        + "    senses = project.LexiconAllEntries()" + _NL
+        + "    report.Info(str(len(senses)))" + _NL,
+        "getall_unsafe_idiom", {False: W, True: W},
+        real_warning=("warnings", "[GetAll() container contract]"),
+        api_mode="flexlibs_stable"),
+    Row("getall_unsafe_idiom_flexicon_silent",
+        "from flexicon import FLExProject" + _NL
+        + "def Main(project, report, modifyAllowed=False):" + _NL
+        + "    senses = project.LexiconAllEntries()" + _NL
+        + "    report.Info(str(len(senses)))" + _NL,
+        "getall_unsafe_idiom", {False: P, True: P},
+        real_warning=("warnings", "[GetAll() container contract]"),
+        vo_silent=True),
     # undiscovered_entity (#473): a read-only real run auto-discovers or
     # redirects; VO must predict that without a false failure.
-    Row(
-        "undiscovered_none",
-        "from flexicon import FLExProject\n"
-        "def Main(project, report, modifyAllowed=False):\n"
-        "    report.Info('ok')\n",
-        "undiscovered_entity",
-        {False: "pass", True: "pass"},
-        discovery_entities=("POSOperations",),
-    ),
-    Row(
-        "undiscovered_auto_discoverable",
-        _POS_MODULE,
-        "undiscovered_entity",
-        {False: "warn", True: "reject"},
-        real_warning_tag="Auto-discovered",
-        discovery_entities=("POSOperations",),
-    ),
-    Row(
-        "undiscovered_unresolved_redirect",
-        _POS_MODULE,
-        "undiscovered_entity",
-        {False: "reject", True: "reject"},
-        discovery_entities=("LexEntryOperations",),
-    ),
+    Row("undiscovered_none",
+        _HEADER + "def Main(project, report, modifyAllowed=False):" + _NL
+        + "    report.Info('ok')" + _NL,
+        "undiscovered_entity", {False: P, True: P},
+        discovery_entities=("POSOperations",)),
+    Row("undiscovered_auto_discoverable", _POS_MODULE,
+        "undiscovered_entity", {False: W, True: R},
+        real_warning=("discovery_note", "Auto-discovered"),
+        discovery_entities=("POSOperations",)),
+    Row("undiscovered_unresolved_redirect", _POS_MODULE,
+        "undiscovered_entity", {False: R, True: R},
+        discovery_entities=("LexEntryOperations",)),
 ]
 
 
-def _parse(resp):
-    item = resp[0]
-    return json.loads(item["text"] if isinstance(item, dict) else item.text)
-
-
-def _access():
-    return ProjectAccess(project_name="TestProj", verdict="free",
-                         sharing_enabled=None, holder=None, lock_age_seconds=None)
+def row_by_id(row_id: str) -> Row:
+    return next(r for r in ROWS if r.id == row_id)
 
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    if kernel.get_operations_logger() is None:
-        kernel.init_operations_logger()
-    monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda n: (n, None))
-    monkeypatch.setattr(project_discovery, "find_lock_file", lambda n: None)
-    monkeypatch.setattr(project_access, "probe_project_access", lambda n: _access())
-    monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
-    monkeypatch.setattr(execution_mod, "validate_server_state",
-                        lambda: {"is_healthy": True, "issues": []})
-
-    async def fake_run_script_async(path, timeout_seconds=None):
-        return {
-            "stdout": "===FLEXTOOLS_RESULT_JSON===\n"
-                      + json.dumps({"success": True, "messages": []}),
-            "stderr": "", "timeout": False, "returncode": 0,
-        }
-    monkeypatch.setattr(execution_mod, "run_script_async", fake_run_script_async)
+    """The deterministic host. `get_api_index` is NOT patched here: each run
+    passes its index to `run_module`, the single place that swaps it."""
+    install_env(monkeypatch, tmp_path)
     return monkeypatch
 
 
-@pytest.fixture(autouse=True)
-def _restore_session_state():
-    """Snapshot the module-global session_state and restore it after each test
-    so the resets in _fresh_session never leak into later tests."""
-    st = execution_mod.session_state
-    names = ("discovered_apis", "validated_apis", "auto_discovered_apis", "api_mode")
-    saved = {n: getattr(st, n) for n in names}
-    yield
-    for n, v in saved.items():
-        setattr(st, n, v)
-
-
-def _fresh_session():
-    """A read-only real run auto-discovers entities and mutates the shared
-    session; reset so it cannot poison the paired validate-only run.
-    (Restored after each test by _restore_session_state.)"""
-    st = execution_mod.session_state
-    st.discovered_apis = set()
-    st.validated_apis = set()
-    st.auto_discovered_apis = set()
-    st.api_mode = "flexicon"
-
-
-def _run(row: Row, write_enabled: bool, validate_only: bool) -> dict:
-    _fresh_session()
-    execution_mod.session_state.api_mode = row.api_mode
+def _row_index(row: Row):
+    if row.index is not None:
+        return row.index
     if row.discovery_entities is not None:
-        # One unrelated prior discovery: keeps the write path past the
-        # zero-discovery api_discovery_required gate, so the per-entity
-        # undiscovered_entity gate is the one under test.
-        execution_mod.session_state.discovered_apis = {"OtherOperations.GetAll"}
-    args = {
-        "code": row.code, "project_name": "TestProj",
-        "write_enabled": write_enabled, "validate_only": validate_only,
-        "skip_api_check": row.discovery_entities is None,
-    }
-    idx = None if row.discovery_entities is None else _FakeIndex(row.discovery_entities)
-    with mock.patch.object(execution_mod, "get_api_index", lambda: idx):
-        return _parse(asyncio.run(execution_mod.handle_run_module(args)))
+        return _FakeIndex(row.discovery_entities)
+    return None
 
 
-def vo_verdict(data: dict, gate: str, silent_ok: bool = False) -> str:
+def _run(monkeypatch, row: Row, *, write_enabled: bool, validate_only: bool) -> dict:
+    """One run of one row on a fresh session (a read-only real run
+    auto-discovers and mutates the session, so it must not poison the paired
+    validate-only run)."""
+    fresh_session(monkeypatch)
+    # healthy is per-row: re-pin the server-health read for this run.
+    monkeypatch.setattr(execution_mod, "validate_server_state", lambda: {
+        "is_healthy": row.healthy,
+        "issues": [] if row.healthy else [("error", "api_index not loaded")]})
+    index = _row_index(row)
+    skip = (row.skip_api_check if row.skip_api_check is not None
+            else row.discovery_entities is None)
+    extra = dict(row.extra_args)
+    if not write_enabled:
+        extra.update(row.extra_args_read_only)
+    return parse(run_module(
+        row.code, write_enabled=write_enabled, validate_only=validate_only,
+        skip_api_check=skip, index=index,
+        # One unrelated prior discovery keeps a write run past the
+        # zero-discovery api_discovery_required gate, so a per-entity gate is
+        # the one under test.
+        discovered=({"OtherOperations.GetAll"}
+                    if (row.prior_discovery or row.discovery_entities is not None) else None),
+        api_mode=row.api_mode, extra=extra))
+
+
+def vo_verdict(data: dict, gate: str, silent_ok: bool = False) -> Verdict:
     entry = next((c for c in data["checks"] if c["gate"] == gate), None)
     if entry is None and silent_ok:
-        return "pass"
+        return P
     assert entry is not None, f"validate-only reported no {gate!r} gate: {data['checks']}"
     if not entry["passed"]:
-        return "reject"
-    return "warn" if (entry.get("note") or entry.get("advisory")) else "pass"
+        return R
+    return W if (entry.get("note") or entry.get("advisory")) else P
 
 
-def real_verdict(data: dict, row: Row) -> str:
+def _warning_present(data: dict, evidence: Tuple[str, str]) -> bool:
+    key, prefix = evidence
+    value = data.get(key)
+    if isinstance(value, list):
+        return any(isinstance(w, str) and w.startswith(prefix) for w in value)
+    return isinstance(value, str) and value.startswith(prefix)
+
+
+def real_verdict(data: dict, row: Row) -> Verdict:
     # A read-only graceful redirect is status "ok" with executed False: the
     # module was NOT run, which is a reject-equivalent for parity.
     if data.get("discovery_redirect") and data.get("executed") is False:
-        return "reject"
+        return R
     if data.get("error_code") == row.error_code:
-        return "reject"
+        return R
     assert not data.get("error_code"), (
         f"real run rejected at a different gate than {row.gate!r}: {data}")
-    if row.real_warning_tag and row.real_warning_tag in json.dumps(data):
-        return "warn"
-    return "pass"
+    if row.real_warning and _warning_present(data, row.real_warning):
+        return W
+    return P
 
 
 @pytest.mark.parametrize("write_enabled", [False, True], ids=["read_only", "write"])
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: r.id)
-def test_validate_only_and_real_run_agree(env, row, write_enabled):
-    real = real_verdict(_run(row, write_enabled, False), row)
-    vo_data = _run(row, write_enabled, True)
+def test_validate_only_and_real_run_agree(env, tmp_path, row, write_enabled):
+    if row.surface:
+        install_fake_flexicon_surface(env, tmp_path)
+    real = real_verdict(_run(env, row, write_enabled=write_enabled, validate_only=False), row)
+    vo_data = _run(env, row, write_enabled=write_enabled, validate_only=True)
     vo = vo_verdict(vo_data, row.gate, silent_ok=row.vo_silent)
     if row.vo_silent:
         assert all(c["gate"] != row.gate for c in vo_data["checks"]), (
             f"{row.gate} must be silent (no entry) in {row.api_mode} mode")
-    assert real == row.expected[write_enabled], f"real run drifted from table: {real}"
+    assert real == row.expected[write_enabled], (
+        f"real run drifted from table: {real} (row {row.id}, write={write_enabled})")
     assert vo == real, (
-        f"{row.gate} write_enabled={write_enabled}: validate-only says {vo!r}, "
-        f"real run says {real!r}")
+        f"{row.gate} write_enabled={write_enabled}: validate-only says {vo.value}, "
+        f"real run says {real.value}")
 
+
+def test_rows_name_every_table_a_gate_with_both_modes():
+    """Every T001 Table A gate has a named row with a verdict for BOTH write
+    and read-only runs; an unlisted gate is a hole in the pin."""
+    named = {r.gate for r in ROWS}
+    assert named == set(TABLE_A_GATES), (
+        f"missing: {set(TABLE_A_GATES) - named}; unknown: {named - set(TABLE_A_GATES)}")
+    for r in ROWS:
+        assert set(r.expected) == {False, True}, r.id
+        assert all(isinstance(v, Verdict) for v in r.expected.values()), r.id
+
+
+def test_validate_only_reports_every_table_a_gate(env):
+    """A stable-mode module with the getall idiom and discovery on makes
+    validate-only emit an entry for every Table A gate (getall_unsafe_idiom
+    appears only when it fires, and only in stable mode)."""
+    row = Row("all_gates_probe", _STABLE_GETALL_MODULE, "syntax", {False: P, True: P},
+              index=PinIndex(), skip_api_check=False, prior_discovery=True,
+              api_mode="flexlibs_stable")
+    data = _run(env, row, write_enabled=False, validate_only=True)
+    assert {c["gate"] for c in data["checks"]} >= set(TABLE_A_GATES)
+
+
+# ---------------------------------------------------------------------------
+# Discovery-state side-effect freedom (#49/#473)
+# ---------------------------------------------------------------------------
 
 def _session_snapshot() -> str:
     """Byte-for-byte serialization of the discovery state a run can touch."""
@@ -297,29 +393,183 @@ def _session_snapshot() -> str:
     "row_id", ["undiscovered_auto_discoverable", "undiscovered_unresolved_redirect"])
 def test_validate_only_does_not_mutate_discovery_state(env, row_id, write_enabled):
     """#49/#473: VO records no discovery and grants no inline docs."""
-    row = next(r for r in ROWS if r.id == row_id)
-    args = {"code": row.code, "project_name": "TestProj",
-            "write_enabled": write_enabled, "validate_only": True,
-            "skip_api_check": False}
-    _fresh_session()
+    row = row_by_id(row_id)
+    fresh_session(env)
+    # run_module adopts the project into the session before it diverts to
+    # validate-only; adopt it up front so the snapshot compares discovery only.
+    execution_mod.session_state.project_name = "TestProj"
     execution_mod.session_state.discovered_apis = {"OtherOperations.GetAll"}
     before = _session_snapshot()
-    with mock.patch.object(execution_mod, "get_api_index",
-                           lambda: _FakeIndex(row.discovery_entities)):
-        asyncio.run(execution_mod.handle_run_module(args))
+    run_module(row.code, write_enabled=write_enabled, validate_only=True,
+               skip_api_check=False, index=_row_index(row))
     assert _session_snapshot() == before
 
 
-def vo_verdict_entry(row: Row) -> dict:
-    data = _run(row, False, True)
-    return next(c for c in data["checks"] if c["gate"] == "undiscovered_entity")
-
-
 def test_validate_only_undiscovered_notes(env):
-    auto = vo_verdict_entry(next(r for r in ROWS if r.id == "undiscovered_auto_discoverable"))
+    def entry(row_id: str) -> dict:
+        data = _run(env, row_by_id(row_id), write_enabled=False, validate_only=True)
+        return next(c for c in data["checks"] if c["gate"] == "undiscovered_entity")
+
+    auto = entry("undiscovered_auto_discoverable")
     assert auto["passed"] is True
     assert "would auto-discover POSOperations" in auto["note"]
-    redirect = vo_verdict_entry(next(r for r in ROWS if r.id == "undiscovered_unresolved_redirect"))
+    redirect = entry("undiscovered_unresolved_redirect")
     assert redirect["passed"] is False
     assert "would redirect to discovery" in redirect["note"]
     assert "rather than run" in redirect["note"]
+
+
+# ---------------------------------------------------------------------------
+# Multi-gate fixtures. Assertions are by gate NAME and error_code only.
+# ---------------------------------------------------------------------------
+
+def _failed_gates(vo_data: dict) -> set:
+    return {c["gate"] for c in vo_data["checks"] if not c["passed"]}
+
+
+def _multi(code: str, **kw) -> Row:
+    return Row("multi", code, "syntax", {False: P, True: P}, **kw)
+
+
+HVO_AND_ACF_MODULE = (
+    _HEADER
+    + "def Main(project, report, modifyAllowed=False):" + _NL
+    + "    mdc = project.project.MetaDataCacheAccessor" + _NL
+    + "    mdc.AddCustomField('LexEntry', 'X', 13, 0)" + _NL
+    + "    project.Foo.Bar(sense_or_hvo=12345)" + _NL
+)
+
+
+def test_multi_gate_hvo_and_acf_on_a_write_run(env):
+    """Both write-risk gates fail in validate-only; the real run short-circuits
+    at the FIRST one in production order (acf before hvo)."""
+    row = _multi(HVO_AND_ACF_MODULE)
+    vo = _run(env, row, write_enabled=True, validate_only=True)
+    assert {"hvo_literal_write_risk", "raw_addcustomfield_write_risk"} <= _failed_gates(vo)
+    real = _run(env, row, write_enabled=True, validate_only=False)
+    assert real["error_code"] == "raw_addcustomfield_write_risk"
+
+
+def test_multi_gate_hvo_and_acf_on_a_read_only_run(env):
+    """Read-only: neither rejects; both warn, in today's RM warning order."""
+    row = _multi(HVO_AND_ACF_MODULE)
+    vo = _run(env, row, write_enabled=False, validate_only=True)
+    for gate in ("hvo_literal_write_risk", "raw_addcustomfield_write_risk"):
+        assert vo_verdict(vo, gate) is W
+    real = _run(env, row, write_enabled=False, validate_only=False)
+    assert "error_code" not in real
+    tags = [w.split("]")[0] + "]" for w in real["warnings"]
+            if w.startswith(("[hvo stability]", "[raw AddCustomField]"))]
+    assert tags == ["[hvo stability]", "[raw AddCustomField]"], (
+        "today's RM warning order (RM_WARNING_ORDER must preserve it)")
+
+
+# A fixable casting problem (`entry.HeadWord` -> ILexEntry(entry).HeadWord)
+# plus a LATER-gate failure (undefined_variables).
+CASTING_FIXABLE_THEN_UNDEFINED = (
+    "result = entry.HeadWord" + _NL + "SomeInternalOperations(project)" + _NL
+)
+
+
+def test_multi_gate_fixable_casting_then_later_failure_read_only(env):
+    """Read-only: RM auto-fixes the casting problem, then rejects at the later
+    gate. Validate-only must report the later gate failed (by name). It does
+    NOT assert validate-only's casting verdict: that is the #489 change,
+    pinned only in test_today_vo_false_failure_on_fixable_fixes__updated_by_489."""
+    row = _multi(CASTING_FIXABLE_THEN_UNDEFINED, index=PinIndex(), skip_api_check=True)
+    real = _run(env, row, write_enabled=False, validate_only=False)
+    assert real["error_code"] == "undefined_variables"
+    vo = _run(env, row, write_enabled=False, validate_only=True)
+    assert "undefined_variables" in _failed_gates(vo)
+
+
+def test_multi_gate_casting_then_later_failure_write_run(env):
+    """Write runs never auto-fix: the real run rejects at casting, before the
+    later gate. Validate-only reports both."""
+    row = _multi(CASTING_FIXABLE_THEN_UNDEFINED, index=PinIndex(), skip_api_check=True)
+    real = _run(env, row, write_enabled=True, validate_only=False)
+    assert real["error_code"] == "casting_issues_detected"
+    vo = _run(env, row, write_enabled=True, validate_only=True)
+    assert {"casting", "undefined_variables"} <= _failed_gates(vo)
+
+
+# ---------------------------------------------------------------------------
+# ISOLATED intended-change tests. A later 1b ticket updates exactly ONE of
+# these (named in the test name); nothing above may need to change.
+# ---------------------------------------------------------------------------
+
+def test_today_vo_checks_order__updated_by_487(env):
+    """TODAY's validate-only checks[] order. #487 reorders it to run_module's
+    production order; update THIS test (and only this one) there."""
+    row = Row("order_probe", _STABLE_GETALL_MODULE, "syntax", {False: P, True: P},
+              index=PinIndex(), skip_api_check=False, prior_discovery=True,
+              api_mode="flexlibs_stable")
+    data = _run(env, row, write_enabled=False, validate_only=True)
+    assert [c["gate"] for c in data["checks"]] == [
+        "syntax", "server_state", "partial_module_structure",
+        "top_level_main_invocation", "unknown_import", "deprecated_member",
+        "atomic_property_iteration", "reflection_bypass", "unprotected_writes",
+        "casting", "api_discovery_required", "undiscovered_entity",
+        "undefined_variables", "missing_imports", "wrong_library_imports",
+        "invalid_api_chain", "unknown_method", "nested_unit_of_work",
+        "hvo_literal_write_risk", "raw_addcustomfield_write_risk",
+        "getall_unsafe_idiom",
+    ]
+
+
+# `result = entry.HeadWord` is a known-pattern, error-tier, fixable casting
+# problem; `project.LexEntrys` is a high-confidence, single-candidate typo.
+FIXABLE_CASTING = "result = entry.HeadWord" + _NL
+FIXABLE_TYPO = "project.LexEntrys.GetAll()" + _NL
+
+
+def test_today_vo_false_failure_on_fixable_fixes__updated_by_489(env):
+    """TODAY validate-only reports passed:false at Gate 5 (casting) and Gate 11
+    (invalid_api_chain) for problems a read-only real run silently auto-fixes
+    and runs: a false failure. #489 makes both passed:true with a "would
+    auto-fix" note; update THIS test (and only this one) there."""
+    for code, gate in ((FIXABLE_CASTING, "casting"), (FIXABLE_TYPO, "invalid_api_chain")):
+        row = _multi(code, index=PinIndex(), skip_api_check=True)
+        real = _run(env, row, write_enabled=False, validate_only=False)
+        assert "error_code" not in real and real["success"] is True, (gate, real)
+        assert real["auto_fixes_applied"], (gate, real)
+        vo = _run(env, row, write_enabled=False, validate_only=True)
+        entry = next(c for c in vo["checks"] if c["gate"] == gate)
+        assert entry["passed"] is False, (gate, entry)
+        assert vo["status"] == "validation_failed"
+
+
+class _D1Index(PinIndex):
+    """PinIndex plus an ILexEntry that has `HeadWords` but not `HeadWord`: the
+    cast the casting fix inserts then fails the attribute-typo check. The
+    casting fix is chosen from KNOWN_CASTING_PATTERNS (not from this index),
+    so the PRE-fix code has no typo and the fix is accepted."""
+
+    liblcm = {"entities": {
+        **PinIndex.liblcm["entities"],
+        "ILexEntry": {"properties": [{"name": "HeadWords"}], "methods": []},
+    }}
+
+
+def test_today_post_fix_recheck_is_narrow__updated_by_488(env):
+    """TODAY (D1): after a casting auto-fix, run_module rechecks the patched
+    code with the NARROW `_detect_casting_needs_compat` (no typo merge), so a
+    read-only run whose patched code the FULL casting decision would reject
+    runs anyway. #488 makes the recheck the full decision, so this run is then
+    rejected at casting; update THIS test (and only this one) there."""
+    import ast
+    index = _D1Index()
+    row = _multi(FIXABLE_CASTING, index=index, skip_api_check=True)
+    real = _run(env, row, write_enabled=False, validate_only=False)
+    assert "error_code" not in real and real["success"] is True, real
+    fix = real["auto_fixes_applied"]
+    assert [f["replacement"] for f in fix] == ["ILexEntry(entry).HeadWord"]
+    # Prove the fixture: the patched code passes the narrow recheck but the
+    # full decision finds the typo the cast exposed.
+    patched = "from SIL.LCModel import ILexEntry" + _NL + "result = ILexEntry(entry).HeadWord" + _NL
+    tree = ast.parse(patched)
+    narrow = execution_mod._detect_casting_needs_compat(patched, index.casting_index, tree, index)
+    full = execution_mod._compute_casting_decision(patched, index.casting_index, tree, index)
+    assert narrow["has_casting_issues"] is False
+    assert full["has_casting_issues"] is True and full["has_error_severity"] is True
+    assert [i["kind"] for i in full["casting_issues"]] == ["interface_attribute_typo"]

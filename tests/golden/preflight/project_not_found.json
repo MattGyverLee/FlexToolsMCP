@@ -1,0 +1,48 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "project_not_found",
+  "message": "Project 'Nope' was not found.",
+  "session": {
+    "session_id": "",
+    "api_mode": "flexicon",
+    "output_type": "auto",
+    "project_name": "(not set)",
+    "write_enabled": false,
+    "initialized": false,
+    "discovered_api_count": 0
+  },
+  "suggestions": [
+    "Alpha"
+  ],
+  "reason": "no_match",
+  "hint": "Pick one of available_projects.",
+  "available_projects": [
+    "Alpha",
+    "Beta"
+  ],
+  "total_count": 2,
+  "error": {
+    "code": "project_not_found",
+    "message": "Project 'Nope' was not found.",
+    "session": {
+      "session_id": "",
+      "api_mode": "flexicon",
+      "output_type": "auto",
+      "project_name": "(not set)",
+      "write_enabled": false,
+      "initialized": false,
+      "discovered_api_count": 0
+    },
+    "suggestions": [
+      "Alpha"
+    ],
+    "reason": "no_match",
+    "hint": "Pick one of available_projects.",
+    "available_projects": [
+      "Alpha",
+      "Beta"
+    ],
+    "total_count": 2
+  }
+}

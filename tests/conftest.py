@@ -366,3 +366,18 @@ def fake_project_factory(tmp_path):
     return lambda name="FakeProj", active_parser="HC": make_fake_project(
         tmp_path / "projects", name, active_parser
     )
+
+
+def _load_server_module(module_name: str = "_server_module_under_test"):
+    """Execute src/flextoolsmcp/server.py as a fresh module object and return
+    it (arch-deepening 1b/1: the three dispatch-envelope tests each carried a
+    copy of this). It is not registered in sys.modules; `module_name` only
+    labels it. Import with `from conftest import _load_server_module`."""
+    import importlib.util
+
+    server_py = Path(__file__).parent.parent / "src" / "flextoolsmcp" / "server.py"
+    spec = importlib.util.spec_from_file_location(module_name, str(server_py))
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    return mod

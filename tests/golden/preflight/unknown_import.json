@@ -1,0 +1,44 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "unknown_import",
+  "message": "1 flexicon import(s) would fail with ImportError: from flexicon import WfiWordformOperations. flexicon does not export 'WfiWordformOperations'. flexicon exports FLExProject, FLExInitialize/FLExCleanup and the *Operations classes; reach data through project.<Accessor>. Use flextools_search_by_capability to find the right API.",
+  "issues": [
+    {
+      "statement": "from flexicon import WfiWordformOperations",
+      "kind": "name",
+      "module": "flexicon",
+      "name": "WfiWordformOperations",
+      "lineno": 1,
+      "did_you_mean": [],
+      "suggestion": "flexicon does not export 'WfiWordformOperations'. flexicon exports FLExProject, FLExInitialize/FLExCleanup and the *Operations classes; reach data through project.<Accessor>. Use flextools_search_by_capability to find the right API."
+    }
+  ],
+  "did_you_mean": [],
+  "next_steps": [
+    "Line 1: flexicon does not export 'WfiWordformOperations'. flexicon exports FLExProject, FLExInitialize/FLExCleanup and the *Operations classes; reach data through project.<Accessor>. Use flextools_search_by_capability to find the right API.",
+    "Re-run flextools_run_module() with the corrected import(s); flextools_search_by_capability(query='...') finds the right class."
+  ],
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "unknown_import",
+    "message": "1 flexicon import(s) would fail with ImportError: from flexicon import WfiWordformOperations. flexicon does not export 'WfiWordformOperations'. flexicon exports FLExProject, FLExInitialize/FLExCleanup and the *Operations classes; reach data through project.<Accessor>. Use flextools_search_by_capability to find the right API.",
+    "issues": [
+      {
+        "statement": "from flexicon import WfiWordformOperations",
+        "kind": "name",
+        "module": "flexicon",
+        "name": "WfiWordformOperations",
+        "lineno": 1,
+        "did_you_mean": [],
+        "suggestion": "flexicon does not export 'WfiWordformOperations'. flexicon exports FLExProject, FLExInitialize/FLExCleanup and the *Operations classes; reach data through project.<Accessor>. Use flextools_search_by_capability to find the right API."
+      }
+    ],
+    "did_you_mean": [],
+    "next_steps": [
+      "Line 1: flexicon does not export 'WfiWordformOperations'. flexicon exports FLExProject, FLExInitialize/FLExCleanup and the *Operations classes; reach data through project.<Accessor>. Use flextools_search_by_capability to find the right API.",
+      "Re-run flextools_run_module() with the corrected import(s); flextools_search_by_capability(query='...') finds the right class."
+    ],
+    "op_id": "op-000000000-001"
+  }
+}

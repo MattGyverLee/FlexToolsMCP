@@ -1,0 +1,42 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "reflection_bypass_detected",
+  "message": "Refused: this code reaches LCM through reflection, so casting checks and write certification cannot see it. Detected: getattr(..., \"set_String\") (line 2). Use normal attribute access with the correct interface cast, or flexicon Operations methods, instead of methodcaller/getattr/setattr or dynamic SIL.LCModel imports.",
+  "findings": [
+    {
+      "kind": "builtin.getattr",
+      "line": 2,
+      "expr": "getattr(..., \"set_String\")",
+      "detail": "Reflection access to LCM member 'set_String' bypasses casting and write-safety static analysis."
+    }
+  ],
+  "reflection_bypass_count": 1,
+  "next_steps": [
+    "1. Replace operator.methodcaller(...) calls with direct attribute access after casting to the concrete interface (e.g. IMoStemMsa(msa).PartOfSpeechRA).",
+    "2. Replace getattr/setattr/hasattr on LCM objects with normal dotted access and an explicit cast where the casting preflight requires one.",
+    "3. Import concrete interfaces statically (from SIL.LCModel import IMoStemMsa) instead of importlib.import_module + getattr.",
+    "4. Re-run flextools_run_module()."
+  ],
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "reflection_bypass_detected",
+    "message": "Refused: this code reaches LCM through reflection, so casting checks and write certification cannot see it. Detected: getattr(..., \"set_String\") (line 2). Use normal attribute access with the correct interface cast, or flexicon Operations methods, instead of methodcaller/getattr/setattr or dynamic SIL.LCModel imports.",
+    "findings": [
+      {
+        "kind": "builtin.getattr",
+        "line": 2,
+        "expr": "getattr(..., \"set_String\")",
+        "detail": "Reflection access to LCM member 'set_String' bypasses casting and write-safety static analysis."
+      }
+    ],
+    "reflection_bypass_count": 1,
+    "next_steps": [
+      "1. Replace operator.methodcaller(...) calls with direct attribute access after casting to the concrete interface (e.g. IMoStemMsa(msa).PartOfSpeechRA).",
+      "2. Replace getattr/setattr/hasattr on LCM objects with normal dotted access and an explicit cast where the casting preflight requires one.",
+      "3. Import concrete interfaces statically (from SIL.LCModel import IMoStemMsa) instead of importlib.import_module + getattr.",
+      "4. Re-run flextools_run_module()."
+    ],
+    "op_id": "op-000000000-001"
+  }
+}

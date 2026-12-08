@@ -1,0 +1,44 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "atomic_property_iteration",
+  "message": "Refused: this code iterates a single-object LCM property -- `entry.LexemeFormOA` (line 1). Properties ending in OA/RA hold ONE object (or None); iterating one raises `TypeError: '<type>' object is not iterable`. Collections end in OS/OC/RS/RC. LexemeFormOA is Owning-Atomic (OA): it holds ONE object (or None), not a collection -- do not iterate it. Use `x = obj.LexemeFormOA` then `if x is not None:`. The entry's other forms are the list `AlternateFormsOS`. To visit every form: [entry.LexemeFormOA] (if not None) + list(entry.AlternateFormsOS).",
+  "findings": [
+    {
+      "line": 1,
+      "col": 10,
+      "property": "LexemeFormOA",
+      "expr": "entry.LexemeFormOA",
+      "kind": "owning_atomic",
+      "suggestion": "LexemeFormOA is Owning-Atomic (OA): it holds ONE object (or None), not a collection -- do not iterate it. Use `x = obj.LexemeFormOA` then `if x is not None:`. The entry's other forms are the list `AlternateFormsOS`. To visit every form: [entry.LexemeFormOA] (if not None) + list(entry.AlternateFormsOS).",
+      "list_sibling": "AlternateFormsOS"
+    }
+  ],
+  "next_steps": [
+    "1. Replace `for x in obj.<Name>OA:` with `x = obj.<Name>OA` then `if x is not None:` (same for *RA)",
+    "2. The entry's other forms are the list `AlternateFormsOS`. To visit every form: [entry.LexemeFormOA] (if not None) + list(entry.AlternateFormsOS).",
+    "3. Re-run flextools_run_module()"
+  ],
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "atomic_property_iteration",
+    "message": "Refused: this code iterates a single-object LCM property -- `entry.LexemeFormOA` (line 1). Properties ending in OA/RA hold ONE object (or None); iterating one raises `TypeError: '<type>' object is not iterable`. Collections end in OS/OC/RS/RC. LexemeFormOA is Owning-Atomic (OA): it holds ONE object (or None), not a collection -- do not iterate it. Use `x = obj.LexemeFormOA` then `if x is not None:`. The entry's other forms are the list `AlternateFormsOS`. To visit every form: [entry.LexemeFormOA] (if not None) + list(entry.AlternateFormsOS).",
+    "findings": [
+      {
+        "line": 1,
+        "col": 10,
+        "property": "LexemeFormOA",
+        "expr": "entry.LexemeFormOA",
+        "kind": "owning_atomic",
+        "suggestion": "LexemeFormOA is Owning-Atomic (OA): it holds ONE object (or None), not a collection -- do not iterate it. Use `x = obj.LexemeFormOA` then `if x is not None:`. The entry's other forms are the list `AlternateFormsOS`. To visit every form: [entry.LexemeFormOA] (if not None) + list(entry.AlternateFormsOS).",
+        "list_sibling": "AlternateFormsOS"
+      }
+    ],
+    "next_steps": [
+      "1. Replace `for x in obj.<Name>OA:` with `x = obj.<Name>OA` then `if x is not None:` (same for *RA)",
+      "2. The entry's other forms are the list `AlternateFormsOS`. To visit every form: [entry.LexemeFormOA] (if not None) + list(entry.AlternateFormsOS).",
+      "3. Re-run flextools_run_module()"
+    ],
+    "op_id": "op-000000000-001"
+  }
+}

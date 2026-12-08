@@ -3,22 +3,12 @@
 """Issue #89: unhandled handler exceptions must return the tool-response envelope."""
 
 import asyncio
-import importlib.util
 import json
-from pathlib import Path
 from unittest import TestCase, main
 
 from flextoolsmcp.response_utils import CONTRACT_VERSION
 from flextoolsmcp.server.dispatch import TOOL_LIST_CATEGORIES
-
-
-def _load_server_module():
-    server_py = Path(__file__).parent.parent / "src" / "flextoolsmcp" / "server.py"
-    spec = importlib.util.spec_from_file_location("_server_module_issue89", str(server_py))
-    mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(mod)
-    return mod
+from conftest import _load_server_module
 
 
 class TestIssue89HandlerDispatchEnvelope(TestCase):

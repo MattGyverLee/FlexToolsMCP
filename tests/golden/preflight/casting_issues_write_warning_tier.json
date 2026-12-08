@@ -1,0 +1,176 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "casting_issues_detected",
+  "message": "Found 1 polymorphic property access issue(s) that require casting.",
+  "severity": "error",
+  "casting_issues": [
+    {
+      "property": "CategoryRA",
+      "line": 2,
+      "pattern": "    return ana.CategoryRA",
+      "found_at": "return ana.CategoryRA",
+      "missing_on": [
+        "ICmObject"
+      ],
+      "available_on": [
+        "IWfiAnalysis"
+      ],
+      "fix": "Cast ana to IWfiAnalysis",
+      "flexicon_helper": "Use resolve_property() tool to find exact casting requirements",
+      "severity": "warning",
+      "rewrite": "IWfiAnalysis(ana).CategoryRA",
+      "imports_needed": [
+        "from SIL.LCModel import IWfiAnalysis"
+      ],
+      "cast_interface": "IWfiAnalysis",
+      "correct_cast_expression": "IWfiAnalysis(ana).CategoryRA",
+      "base_type": "ICmObject",
+      "concrete_type": "IWfiAnalysis"
+    }
+  ],
+  "issues": [
+    {
+      "property": "CategoryRA",
+      "line": 2,
+      "pattern": "    return ana.CategoryRA",
+      "found_at": "return ana.CategoryRA",
+      "missing_on": [
+        "ICmObject"
+      ],
+      "available_on": [
+        "IWfiAnalysis"
+      ],
+      "fix": "Cast ana to IWfiAnalysis",
+      "flexicon_helper": "Use resolve_property() tool to find exact casting requirements",
+      "severity": "warning",
+      "rewrite": "IWfiAnalysis(ana).CategoryRA",
+      "imports_needed": [
+        "from SIL.LCModel import IWfiAnalysis"
+      ],
+      "cast_interface": "IWfiAnalysis",
+      "correct_cast_expression": "IWfiAnalysis(ana).CategoryRA",
+      "base_type": "ICmObject",
+      "concrete_type": "IWfiAnalysis"
+    }
+  ],
+  "general_guidance": {
+    "why": "In C# (LibLCM), base interface types like ICmObject don't expose all properties. You must cast to concrete types (ILexEntry, IMultiString, etc.) to access them.",
+    "applies_to": "All 3 API flavors (flexlibs_stable, flexicon, liblcm) - this is a C# type system issue, not wrapper-specific",
+    "how_to_fix": [
+      "1. Apply the inlined rewrite at line 2: `IWfiAnalysis(ana).CategoryRA`",
+      "2. Add the imports listed in casting_issues[*].imports_needed",
+      "3. Re-run your code"
+    ]
+  },
+  "hint": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.",
+  "next_steps": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.\nclosest recipes: find-overpowered-affixes (Identify problematic affixes and stems in grammar: duplicate affixes in templates, null affixes in optional slots, senses without grammatical category), list-parts-of-speech (List all parts of speech defined in the project), pos-inventory (Show the part-of-speech hierarchy with abbreviations, inflection classes (including subclasses), stem names, and count of affix templates and slots). Start from one instead of rewriting: flextools_list_recipes(recipe_id=\"...\") gives the code; edit only its PARAMS block and run with source=\"existing\".",
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "casting_issues_detected",
+    "message": "Found 1 polymorphic property access issue(s) that require casting.",
+    "severity": "error",
+    "casting_issues": [
+      {
+        "property": "CategoryRA",
+        "line": 2,
+        "pattern": "    return ana.CategoryRA",
+        "found_at": "return ana.CategoryRA",
+        "missing_on": [
+          "ICmObject"
+        ],
+        "available_on": [
+          "IWfiAnalysis"
+        ],
+        "fix": "Cast ana to IWfiAnalysis",
+        "flexicon_helper": "Use resolve_property() tool to find exact casting requirements",
+        "severity": "warning",
+        "rewrite": "IWfiAnalysis(ana).CategoryRA",
+        "imports_needed": [
+          "from SIL.LCModel import IWfiAnalysis"
+        ],
+        "cast_interface": "IWfiAnalysis",
+        "correct_cast_expression": "IWfiAnalysis(ana).CategoryRA",
+        "base_type": "ICmObject",
+        "concrete_type": "IWfiAnalysis"
+      }
+    ],
+    "issues": [
+      {
+        "property": "CategoryRA",
+        "line": 2,
+        "pattern": "    return ana.CategoryRA",
+        "found_at": "return ana.CategoryRA",
+        "missing_on": [
+          "ICmObject"
+        ],
+        "available_on": [
+          "IWfiAnalysis"
+        ],
+        "fix": "Cast ana to IWfiAnalysis",
+        "flexicon_helper": "Use resolve_property() tool to find exact casting requirements",
+        "severity": "warning",
+        "rewrite": "IWfiAnalysis(ana).CategoryRA",
+        "imports_needed": [
+          "from SIL.LCModel import IWfiAnalysis"
+        ],
+        "cast_interface": "IWfiAnalysis",
+        "correct_cast_expression": "IWfiAnalysis(ana).CategoryRA",
+        "base_type": "ICmObject",
+        "concrete_type": "IWfiAnalysis"
+      }
+    ],
+    "general_guidance": {
+      "why": "In C# (LibLCM), base interface types like ICmObject don't expose all properties. You must cast to concrete types (ILexEntry, IMultiString, etc.) to access them.",
+      "applies_to": "All 3 API flavors (flexlibs_stable, flexicon, liblcm) - this is a C# type system issue, not wrapper-specific",
+      "how_to_fix": [
+        "1. Apply the inlined rewrite at line 2: `IWfiAnalysis(ana).CategoryRA`",
+        "2. Add the imports listed in casting_issues[*].imports_needed",
+        "3. Re-run your code"
+      ]
+    },
+    "hint": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.",
+    "next_steps": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.\nclosest recipes: find-overpowered-affixes (Identify problematic affixes and stems in grammar: duplicate affixes in templates, null affixes in optional slots, senses without grammatical category), list-parts-of-speech (List all parts of speech defined in the project), pos-inventory (Show the part-of-speech hierarchy with abbreviations, inflection classes (including subclasses), stem names, and count of affix templates and slots). Start from one instead of rewriting: flextools_list_recipes(recipe_id=\"...\") gives the code; edit only its PARAMS block and run with source=\"existing\".",
+    "op_id": "op-000000000-001",
+    "closest_recipes": [
+      {
+        "id": "find-overpowered-affixes",
+        "intent": "Identify problematic affixes and stems in grammar: duplicate affixes in templates, null affixes in optional slots, senses without grammatical category",
+        "requires_write": false,
+        "score": 7.33
+      },
+      {
+        "id": "list-parts-of-speech",
+        "intent": "List all parts of speech defined in the project",
+        "requires_write": false,
+        "score": 7.33
+      },
+      {
+        "id": "pos-inventory",
+        "intent": "Show the part-of-speech hierarchy with abbreviations, inflection classes (including subclasses), stem names, and count of affix templates and slots",
+        "requires_write": false,
+        "score": 7.33
+      }
+    ]
+  },
+  "closest_recipes": [
+    {
+      "id": "find-overpowered-affixes",
+      "intent": "Identify problematic affixes and stems in grammar: duplicate affixes in templates, null affixes in optional slots, senses without grammatical category",
+      "requires_write": false,
+      "score": 7.33
+    },
+    {
+      "id": "list-parts-of-speech",
+      "intent": "List all parts of speech defined in the project",
+      "requires_write": false,
+      "score": 7.33
+    },
+    {
+      "id": "pos-inventory",
+      "intent": "Show the part-of-speech hierarchy with abbreviations, inflection classes (including subclasses), stem names, and count of affix templates and slots",
+      "requires_write": false,
+      "score": 7.33
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "unprotected_writes",
+  "message": "Found 2 unprotected mutation(s). Code cannot run until protected.",
+  "mutations_found": [
+    "LexEntryOperations.Create()",
+    "project.*.Create()"
+  ],
+  "why": "All write operations must be guarded with 'if modifyAllowed:' to prevent accidental data loss. modifyAllowed is predefined in bare snippets (it mirrors write_enabled): you do NOT need a def Main(...) wrapper to use it.",
+  "fix_pattern": {
+    "before": "project.LexEntry.SetLexemeForm(entry, 'new_form')",
+    "after": "if modifyAllowed:\n    project.LexEntry.SetLexemeForm(entry, 'new_form')\n    report.Info('Updated entry')\nelse:\n    report.Info('(Would update entry to: new_form)')"
+  },
+  "bare_snippet_fix": "# Bare snippet -- no def Main needed, modifyAllowed is predefined:\nfor entry in project.LexEntry.GetAll():\n    if modifyAllowed:\n        project.LexEntry.SetLexemeForm(entry, 'new_form')\n        report.Info('Updated entry')\n    else:\n        report.Info('(Would update entry to: new_form)')",
+  "templates_to_review": [
+    "flextools_get_module_template(flavor='flexicon') (recommended - best documented)",
+    "flextools_get_module_template(flavor='flexlibs_stable') (for FieldWorks < 9.0)",
+    "flextools_get_module_template(flavor='liblcm') (for advanced use cases)"
+  ],
+  "next_steps": [
+    "1. Wrap every mutation in `if modifyAllowed:` where it is -- modifyAllowed is predefined in bare snippets, so no def Main is needed (see bare_snippet_fix)",
+    "2. Move read-only logic before the if block",
+    "3. Add an else block to preview what would be changed",
+    "4. Re-run with the updated code",
+    "Optional: fetch a template above to see the pattern inside a full module file"
+  ],
+  "mutating_calls": [
+    {
+      "class": "LexEntryOperations",
+      "method": "Create",
+      "is_mutating": true,
+      "source": "index",
+      "line": 1,
+      "protected": false
+    }
+  ],
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "unprotected_writes",
+    "message": "Found 2 unprotected mutation(s). Code cannot run until protected.",
+    "mutations_found": [
+      "LexEntryOperations.Create()",
+      "project.*.Create()"
+    ],
+    "why": "All write operations must be guarded with 'if modifyAllowed:' to prevent accidental data loss. modifyAllowed is predefined in bare snippets (it mirrors write_enabled): you do NOT need a def Main(...) wrapper to use it.",
+    "fix_pattern": {
+      "before": "project.LexEntry.SetLexemeForm(entry, 'new_form')",
+      "after": "if modifyAllowed:\n    project.LexEntry.SetLexemeForm(entry, 'new_form')\n    report.Info('Updated entry')\nelse:\n    report.Info('(Would update entry to: new_form)')"
+    },
+    "bare_snippet_fix": "# Bare snippet -- no def Main needed, modifyAllowed is predefined:\nfor entry in project.LexEntry.GetAll():\n    if modifyAllowed:\n        project.LexEntry.SetLexemeForm(entry, 'new_form')\n        report.Info('Updated entry')\n    else:\n        report.Info('(Would update entry to: new_form)')",
+    "templates_to_review": [
+      "flextools_get_module_template(flavor='flexicon') (recommended - best documented)",
+      "flextools_get_module_template(flavor='flexlibs_stable') (for FieldWorks < 9.0)",
+      "flextools_get_module_template(flavor='liblcm') (for advanced use cases)"
+    ],
+    "next_steps": [
+      "1. Wrap every mutation in `if modifyAllowed:` where it is -- modifyAllowed is predefined in bare snippets, so no def Main is needed (see bare_snippet_fix)",
+      "2. Move read-only logic before the if block",
+      "3. Add an else block to preview what would be changed",
+      "4. Re-run with the updated code",
+      "Optional: fetch a template above to see the pattern inside a full module file"
+    ],
+    "mutating_calls": [
+      {
+        "class": "LexEntryOperations",
+        "method": "Create",
+        "is_mutating": true,
+        "source": "index",
+        "line": 1,
+        "protected": false
+      }
+    ],
+    "op_id": "op-000000000-001"
+  }
+}

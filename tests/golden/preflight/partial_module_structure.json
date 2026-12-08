@@ -1,0 +1,94 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "partial_module_structure",
+  "message": "Code defines `Main(...)` and has the docs dict but not the FlexToolsModule binding, so it would not load as a FlexTools module file. Paste in the suggested_scaffold (the missing piece), or pass skip_module_check=True to run it as-is. (Code with `def Main` and NEITHER scaffold piece is not rejected -- it runs as a snippet.) Cheapest fix: resubmit auto_fixed_code (the same code as a bare snippet, `def Main(project, report, modifyAllowed):` removed and the body dedented).",
+  "missing_elements": [
+    "FlexToolsModule = FlexToolsModuleClass(Main, docs)"
+  ],
+  "has_main": true,
+  "has_docs_dict": true,
+  "has_flextools_binding": false,
+  "suggested_scaffold": "# At the top of the file:\nfrom flextoolslib import *\n\n# After def Main(...), at module level:\nFlexToolsModule = FlexToolsModuleClass(Main, docs)",
+  "also_unprotected_writes": false,
+  "mutations_found": [],
+  "next_steps": [
+    "1. Cheapest: resubmit auto_fixed_code exactly as given -- it is your code as a bare snippet: line 2 `def Main(project, report, modifyAllowed):` deleted and the body dedented, plus line 1 `docs = {FTM_Name: 'x'}` deleted (project/report/modifyAllowed are predefined)",
+    "2. To just run it here: pass skip_module_check=True (runs the code as-is)",
+    "3. To keep it as a module file: paste suggested_scaffold into your code (flextools_get_module_template(flavor='flexicon') has the full canonical form)",
+    "4. Re-run flextools_run_module()",
+    "Alternative: remove the partial scaffold piece; `def Main` with no scaffold at all runs as a snippet",
+    "closest recipes: affix-catalog (Catalog all affixes and clitics by morph type, with gloss, grammatical info, slots, and allomorph environments), add-allomorph (Add allomorphs to one entry, each with an existing phonological environment or none), add-example-to-sense (Add an example sentence to a sense). Start from one instead of rewriting: flextools_list_recipes(recipe_id=\"...\") gives the code; edit only its PARAMS block and run with source=\"existing\"."
+  ],
+  "op_id": "op-000000000-001",
+  "auto_fixed_code": "report.Info('hello')\n",
+  "auto_fix_kind": "bare_snippet",
+  "main_line": 2,
+  "main_line_text": "def Main(project, report, modifyAllowed):",
+  "error": {
+    "code": "partial_module_structure",
+    "message": "Code defines `Main(...)` and has the docs dict but not the FlexToolsModule binding, so it would not load as a FlexTools module file. Paste in the suggested_scaffold (the missing piece), or pass skip_module_check=True to run it as-is. (Code with `def Main` and NEITHER scaffold piece is not rejected -- it runs as a snippet.) Cheapest fix: resubmit auto_fixed_code (the same code as a bare snippet, `def Main(project, report, modifyAllowed):` removed and the body dedented).",
+    "missing_elements": [
+      "FlexToolsModule = FlexToolsModuleClass(Main, docs)"
+    ],
+    "has_main": true,
+    "has_docs_dict": true,
+    "has_flextools_binding": false,
+    "suggested_scaffold": "# At the top of the file:\nfrom flextoolslib import *\n\n# After def Main(...), at module level:\nFlexToolsModule = FlexToolsModuleClass(Main, docs)",
+    "also_unprotected_writes": false,
+    "mutations_found": [],
+    "next_steps": [
+      "1. Cheapest: resubmit auto_fixed_code exactly as given -- it is your code as a bare snippet: line 2 `def Main(project, report, modifyAllowed):` deleted and the body dedented, plus line 1 `docs = {FTM_Name: 'x'}` deleted (project/report/modifyAllowed are predefined)",
+      "2. To just run it here: pass skip_module_check=True (runs the code as-is)",
+      "3. To keep it as a module file: paste suggested_scaffold into your code (flextools_get_module_template(flavor='flexicon') has the full canonical form)",
+      "4. Re-run flextools_run_module()",
+      "Alternative: remove the partial scaffold piece; `def Main` with no scaffold at all runs as a snippet",
+      "closest recipes: affix-catalog (Catalog all affixes and clitics by morph type, with gloss, grammatical info, slots, and allomorph environments), add-allomorph (Add allomorphs to one entry, each with an existing phonological environment or none), add-example-to-sense (Add an example sentence to a sense). Start from one instead of rewriting: flextools_list_recipes(recipe_id=\"...\") gives the code; edit only its PARAMS block and run with source=\"existing\"."
+    ],
+    "op_id": "op-000000000-001",
+    "auto_fixed_code": "report.Info('hello')\n",
+    "auto_fix_kind": "bare_snippet",
+    "main_line": 2,
+    "main_line_text": "def Main(project, report, modifyAllowed):",
+    "closest_recipes": [
+      {
+        "id": "affix-catalog",
+        "intent": "Catalog all affixes and clitics by morph type, with gloss, grammatical info, slots, and allomorph environments",
+        "requires_write": false,
+        "score": 2.39
+      },
+      {
+        "id": "add-allomorph",
+        "intent": "Add allomorphs to one entry, each with an existing phonological environment or none",
+        "requires_write": true,
+        "score": 2.04
+      },
+      {
+        "id": "add-example-to-sense",
+        "intent": "Add an example sentence to a sense",
+        "requires_write": true,
+        "score": 2.04
+      }
+    ]
+  },
+  "closest_recipes": [
+    {
+      "id": "affix-catalog",
+      "intent": "Catalog all affixes and clitics by morph type, with gloss, grammatical info, slots, and allomorph environments",
+      "requires_write": false,
+      "score": 2.39
+    },
+    {
+      "id": "add-allomorph",
+      "intent": "Add allomorphs to one entry, each with an existing phonological environment or none",
+      "requires_write": true,
+      "score": 2.04
+    },
+    {
+      "id": "add-example-to-sense",
+      "intent": "Add an example sentence to a sense",
+      "requires_write": true,
+      "score": 2.04
+    }
+  ]
+}

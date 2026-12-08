@@ -1,0 +1,38 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "raw_addcustomfield_write_risk",
+  "message": "Raw IFwMetaDataCacheManaged.AddCustomField bypasses flexicon's schema guards. Fields created this way may never persist correctly and can corrupt the project on the next FLEx UI open; the fieldWs=0 + IUndoStackManager.Save() pattern can hang until the run_module timeout (issue #70).",
+  "findings": [
+    {
+      "line": 4,
+      "detail": "mdc.AddCustomField(...) -- raw LCM schema mutation bypasses flexicon's CustomFields.CreateField guard. Create fields in the FLEx UI (Tools > Configure > Custom Fields) or use project.CustomFields.CreateField when the runner allows schema work.",
+      "field_ws_zero": false
+    }
+  ],
+  "next_steps": [
+    "1. Create the custom field in FLEx (Tools > Configure > Custom Fields) before running population scripts.",
+    "2. Or use project.CustomFields.CreateField(...) when your runner transaction mode allows schema mutations.",
+    "3. Do not call raw AddCustomField on IFwMetaDataCacheManaged or usm.Save() to flush schema experiments.",
+    "4. Re-run flextools_run_module() with the supported path."
+  ],
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "raw_addcustomfield_write_risk",
+    "message": "Raw IFwMetaDataCacheManaged.AddCustomField bypasses flexicon's schema guards. Fields created this way may never persist correctly and can corrupt the project on the next FLEx UI open; the fieldWs=0 + IUndoStackManager.Save() pattern can hang until the run_module timeout (issue #70).",
+    "findings": [
+      {
+        "line": 4,
+        "detail": "mdc.AddCustomField(...) -- raw LCM schema mutation bypasses flexicon's CustomFields.CreateField guard. Create fields in the FLEx UI (Tools > Configure > Custom Fields) or use project.CustomFields.CreateField when the runner allows schema work.",
+        "field_ws_zero": false
+      }
+    ],
+    "next_steps": [
+      "1. Create the custom field in FLEx (Tools > Configure > Custom Fields) before running population scripts.",
+      "2. Or use project.CustomFields.CreateField(...) when your runner transaction mode allows schema mutations.",
+      "3. Do not call raw AddCustomField on IFwMetaDataCacheManaged or usm.Save() to flush schema experiments.",
+      "4. Re-run flextools_run_module() with the supported path."
+    ],
+    "op_id": "op-000000000-001"
+  }
+}

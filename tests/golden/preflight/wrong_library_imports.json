@@ -1,0 +1,28 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "wrong_library_imports",
+  "message": "Code in flexicon mode is importing from flexlibs (stable). Detected: flexlibs. Use 'from flexicon import ...' instead for API consistency.",
+  "wrong_imports": [
+    "flexlibs"
+  ],
+  "api_mode": "flexicon",
+  "affected_symbols": [
+    "FLExProject"
+  ],
+  "guidance": "Ensure all imports match your selected API mode. You selected 'flexicon' mode.",
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "wrong_library_imports",
+    "message": "Code in flexicon mode is importing from flexlibs (stable). Detected: flexlibs. Use 'from flexicon import ...' instead for API consistency.",
+    "wrong_imports": [
+      "flexlibs"
+    ],
+    "api_mode": "flexicon",
+    "affected_symbols": [
+      "FLExProject"
+    ],
+    "guidance": "Ensure all imports match your selected API mode. You selected 'flexicon' mode.",
+    "op_id": "op-000000000-001"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "undiscovered_entity",
+  "message": "Code uses 1 entity/entities that were not validated via flextools_get_object_api in this session: POSOperations.\n\nCall these first so you have the real signatures (this prevents hallucinated method names like project.POSOperations.GetAll(), which silently fail):\n\n  - flextools_get_object_api(object_type='POSOperations')\n\nTip: get_object_api accepts either form -- 'POS' or 'POSOperations' both work.",
+  "undiscovered": [
+    "POSOperations"
+  ],
+  "imported_undiscovered": [],
+  "hint": "Call flextools_get_object_api for each listed entity, then re-run.",
+  "session": {
+    "session_id": "",
+    "api_mode": "flexicon",
+    "output_type": "auto",
+    "project_name": "TestProj",
+    "write_enabled": false,
+    "initialized": false,
+    "discovered_api_count": 1
+  },
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "undiscovered_entity",
+    "message": "Code uses 1 entity/entities that were not validated via flextools_get_object_api in this session: POSOperations.\n\nCall these first so you have the real signatures (this prevents hallucinated method names like project.POSOperations.GetAll(), which silently fail):\n\n  - flextools_get_object_api(object_type='POSOperations')\n\nTip: get_object_api accepts either form -- 'POS' or 'POSOperations' both work.",
+    "undiscovered": [
+      "POSOperations"
+    ],
+    "imported_undiscovered": [],
+    "hint": "Call flextools_get_object_api for each listed entity, then re-run.",
+    "session": {
+      "session_id": "",
+      "api_mode": "flexicon",
+      "output_type": "auto",
+      "project_name": "TestProj",
+      "write_enabled": false,
+      "initialized": false,
+      "discovered_api_count": 1
+    },
+    "op_id": "op-000000000-001"
+  }
+}

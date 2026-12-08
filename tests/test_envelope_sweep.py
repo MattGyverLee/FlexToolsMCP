@@ -51,7 +51,6 @@ home is out of reach; a stat tripwire over the real ``~/.flextoolsmcp``
 import asyncio
 import copy
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
@@ -61,6 +60,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from conftest import _load_server_module
 from flextoolsmcp.response_utils import CONTRACT_VERSION
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -192,15 +192,6 @@ def isolated_index(tmp_path_factory):
     shutil.copytree(SHIPPED_INDEX, copy_dir)
     yield copy_dir
     assert_unchanged(before, fingerprint_dir(SHIPPED_INDEX), "src/flextoolsmcp/index/")
-
-
-def _load_server_module():
-    server_py = REPO_ROOT / "src" / "flextoolsmcp" / "server.py"
-    spec = importlib.util.spec_from_file_location("_server_module_envelope_sweep", str(server_py))
-    mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _kernel_modules() -> list:

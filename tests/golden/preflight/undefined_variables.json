@@ -1,0 +1,20 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "undefined_variables",
+  "message": "Undefined variables detected: SomeInternalOperations. Make sure all classes and modules are imported (e.g., 'from flexicon import ...'). Do not use internal MCP variables like API_MODE_IMPORTS.",
+  "undefined_vars": [
+    "SomeInternalOperations"
+  ],
+  "guidance": "All variables must be either: (1) imported from a module, (2) defined in your code, or (3) provided by FlexTools (project, report, modifyAllowed). Do not use internal MCP variable names.",
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "undefined_variables",
+    "message": "Undefined variables detected: SomeInternalOperations. Make sure all classes and modules are imported (e.g., 'from flexicon import ...'). Do not use internal MCP variables like API_MODE_IMPORTS.",
+    "undefined_vars": [
+      "SomeInternalOperations"
+    ],
+    "guidance": "All variables must be either: (1) imported from a module, (2) defined in your code, or (3) provided by FlexTools (project, report, modifyAllowed). Do not use internal MCP variable names.",
+    "op_id": "op-000000000-001"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "invalid_api_chain",
+  "message": "'project.LexEntrys' is not a valid accessor. Did you mean: project.LexEntry?",
+  "issues": [
+    {
+      "kind": "accessor",
+      "expr": "project.LexEntrys",
+      "typo_attr": "LexEntrys",
+      "lineno": 1,
+      "col_offset": 0,
+      "did_you_mean": [
+        "LexEntry"
+      ],
+      "match_ratio": 0.9411764705882353,
+      "suggestion": "'project.LexEntrys' is not a valid accessor. Did you mean: project.LexEntry?"
+    }
+  ],
+  "guidance": "Replace each flagged expression with the suggested correct name and re-run.",
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "invalid_api_chain",
+    "message": "'project.LexEntrys' is not a valid accessor. Did you mean: project.LexEntry?",
+    "issues": [
+      {
+        "kind": "accessor",
+        "expr": "project.LexEntrys",
+        "typo_attr": "LexEntrys",
+        "lineno": 1,
+        "col_offset": 0,
+        "did_you_mean": [
+          "LexEntry"
+        ],
+        "match_ratio": 0.9411764705882353,
+        "suggestion": "'project.LexEntrys' is not a valid accessor. Did you mean: project.LexEntry?"
+      }
+    ],
+    "guidance": "Replace each flagged expression with the suggested correct name and re-run.",
+    "op_id": "op-000000000-001"
+  }
+}

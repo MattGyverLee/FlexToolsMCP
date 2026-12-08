@@ -1,0 +1,32 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "server_state_error",
+  "message": "Server initialization incomplete. Cannot execute code:\n[ERROR] api_index not loaded",
+  "server_state": {
+    "is_healthy": false,
+    "issues": [
+      [
+        "error",
+        "api_index not loaded"
+      ]
+    ]
+  },
+  "hint": "The server may not have started correctly. Check the server logs and try restarting.",
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "server_state_error",
+    "message": "Server initialization incomplete. Cannot execute code:\n[ERROR] api_index not loaded",
+    "server_state": {
+      "is_healthy": false,
+      "issues": [
+        [
+          "error",
+          "api_index not loaded"
+        ]
+      ]
+    },
+    "hint": "The server may not have started correctly. Check the server logs and try restarting.",
+    "op_id": "op-000000000-001"
+  }
+}

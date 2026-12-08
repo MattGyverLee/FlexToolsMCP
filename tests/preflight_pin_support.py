@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Shared support for the 1b/1 preflight pin tests (arch-deepening item 1b).
+
+Used by tests/test_preflight_parity.py and tests/test_preflight_goldens.py.
+Not a test module (no test_ prefix). Provides:
+
+- PinIndex: one fake API index that backs every index-dependent gate
+  (casting, invalid_api_chain, unknown_method, unprotected_writes,
+  missing_imports, undiscovered_entity).
+- install_env(): stubs the host (project discovery, lock probe, log dir,
+  server health, script execution) so a run is deterministic and the module
+  run is faked.
+- run_module(): drives handle_run_module once at the tool seam.
+"""
+
+import asyncio
+import importlib.util
+import json
+import textwrap
+from typing import Any, Dict, Optional
+
+from flextoolsmcp.server import flexicon_imports as fi
+from flextoolsmcp.server import kernel, project_access, project_discovery
+from flextoolsmcp.server.handlers import execution as execution_mod
+from flextoolsmcp.server.project_access import ProjectAccess
+from flextoolsmcp.server.session import SessionState
+
+FIXED_OP_ID = "op-000000000-001"
+PROJECT = "TestProj"
+
+
+class PinIndex:
+    """Fake index. `IWfiAnalysis.CategoryRA` backs a warning-tier casting
+    hit; `ILexDb.Entries` (not `EntriesOC`) backs the attribute-typo hit."""
+
+    liblcm = {
+        "entities": {
+            "IWfiAnalysis": {"properties": [{"name": "CategoryRA"}], "methods": []},
+            "ILexDb": {"properties": [{"name": "Entries"}], "methods": []},
+        }
+    }
+    flexlibs_stable = {"entities": {}}
+    casting_index = {
+        "properties": {
+            "CategoryRA": {
+                "requires_cast_from": ["ICmObject"],
+                "defined_on": ["IWfiAnalysis"],
+            },
+        },
+        "polymorphic_collections": {},
+    }
+    flexicon = {
+        "entities": {
+            "FLExProject": {
+                "methods": [],
+                "properties": [
+                    {"name": "Parser", "return_type": "ParserOperations"},
+                    {"name": "LexEntry", "return_type": "LexEntryOperations"},
+                    {"name": "POS", "return_type": "POSOperations"},
+                ],
+            },
+            "BaseOperations": {
+                "base_classes": [],
+                "methods": [
+                    {"name": "MoveUp", "is_mutating": True},
+                    {"name": "__init__", "is_mutating": False},
+                ],
+                "properties": [],
+            },
+            "ParserOperations": {
+                "access_path": "project.Parser",
+                "base_classes": ["BaseOperations"],
+                "methods": [
+                    {"name": "ParseWord", "is_mutating": False},
+                    {"name": "ParseWordXml", "is_mutating": False},
+                    {"name": "TraceWordXml", "is_mutating": False},
+                ],
+                "properties": [],
+            },
+            "LexEntryOperations": {
+                "access_path": "project.LexEntry",
+                "base_classes": ["BaseOperations"],
+                "methods": [
+                    {"name": "Create", "is_mutating": True},
+                    {"name": "GetAll", "is_mutating": False},
+                    {"name": "GetLexemeForm", "is_mutating": False},
+                ],
+                "properties": [],
+            },
+            "POSOperations": {
+                "access_path": "project.POS",
+                "base_classes": ["BaseOperations"],
+                "methods": [{"name": "GetAll", "is_mutating": False}],
+                "properties": [],
+            },
+        }
+    }
+
+
+def access() -> ProjectAccess:
+    return ProjectAccess(project_name=PROJECT, verdict="free",
+                         sharing_enabled=None, holder=None, lock_age_seconds=None)
+
+
+def raw_text(resp) -> str:
+    item = resp[0]
+    return item["text"] if isinstance(item, dict) else item.text
+
+
+def parse(resp) -> dict:
+    return json.loads(raw_text(resp))
+
+
+def fresh_session(monkeypatch) -> None:
+    """Swap in a brand-new SessionState (restored by monkeypatch). Call before
+    every run that must not see an earlier run's discovery or retry state."""
+    monkeypatch.setattr(execution_mod, "session_state", SessionState())
+
+
+def install_env(monkeypatch, tmp_path, *, healthy: bool = True) -> None:
+    """Deterministic host: fixed op_id, fresh session, free project, the
+    module run faked. Everything is restored by monkeypatch at test end.
+    This is the single place that patches host reads (a later 1b ticket moves
+    the health, per-op-UoW and stateless-mode reads to StaticHost here)."""
+    if kernel.get_operations_logger() is None:
+        kernel.init_operations_logger()
+    fresh_session(monkeypatch)
+    monkeypatch.setattr(execution_mod, "_next_op_id", lambda: (1, FIXED_OP_ID))
+    monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda n: (n, None))
+    monkeypatch.setattr(project_discovery, "find_lock_file", lambda n: None)
+    monkeypatch.setattr(project_access, "probe_project_access", lambda n: access())
+    monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
+    issues = [] if healthy else [("error", "api_index not loaded")]
+    monkeypatch.setattr(execution_mod, "validate_server_state",
+                        lambda: {"is_healthy": healthy, "issues": issues})
+    # Host reads that change gate behaviour or wording: pin them here, in one
+    # place, so a verdict never depends on the machine running the suite.
+    monkeypatch.delenv(kernel._ENV_STATELESS_CLIENT, raising=False)
+    # The workspace notice depends on cwd (a source checkout) and fires once
+    # per process: opt out so it can neither leak a host path nor depend on
+    # test order.
+    monkeypatch.setenv("FLEXTOOLSMCP_NO_WORKSPACE_CHECK", "1")
+    monkeypatch.setattr(execution_mod, "config_get", lambda key, default=None: default)
+    monkeypatch.setattr(execution_mod, "_probe_undoable_capability", lambda: False)
+
+    async def fake_run_script_async(path, timeout_seconds=None):
+        return {
+            "stdout": "===FLEXTOOLS_RESULT_JSON===\n"
+                      + json.dumps({"success": True, "messages": []}),
+            "stderr": "", "timeout": False, "returncode": 0,
+        }
+    monkeypatch.setattr(execution_mod, "run_script_async", fake_run_script_async)
+
+
+def install_fake_flexicon_surface(monkeypatch, tmp_path) -> None:
+    """A tiny flexicon-shaped package wired in as the installed one, so the
+    unknown_import candidate list does not depend on the pyflexicon version."""
+    pkg = tmp_path / "pinned_flexicon_pkg" / "flexicon"
+    (pkg / "code" / "Lexicon").mkdir(parents=True, exist_ok=True)
+    (pkg / "__init__.py").write_text(textwrap.dedent("""
+        version = "9.9.9"
+        from .code.FLExProject import FLExProject
+        from .code.Lexicon.LexEntryOperations import LexEntryOperations
+        __all__ = ["FLExProject", "LexEntryOperations", "FLExInitialize"]
+    """), encoding="utf-8")
+    (pkg / "code" / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "code" / "Lexicon" / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "code" / "Lexicon" / "LexEntryOperations.py").write_text(
+        "class LexEntryOperations:\n    pass\n", encoding="utf-8")
+    (pkg / "code" / "FLExProject.py").write_text(
+        "class FLExProject:\n    pass\n", encoding="utf-8")
+
+    class _Spec:
+        origin = str(pkg / "__init__.py")
+
+    real_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        fi.importlib.util, "find_spec",
+        lambda name, *a, **k: _Spec() if name == "flexicon" else real_find_spec(name, *a, **k),
+    )
+    fi._SURFACE_CACHE.clear()
+    monkeypatch.setattr(fi, "_SURFACE_CACHE", {})
+
+
+def run_module(code: str, *, write_enabled: bool = False, validate_only: bool = False,
+               skip_api_check: bool = True, skip_module_check: bool = False,
+               index: Optional[Any] = None, discovered=None,
+               api_mode: str = "flexicon", extra: Optional[Dict[str, Any]] = None,
+               project_name: Optional[str] = PROJECT):
+    """Drive handle_run_module once; returns the raw response list."""
+    st = execution_mod.session_state
+    st.api_mode = api_mode
+    if discovered is not None:
+        st.discovered_apis = set(discovered)
+    args = {"code": code, "write_enabled": write_enabled,
+            "validate_only": validate_only, "skip_api_check": skip_api_check,
+            "skip_module_check": skip_module_check}
+    if project_name is not None:
+        args["project_name"] = project_name
+    args.update(extra or {})
+    orig = execution_mod.get_api_index
+    execution_mod.get_api_index = lambda: index
+    try:
+        return asyncio.run(execution_mod.handle_run_module(args))
+    finally:
+        execution_mod.get_api_index = orig

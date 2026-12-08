@@ -1,0 +1,28 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "top_level_main_invocation",
+  "message": "Code defines `Main(...)` and also calls `Main(...)` at module level. The runner invokes `Main` itself after loading the module, so the body would execute twice (duplicate writes and side effects). Remove the top-level `Main(...)` call and keep only the `def Main` definition.",
+  "call_lines": [
+    4
+  ],
+  "next_steps": [
+    "1. Remove the module-level Main(project, report, modifyAllowed) call",
+    "2. Keep only the def Main(...) definition -- flextools_run_module invokes it",
+    "3. Re-run flextools_run_module()"
+  ],
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "top_level_main_invocation",
+    "message": "Code defines `Main(...)` and also calls `Main(...)` at module level. The runner invokes `Main` itself after loading the module, so the body would execute twice (duplicate writes and side effects). Remove the top-level `Main(...)` call and keep only the `def Main` definition.",
+    "call_lines": [
+      4
+    ],
+    "next_steps": [
+      "1. Remove the module-level Main(project, report, modifyAllowed) call",
+      "2. Keep only the def Main(...) definition -- flextools_run_module invokes it",
+      "3. Re-run flextools_run_module()"
+    ],
+    "op_id": "op-000000000-001"
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "api_discovery_required",
+  "message": "Discovery required before a WRITE run, so I ran get_object_api for the entities I detected in your code (POSOperations) -- see _inline_discovery -- and recorded them as discovered for this session. Check your calls against these method/property shapes and resubmit: the same code now passes this gate.\n\n(Entities not listed above still need get_object_api(object_type='...'); start(task='...') and search_by_capability(query='...') also work.)",
+  "hint": "Check your calls against _inline_discovery, then resubmit -- POSOperations now count as discovered.",
+  "session": {
+    "session_id": "",
+    "api_mode": "flexicon",
+    "output_type": "auto",
+    "project_name": "TestProj",
+    "write_enabled": false,
+    "initialized": false,
+    "discovered_api_count": 1
+  },
+  "op_id": "op-000000000-001",
+  "detected_candidates": [
+    "POSOperations"
+  ],
+  "auto_discovered_pending_validation": [],
+  "_inline_discovery": {
+    "POSOperations": {
+      "category": null,
+      "namespace": null,
+      "import_statement": null,
+      "methods": [
+        {
+          "name": "GetAll",
+          "signature": null,
+          "summary": "",
+          "is_mutating": false
+        }
+      ],
+      "method_count_total": 1,
+      "properties": [],
+      "property_count_total": 0,
+      "note": "Inlined for single-round-trip recovery. For the full surface, call flextools_get_object_api(object_type='POSOperations')."
+    }
+  },
+  "error": {
+    "code": "api_discovery_required",
+    "message": "Discovery required before a WRITE run, so I ran get_object_api for the entities I detected in your code (POSOperations) -- see _inline_discovery -- and recorded them as discovered for this session. Check your calls against these method/property shapes and resubmit: the same code now passes this gate.\n\n(Entities not listed above still need get_object_api(object_type='...'); start(task='...') and search_by_capability(query='...') also work.)",
+    "hint": "Check your calls against _inline_discovery, then resubmit -- POSOperations now count as discovered.",
+    "session": {
+      "session_id": "",
+      "api_mode": "flexicon",
+      "output_type": "auto",
+      "project_name": "TestProj",
+      "write_enabled": false,
+      "initialized": false,
+      "discovered_api_count": 1
+    },
+    "op_id": "op-000000000-001",
+    "detected_candidates": [
+      "POSOperations"
+    ],
+    "auto_discovered_pending_validation": [],
+    "_inline_discovery": {
+      "POSOperations": {
+        "category": null,
+        "namespace": null,
+        "import_statement": null,
+        "methods": [
+          {
+            "name": "GetAll",
+            "signature": null,
+            "summary": "",
+            "is_mutating": false
+          }
+        ],
+        "method_count_total": 1,
+        "properties": [],
+        "property_count_total": 0,
+        "note": "Inlined for single-round-trip recovery. For the full surface, call flextools_get_object_api(object_type='POSOperations')."
+      }
+    }
+  }
+}

@@ -1,0 +1,208 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "casting_issues_detected",
+  "message": "Found 1 polymorphic property access issue(s) that require casting.",
+  "severity": "error",
+  "casting_issues": [
+    {
+      "kind": "interface_attribute_typo",
+      "expr": "d.EntriesOC",
+      "property": "EntriesOC",
+      "line": 2,
+      "col_offset": 4,
+      "pattern": "d.EntriesOC",
+      "found_at": "d.EntriesOC",
+      "object_type": "ILexDb",
+      "typo_attr": "EntriesOC",
+      "did_you_mean": [
+        "Entries"
+      ],
+      "match_ratio": 0.875,
+      "missing_on": [
+        "ILexDb"
+      ],
+      "available_on": [
+        "ILexDb"
+      ],
+      "fix": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+      "flexicon_helper": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+      "severity": "error",
+      "rewrite": "d.Entries",
+      "imports_needed": [],
+      "cast_interface": null,
+      "suggestion": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+      "correct_cast_expression": "d.Entries",
+      "base_type": "ILexDb",
+      "concrete_type": null
+    }
+  ],
+  "issues": [
+    {
+      "kind": "interface_attribute_typo",
+      "expr": "d.EntriesOC",
+      "property": "EntriesOC",
+      "line": 2,
+      "col_offset": 4,
+      "pattern": "d.EntriesOC",
+      "found_at": "d.EntriesOC",
+      "object_type": "ILexDb",
+      "typo_attr": "EntriesOC",
+      "did_you_mean": [
+        "Entries"
+      ],
+      "match_ratio": 0.875,
+      "missing_on": [
+        "ILexDb"
+      ],
+      "available_on": [
+        "ILexDb"
+      ],
+      "fix": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+      "flexicon_helper": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+      "severity": "error",
+      "rewrite": "d.Entries",
+      "imports_needed": [],
+      "cast_interface": null,
+      "suggestion": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+      "correct_cast_expression": "d.Entries",
+      "base_type": "ILexDb",
+      "concrete_type": null
+    }
+  ],
+  "general_guidance": {
+    "why": "In C# (LibLCM), base interface types like ICmObject don't expose all properties. You must cast to concrete types (ILexEntry, IMultiString, etc.) to access them.",
+    "applies_to": "All 3 API flavors (flexlibs_stable, flexicon, liblcm) - this is a C# type system issue, not wrapper-specific",
+    "how_to_fix": [
+      "1. Apply the inlined rewrite at line 2: `d.Entries`",
+      "2. Add the imports listed in casting_issues[*].imports_needed",
+      "3. Re-run your code"
+    ]
+  },
+  "hint": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.",
+  "next_steps": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.\nclosest recipes: complex-forms-and-variants (Report complex form entries and their component structure, variant entries and their main entry relationships), senses-by-gloss (Look up senses by gloss, exact or fuzzy (similar spelling), with headword, sense number and POS), audit-repair-infl-aff-msa-slots (Audit inflectional-affix MSAs for duplicate slot assignments and repair SlotsRC). Start from one instead of rewriting: flextools_list_recipes(recipe_id=\"...\") gives the code; edit only its PARAMS block and run with source=\"existing\".",
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "casting_issues_detected",
+    "message": "Found 1 polymorphic property access issue(s) that require casting.",
+    "severity": "error",
+    "casting_issues": [
+      {
+        "kind": "interface_attribute_typo",
+        "expr": "d.EntriesOC",
+        "property": "EntriesOC",
+        "line": 2,
+        "col_offset": 4,
+        "pattern": "d.EntriesOC",
+        "found_at": "d.EntriesOC",
+        "object_type": "ILexDb",
+        "typo_attr": "EntriesOC",
+        "did_you_mean": [
+          "Entries"
+        ],
+        "match_ratio": 0.875,
+        "missing_on": [
+          "ILexDb"
+        ],
+        "available_on": [
+          "ILexDb"
+        ],
+        "fix": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+        "flexicon_helper": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+        "severity": "error",
+        "rewrite": "d.Entries",
+        "imports_needed": [],
+        "cast_interface": null,
+        "suggestion": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+        "correct_cast_expression": "d.Entries",
+        "base_type": "ILexDb",
+        "concrete_type": null
+      }
+    ],
+    "issues": [
+      {
+        "kind": "interface_attribute_typo",
+        "expr": "d.EntriesOC",
+        "property": "EntriesOC",
+        "line": 2,
+        "col_offset": 4,
+        "pattern": "d.EntriesOC",
+        "found_at": "d.EntriesOC",
+        "object_type": "ILexDb",
+        "typo_attr": "EntriesOC",
+        "did_you_mean": [
+          "Entries"
+        ],
+        "match_ratio": 0.875,
+        "missing_on": [
+          "ILexDb"
+        ],
+        "available_on": [
+          "ILexDb"
+        ],
+        "fix": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+        "flexicon_helper": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+        "severity": "error",
+        "rewrite": "d.Entries",
+        "imports_needed": [],
+        "cast_interface": null,
+        "suggestion": "'EntriesOC' does not exist on 'ILexDb'. Did you mean: `d.Entries`? Replace with `d.Entries`.",
+        "correct_cast_expression": "d.Entries",
+        "base_type": "ILexDb",
+        "concrete_type": null
+      }
+    ],
+    "general_guidance": {
+      "why": "In C# (LibLCM), base interface types like ICmObject don't expose all properties. You must cast to concrete types (ILexEntry, IMultiString, etc.) to access them.",
+      "applies_to": "All 3 API flavors (flexlibs_stable, flexicon, liblcm) - this is a C# type system issue, not wrapper-specific",
+      "how_to_fix": [
+        "1. Apply the inlined rewrite at line 2: `d.Entries`",
+        "2. Add the imports listed in casting_issues[*].imports_needed",
+        "3. Re-run your code"
+      ]
+    },
+    "hint": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.",
+    "next_steps": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.\nclosest recipes: complex-forms-and-variants (Report complex form entries and their component structure, variant entries and their main entry relationships), senses-by-gloss (Look up senses by gloss, exact or fuzzy (similar spelling), with headword, sense number and POS), audit-repair-infl-aff-msa-slots (Audit inflectional-affix MSAs for duplicate slot assignments and repair SlotsRC). Start from one instead of rewriting: flextools_list_recipes(recipe_id=\"...\") gives the code; edit only its PARAMS block and run with source=\"existing\".",
+    "op_id": "op-000000000-001",
+    "closest_recipes": [
+      {
+        "id": "complex-forms-and-variants",
+        "intent": "Report complex form entries and their component structure, variant entries and their main entry relationships",
+        "requires_write": false,
+        "score": 6.76
+      },
+      {
+        "id": "senses-by-gloss",
+        "intent": "Look up senses by gloss, exact or fuzzy (similar spelling), with headword, sense number and POS",
+        "requires_write": false,
+        "score": 6.76
+      },
+      {
+        "id": "audit-repair-infl-aff-msa-slots",
+        "intent": "Audit inflectional-affix MSAs for duplicate slot assignments and repair SlotsRC",
+        "requires_write": true,
+        "score": 6.34
+      }
+    ]
+  },
+  "closest_recipes": [
+    {
+      "id": "complex-forms-and-variants",
+      "intent": "Report complex form entries and their component structure, variant entries and their main entry relationships",
+      "requires_write": false,
+      "score": 6.76
+    },
+    {
+      "id": "senses-by-gloss",
+      "intent": "Look up senses by gloss, exact or fuzzy (similar spelling), with headword, sense number and POS",
+      "requires_write": false,
+      "score": 6.76
+    },
+    {
+      "id": "audit-repair-infl-aff-msa-slots",
+      "intent": "Audit inflectional-affix MSAs for duplicate slot assignments and repair SlotsRC",
+      "requires_write": true,
+      "score": 6.34
+    }
+  ]
+}

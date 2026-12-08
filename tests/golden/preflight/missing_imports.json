@@ -1,0 +1,22 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "missing_imports",
+  "message": "Code uses 1 Operations class(es) without importing: LexEntryOperations. Add this import at the top:\n\n    from flexicon import LexEntryOperations\n",
+  "missing_imports": [
+    "LexEntryOperations"
+  ],
+  "api_mode": "flexicon",
+  "guidance": "Add the import statement shown above to the top of your code.",
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "missing_imports",
+    "message": "Code uses 1 Operations class(es) without importing: LexEntryOperations. Add this import at the top:\n\n    from flexicon import LexEntryOperations\n",
+    "missing_imports": [
+      "LexEntryOperations"
+    ],
+    "api_mode": "flexicon",
+    "guidance": "Add the import statement shown above to the top of your code.",
+    "op_id": "op-000000000-001"
+  }
+}

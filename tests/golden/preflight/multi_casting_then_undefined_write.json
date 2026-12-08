@@ -1,0 +1,176 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "casting_issues_detected",
+  "message": "Found 1 polymorphic property access issue(s) that require casting.",
+  "severity": "error",
+  "casting_issues": [
+    {
+      "property": "HeadWord",
+      "line": 1,
+      "pattern": "result = entry.HeadWord",
+      "found_at": "result = entry.HeadWord",
+      "missing_on": [
+        "ICmObject"
+      ],
+      "available_on": [
+        "ILexEntry"
+      ],
+      "fix": "from SIL.LCModel import ILexEntry\nentry = ILexEntry(obj)\nheadword = entry.HeadWord.Text",
+      "flexicon_helper": "Use cast_to_concrete(obj) -- from flexicon import cast_to_concrete",
+      "severity": "error",
+      "rewrite": "ILexEntry(entry).HeadWord",
+      "imports_needed": [
+        "from SIL.LCModel import ILexEntry"
+      ],
+      "cast_interface": "ILexEntry",
+      "correct_cast_expression": "ILexEntry(entry).HeadWord",
+      "base_type": "ICmObject",
+      "concrete_type": "ILexEntry"
+    }
+  ],
+  "issues": [
+    {
+      "property": "HeadWord",
+      "line": 1,
+      "pattern": "result = entry.HeadWord",
+      "found_at": "result = entry.HeadWord",
+      "missing_on": [
+        "ICmObject"
+      ],
+      "available_on": [
+        "ILexEntry"
+      ],
+      "fix": "from SIL.LCModel import ILexEntry\nentry = ILexEntry(obj)\nheadword = entry.HeadWord.Text",
+      "flexicon_helper": "Use cast_to_concrete(obj) -- from flexicon import cast_to_concrete",
+      "severity": "error",
+      "rewrite": "ILexEntry(entry).HeadWord",
+      "imports_needed": [
+        "from SIL.LCModel import ILexEntry"
+      ],
+      "cast_interface": "ILexEntry",
+      "correct_cast_expression": "ILexEntry(entry).HeadWord",
+      "base_type": "ICmObject",
+      "concrete_type": "ILexEntry"
+    }
+  ],
+  "general_guidance": {
+    "why": "In C# (LibLCM), base interface types like ICmObject don't expose all properties. You must cast to concrete types (ILexEntry, IMultiString, etc.) to access them.",
+    "applies_to": "All 3 API flavors (flexlibs_stable, flexicon, liblcm) - this is a C# type system issue, not wrapper-specific",
+    "how_to_fix": [
+      "1. Apply the inlined rewrite at line 1: `ILexEntry(entry).HeadWord`",
+      "2. Add the imports listed in casting_issues[*].imports_needed",
+      "3. Re-run your code"
+    ]
+  },
+  "hint": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.",
+  "next_steps": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.\nclosest recipes: complex-form-components-missing (Identify missing individual words in multi-word lexeme forms; report component words that have no single-word entry), create-entry-like-comparator (Create one stem entry modelled on a comparator entry), lexicon-form-lookup (Check whether forms exist in the lexicon as a lexeme form, headword or allomorph). Start from one instead of rewriting: flextools_list_recipes(recipe_id=\"...\") gives the code; edit only its PARAMS block and run with source=\"existing\".",
+  "op_id": "op-000000000-001",
+  "error": {
+    "code": "casting_issues_detected",
+    "message": "Found 1 polymorphic property access issue(s) that require casting.",
+    "severity": "error",
+    "casting_issues": [
+      {
+        "property": "HeadWord",
+        "line": 1,
+        "pattern": "result = entry.HeadWord",
+        "found_at": "result = entry.HeadWord",
+        "missing_on": [
+          "ICmObject"
+        ],
+        "available_on": [
+          "ILexEntry"
+        ],
+        "fix": "from SIL.LCModel import ILexEntry\nentry = ILexEntry(obj)\nheadword = entry.HeadWord.Text",
+        "flexicon_helper": "Use cast_to_concrete(obj) -- from flexicon import cast_to_concrete",
+        "severity": "error",
+        "rewrite": "ILexEntry(entry).HeadWord",
+        "imports_needed": [
+          "from SIL.LCModel import ILexEntry"
+        ],
+        "cast_interface": "ILexEntry",
+        "correct_cast_expression": "ILexEntry(entry).HeadWord",
+        "base_type": "ICmObject",
+        "concrete_type": "ILexEntry"
+      }
+    ],
+    "issues": [
+      {
+        "property": "HeadWord",
+        "line": 1,
+        "pattern": "result = entry.HeadWord",
+        "found_at": "result = entry.HeadWord",
+        "missing_on": [
+          "ICmObject"
+        ],
+        "available_on": [
+          "ILexEntry"
+        ],
+        "fix": "from SIL.LCModel import ILexEntry\nentry = ILexEntry(obj)\nheadword = entry.HeadWord.Text",
+        "flexicon_helper": "Use cast_to_concrete(obj) -- from flexicon import cast_to_concrete",
+        "severity": "error",
+        "rewrite": "ILexEntry(entry).HeadWord",
+        "imports_needed": [
+          "from SIL.LCModel import ILexEntry"
+        ],
+        "cast_interface": "ILexEntry",
+        "correct_cast_expression": "ILexEntry(entry).HeadWord",
+        "base_type": "ICmObject",
+        "concrete_type": "ILexEntry"
+      }
+    ],
+    "general_guidance": {
+      "why": "In C# (LibLCM), base interface types like ICmObject don't expose all properties. You must cast to concrete types (ILexEntry, IMultiString, etc.) to access them.",
+      "applies_to": "All 3 API flavors (flexlibs_stable, flexicon, liblcm) - this is a C# type system issue, not wrapper-specific",
+      "how_to_fix": [
+        "1. Apply the inlined rewrite at line 1: `ILexEntry(entry).HeadWord`",
+        "2. Add the imports listed in casting_issues[*].imports_needed",
+        "3. Re-run your code"
+      ]
+    },
+    "hint": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.",
+    "next_steps": "Each entry in casting_issues carries `rewrite` (the cast-wrapped or ClassName-guarded expression) and `imports_needed` (the SIL.LCModel imports to add). Apply them line-by-line and re-run.\nclosest recipes: complex-form-components-missing (Identify missing individual words in multi-word lexeme forms; report component words that have no single-word entry), create-entry-like-comparator (Create one stem entry modelled on a comparator entry), lexicon-form-lookup (Check whether forms exist in the lexicon as a lexeme form, headword or allomorph). Start from one instead of rewriting: flextools_list_recipes(recipe_id=\"...\") gives the code; edit only its PARAMS block and run with source=\"existing\".",
+    "op_id": "op-000000000-001",
+    "closest_recipes": [
+      {
+        "id": "complex-form-components-missing",
+        "intent": "Identify missing individual words in multi-word lexeme forms; report component words that have no single-word entry",
+        "requires_write": false,
+        "score": 5.5
+      },
+      {
+        "id": "create-entry-like-comparator",
+        "intent": "Create one stem entry modelled on a comparator entry",
+        "requires_write": true,
+        "score": 5.5
+      },
+      {
+        "id": "lexicon-form-lookup",
+        "intent": "Check whether forms exist in the lexicon as a lexeme form, headword or allomorph",
+        "requires_write": false,
+        "score": 5.5
+      }
+    ]
+  },
+  "closest_recipes": [
+    {
+      "id": "complex-form-components-missing",
+      "intent": "Identify missing individual words in multi-word lexeme forms; report component words that have no single-word entry",
+      "requires_write": false,
+      "score": 5.5
+    },
+    {
+      "id": "create-entry-like-comparator",
+      "intent": "Create one stem entry modelled on a comparator entry",
+      "requires_write": true,
+      "score": 5.5
+    },
+    {
+      "id": "lexicon-form-lookup",
+      "intent": "Check whether forms exist in the lexicon as a lexeme form, headword or allomorph",
+      "requires_write": false,
+      "score": 5.5
+    }
+  ]
+}

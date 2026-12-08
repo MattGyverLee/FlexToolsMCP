@@ -144,6 +144,7 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
     log: List[Tuple[str, str]] = []
     done: Set[str] = set()
     trigger_gates: List[str] = []
+    would_fix: Dict[str, List[Dict[str, Any]]] = {}
 
     if request.auto_fix and not request.write_enabled:
         while True:
@@ -163,6 +164,11 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
                 break  # declined: the reject stands
             fixes.extend(result["fixes"])
             trigger_gates.append(trigger)
+            would_fix.setdefault(trigger, []).extend(result["fixes"])
+            # This re-run from gate 1 IS the write-gate guard for a fix: it
+            # recomputes reflection_bypass, nested_unit_of_work,
+            # unprotected_writes/cud_info/cert, hvo and addcustomfield on the
+            # patched code. Never short-circuit it.
             ctx, outcomes = _evaluate(
                 dataclasses.replace(request, code=result["patched_code"]), env)
 
@@ -178,6 +184,7 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
         fix_log=tuple(log),
         fix_trigger_gates=tuple(trigger_gates),
         fix_signals=len(trigger_gates),
+        would_fix_notes={g: autofix.describe_fixes(f) for g, f in would_fix.items()},
     )
 
 

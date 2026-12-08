@@ -2230,7 +2230,8 @@ def _build_preflight_request(
     provenance, escape hatches or the auto-fix decision.
 
     `auto_fix=True` asks for the effective switch (`_effective_auto_fix`);
-    validate_only passes False until it predicts auto-fixes (#489).
+    both callers pass True, so validate_only predicts exactly the auto-fix
+    run_module would make (#489).
     """
     source_existing = args.get("source", "authored") == "existing"
     # Issue #80: 'existing' code (from disk / pasted by the human) skips the two
@@ -2348,8 +2349,8 @@ def _build_validate_only_checks(
     discovery gates REPORT and never record a discovery (issue #49). The
     request comes from the shared factory (`_handle_validate_only` passes it);
     the keyword fields are the older direct-call form, kept for existing tests
-    until #491. auto_fix is off: validate_only does not predict auto-fixes
-    until #489.
+    until #491 (they leave auto_fix off). The factory request predicts
+    auto-fixes (#489): the loop is pure, so nothing is applied to the session.
 
     Returns (checks, writeability).
     """
@@ -2520,11 +2521,11 @@ async def _handle_validate_only(
         code_tree = None
 
     api_idx = get_api_index()
-    # The shared request factory (also run_module's). auto_fix is off:
-    # validate_only does not predict auto-fixes until #489.
+    # The shared request factory (also run_module's): validate_only predicts
+    # the auto-fix run_module would make, as "would auto-fix" notes (#489).
     request = _build_preflight_request(
         args, code=code, write_enabled=write_enabled, api_mode=api_mode,
-        auto_fix=False,
+        auto_fix=True,
     )
     checks, writeability = _build_validate_only_checks(
         code=code,

@@ -129,6 +129,12 @@ def typo_fix_introduces_unprotected_write(patched_code: str, api_idx: Any) -> bo
     write), so any unprotected mutation in the patch was introduced by the
     patch: decline it and let the call be reported as unknown_method with
     MoveUp as the did-you-mean -- the same answer the aliased form gets.
+
+    Scope note: this checks whether the WHOLE patched script has any
+    unprotected mutation, not only a newly introduced one. That is
+    deliberately conservative: the original already passed the write gate, so
+    it can only decline too much, never too little. A newly introduced
+    mutation that is guarded (protected) is allowed.
     """
     try:
         cert = certify_script_readonly(patched_code, api_idx, ast.parse(patched_code))
@@ -241,6 +247,32 @@ def build_auto_fix_note(fix_records: List[Dict[str, Any]], source_hint: str = "<
         "  see this auto-fix note every time you run this code.",
     ])
     return "\n".join(lines_out)
+
+
+def describe_fixes(fix_records: List[Dict[str, Any]]) -> str:
+    """One-line, validate_only-facing description of the fixes (names each one).
+
+    Used for the "would auto-fix: ..." note of a read-only validate_only run.
+    """
+    parts = []
+    for rec in fix_records:
+        kind = rec.get("kind", "fix")
+        line_no = rec.get("line", "?")
+        orig = rec.get("original", "?")
+        replacement = rec.get("replacement", "?")
+        if kind == "casting":
+            parts.append(
+                f"line {line_no} [casting] '{orig}' -> '{replacement}' "
+                f"(cast to {rec.get('cast_interface', '?')})"
+            )
+        elif kind == "typo":
+            ratio_pct = int(rec.get("match_ratio", 0) * 100)
+            parts.append(
+                f"line {line_no} [typo] '{orig}' -> '{replacement}' ({ratio_pct}% match)"
+            )
+        else:
+            parts.append(f"line {line_no} [{kind}] '{orig}' -> '{replacement}'")
+    return "would auto-fix: " + "; ".join(parts)
 
 
 def validate_patched_code(

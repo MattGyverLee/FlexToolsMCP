@@ -164,6 +164,7 @@ class PreflightReport:
         fix_log: Tuple[str, ...] = (),
         fix_trigger_gates: Tuple[str, ...] = (),
         fix_signals: int = 0,
+        would_fix_notes: Optional[Dict[str, str]] = None,
     ) -> None:
         self.outcomes = outcomes
         self.code_tree = code_tree
@@ -176,6 +177,8 @@ class PreflightReport:
         self.fix_log = fix_log
         self._fix_trigger_gates = fix_trigger_gates
         self._fix_signals = fix_signals
+        # trigger gate -> "would auto-fix: ..." (validate_only's prediction)
+        self._would_fix_notes = dict(would_fix_notes or {})
 
     @property
     def passed(self) -> bool:
@@ -231,7 +234,18 @@ class PreflightReport:
 
     def checks(self) -> List[Dict[str, Any]]:
         """validate_only `checks[]`, one entry per outcome, in gate order."""
-        return [o.check() for o in self.outcomes]
+        out = []
+        for o in self.outcomes:
+            entry = o.check()
+            note = self._would_fix_notes.get(o.gate)
+            if note:
+                # The gate passed on the PATCHED code; say what the real
+                # run would have changed (#489). Copy: the cached entry is
+                # shared with nothing else, but never mutate it.
+                entry = dict(entry)
+                entry["note"] = f"{entry['note']}; {note}" if entry.get("note") else note
+            out.append(entry)
+        return out
 
     def writeability(self) -> Dict[str, Any]:
         """The shared #49/#55 writeability payload."""

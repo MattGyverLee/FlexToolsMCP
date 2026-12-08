@@ -26,7 +26,7 @@ later 1b tickets, EXCEPT the three named below):
   - checks[] order is asserted by NAME everywhere; today's order lives only in
     test_today_vo_checks_order__updated_by_487.
   - VO's false failure on a fixable casting/typo problem lives only in
-    test_today_vo_false_failure_on_fixable_fixes__updated_by_489.
+    test_vo_predicts_auto_fixes__updated_by_489.
   - The narrow post-fix recheck (D1) lives only in
     test_today_post_fix_recheck_is_narrow__updated_by_488.
 Parity rows therefore never use a fixable casting/typo problem on a read-only
@@ -468,16 +468,16 @@ def test_multi_gate_hvo_and_acf_on_a_read_only_run(env):
 def test_multi_gate_fixable_casting_then_later_failure_read_only(env):
     """Read-only: RM auto-fixes the casting problem, then rejects at the later
     gate. Validate-only must report the later gate failed (by name). It does
-    NOT assert validate-only's casting verdict: that is the #489 change,
-    pinned only in test_today_vo_false_failure_on_fixable_fixes__updated_by_489."""
+    #489: validate-only's casting verdict is a pass with a would-auto-fix note
+    (also pinned in test_vo_predicts_auto_fixes__updated_by_489)."""
     row = _multi(CASTING_FIXABLE_THEN_UNDEFINED, index=PinIndex(), skip_api_check=True)
     real = _run(env, row, write_enabled=False, validate_only=False)
     assert real["error_code"] == "undefined_variables"
     vo = _run(env, row, write_enabled=False, validate_only=True)
     assert "undefined_variables" in _failed_gates(vo)
-    # `casting: False` is TODAY's false failure on a fixable problem (#489
-    # flips it, and updates this pin on purpose); #487 must not change it.
-    assert _passed_by_gate(vo) == _passed_with(casting=False, undefined_variables=False)
+    # #489: the fixable casting problem is a pass (with a would-auto-fix note);
+    # only the later gate fails, matching the real run.
+    assert _passed_by_gate(vo) == _passed_with(undefined_variables=False)
 
 
 def test_multi_gate_casting_then_later_failure_write_run(env):
@@ -522,20 +522,24 @@ FIXABLE_CASTING = "result = entry.HeadWord" + _NL
 FIXABLE_TYPO = "project.LexEntrys.GetAll()" + _NL
 
 
-def test_today_vo_false_failure_on_fixable_fixes__updated_by_489(env):
-    """TODAY validate-only reports passed:false at Gate 5 (casting) and Gate 11
-    (invalid_api_chain) for problems a read-only real run silently auto-fixes
-    and runs: a false failure. #489 makes both passed:true with a "would
-    auto-fix" note; update THIS test (and only this one) there."""
-    for code, gate in ((FIXABLE_CASTING, "casting"), (FIXABLE_TYPO, "invalid_api_chain")):
+def test_vo_predicts_auto_fixes__updated_by_489(env):
+    """#489 (was today's false failure): validate-only reports passed:true at the
+    casting and invalid_api_chain gates, with a "would auto-fix" note that names
+    the fix, for problems a read-only real run silently auto-fixes and runs."""
+    for code, gate, named in (
+        (FIXABLE_CASTING, "casting", "ILexEntry(entry).HeadWord"),
+        (FIXABLE_TYPO, "invalid_api_chain", "LexEntry"),
+    ):
         row = _multi(code, index=PinIndex(), skip_api_check=True)
         real = _run(env, row, write_enabled=False, validate_only=False)
         assert "error_code" not in real and real["success"] is True, (gate, real)
         assert real["auto_fixes_applied"], (gate, real)
         vo = _run(env, row, write_enabled=False, validate_only=True)
         entry = next(c for c in vo["checks"] if c["gate"] == gate)
-        assert entry["passed"] is False, (gate, entry)
-        assert vo["status"] == "validation_failed"
+        assert entry["passed"] is True, (gate, entry)
+        assert entry["note"].startswith("would auto-fix:"), (gate, entry)
+        assert named in entry["note"], (gate, entry)
+        assert vo["status"] == "validated"
 
 
 class _D1Index(PinIndex):

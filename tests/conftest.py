@@ -149,6 +149,30 @@ def require_live_clr():
     return clr
 
 
+SCRATCH_PROJECT_ENV = "FLEXTOOLSMCP_E2E_SCRATCH_PROJECT"
+
+
+def require_scratch_project(env_var=SCRATCH_PROJECT_ENV):
+    """Return the scratch FieldWorks project name for a live e2e test.
+
+    Reads ``env_var`` (default ``FLEXTOOLSMCP_E2E_SCRATCH_PROJECT``). When it is
+    unset the test SKIPS -- or FAILS under ``FLEXLIBS_REQUIRE_LIVE=1``, so a
+    live gate cannot go green with zero tests run. Single shared helper (the
+    former e2e-private ``_missing`` + ``_scratch_project_name``).
+    """
+    name = os.environ.get(env_var)
+    if name:
+        return name
+    reason = (
+        f"set {env_var} to a disposable FieldWorks project name (Target, "
+        "Sena 3 or a sandbox) to run this live write-persistence check. Under "
+        "FLEXLIBS_REQUIRE_LIVE=1 a missing project is a failure, not a skip."
+    )
+    if os.environ.get("FLEXLIBS_REQUIRE_LIVE") == "1":
+        pytest.fail(f"live prerequisite missing (FLEXLIBS_REQUIRE_LIVE=1): {reason}")
+    pytest.skip(reason)
+
+
 @pytest.fixture(autouse=True)
 def _reset_parse_runner_between_tests():
     """Issue #175: parse tests share a module-level runner via set_runner().

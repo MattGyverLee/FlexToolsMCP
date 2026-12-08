@@ -44,17 +44,14 @@ Never point it at a project other than Target, Sena 3 or a disposable sandbox.
 
 import asyncio
 import json
-import os
 import re
 import uuid
 
 import pytest
 
-from conftest import require_live_flexicon
+from conftest import require_live_flexicon, require_scratch_project
 
 pytestmark = pytest.mark.requires_flex
-
-_SCRATCH_PROJECT_ENV = "FLEXTOOLSMCP_E2E_SCRATCH_PROJECT"
 
 
 def _parse(resp_list):
@@ -73,25 +70,6 @@ def _find_marker(messages, prefix):
     return None
 
 
-def _missing(reason):
-    """Skip -- or, under `FLEXLIBS_REQUIRE_LIVE=1`, fail -- a live prerequisite."""
-    if os.environ.get("FLEXLIBS_REQUIRE_LIVE") == "1":
-        pytest.fail(f"live prerequisite missing (FLEXLIBS_REQUIRE_LIVE=1): {reason}")
-    pytest.skip(reason)
-
-
-def _scratch_project_name():
-    name = os.environ.get(_SCRATCH_PROJECT_ENV)
-    if not name:
-        _missing(
-            f"set {_SCRATCH_PROJECT_ENV} to a disposable FieldWorks project "
-            "name (Target, Sena 3 or a sandbox) to run this live "
-            "write-persistence check. Under FLEXLIBS_REQUIRE_LIVE=1 a missing "
-            "project is a failure, not a skip."
-        )
-    return name
-
-
 class _Seeded:
     """Handle to the disposable TEST_ entry+sense seeded by ``seeded_entry``."""
 
@@ -102,14 +80,12 @@ class _Seeded:
         self.sense_guid = sense_guid
         self.seed_gloss = seed_gloss
         # Lines that bind ``e`` (entry), ``s`` (sense) and ``ws_handle`` BY GUID
-        # (Hvo is not stable across reopen). Usable at module level or indented.
+        # (Hvo is not stable across reopen; project.Object resolves a GUID and
+        # raises if it is gone). Usable at module level or indented.
         self.lookup_lines = [
-            "e = [x for x in project.LexEntry.GetAll() if str(x.Guid) == "
-            f"{entry_guid!r}]",
-            "assert e, 'entry vanished'",
-            "s = [x for x in project.LexEntry.GetAllSenses(e[0]) if str(x.Guid) == "
-            f"{sense_guid!r}]",
-            "assert s, 'sense vanished'",
+            "from SIL.LCModel import ILexEntry, ILexSense",
+            f"e = ILexEntry(project.Object({entry_guid!r}))",
+            f"s = ILexSense(project.Object({sense_guid!r}))",
             "ws_handle = project.GetDefaultAnalysisWSHandle()",
         ]
 
@@ -124,7 +100,7 @@ def seeded_entry():
     in teardown with a hard assertion that cleanup succeeded.
     """
     require_live_flexicon()
-    project_name = _scratch_project_name()
+    project_name = require_scratch_project()
 
     from flextoolsmcp.server import APIIndex, kernel, project_discovery
     from flextoolsmcp.server.handlers import execution as execution_mod
@@ -152,10 +128,15 @@ def seeded_entry():
         return _parse(asyncio.run(execution_mod.handle_run_module(args)))
 
     seed_gloss = f"TEST_seed_{uuid.uuid4().hex[:8]}"
+    count_code = "report.Info('entry_count=' + str(len(list(project.LexEntry.GetAll()))))\n"
+    before = _run(count_code, write_enabled=False)
+    assert before.get("success") is True, f"entry-count (before) failed: {before}"
+    count_before = _find_marker(before.get("messages"), "entry_count=")
+    assert count_before is not None, f"no entry_count marker: {before}"
     seed_code = (
         "if modifyAllowed:\n"
         "    ws_handle = project.GetDefaultAnalysisWSHandle()\n"
-        f"    entry = project.LexEntry.Create({('TEST_' + seed_gloss)!r})\n"
+        f"    entry = project.LexEntry.Create({seed_gloss!r})\n"
         "    sense = list(project.LexEntry.GetAllSenses(entry))[0]\n"
         f"    project.Senses.SetGloss(sense, {seed_gloss!r}, ws_handle)\n"
         "    report.Info('entry_guid=' + str(entry.Guid))\n"
@@ -184,12 +165,20 @@ def seeded_entry():
             confirmed=True,
             backup_before_write=False,
         )
-        assert cleanup.get("success") is True, f"TEST_ cleanup failed: {cleanup}"
-        assert any(
-            m.get("message") == "deleted TEST_ entry"
-            for m in cleanup.get("messages") or []
-            if isinstance(m, dict)
-        ), f"TEST_ cleanup did not find/delete the seeded entry: {cleanup}"
+        after = _run(count_code, write_enabled=False)
+    # Teardown asserts live OUTSIDE ``finally`` so they cannot mask a test
+    # failure's own exception; the cleanup run itself still always executes.
+    assert cleanup.get("success") is True, f"TEST_ cleanup failed: {cleanup}"
+    assert any(
+        m.get("message") == "deleted TEST_ entry"
+        for m in cleanup.get("messages") or []
+        if isinstance(m, dict)
+    ), f"TEST_ cleanup did not find/delete the seeded entry: {cleanup}"
+    count_after = _find_marker(after.get("messages"), "entry_count=")
+    print(f"[E2E] entry_count before={count_before} after={count_after}")
+    assert count_after == count_before, (
+        f"entry count changed across seed+cleanup: {count_before} -> {count_after}"
+    )
 
 
 def test_setgloss_persists_across_close_and_reopen(seeded_entry):
@@ -208,7 +197,7 @@ def test_setgloss_persists_across_close_and_reopen(seeded_entry):
     write_code = (
         "if modifyAllowed:\n"
         + "".join("    " + ln + "\n" for ln in seeded_entry.lookup_lines)
-        + f"    project.Senses.SetGloss(s[0], {marker!r}, ws_handle)\n"
+        + f"    project.Senses.SetGloss(s, {marker!r}, ws_handle)\n"
         "    report.Info('wrote gloss')\n"
         "else:\n"
         "    report.Error('modifyAllowed is False -- write_enabled did not propagate')\n"
@@ -235,7 +224,7 @@ def test_setgloss_persists_across_close_and_reopen(seeded_entry):
     # Re-query the seeded sense BY GUID after the reopen.
     read_code = (
         "\n".join(seeded_entry.lookup_lines) + "\n"
-        "gloss = project.Senses.GetGloss(s[0], ws_handle)\n"
+        "gloss = project.Senses.GetGloss(s, ws_handle)\n"
         "report.Info('persisted_gloss=' + gloss)\n"
     )
 
@@ -296,7 +285,7 @@ def test_applysyncableproperties_persists_across_close_and_reopen(seeded_entry):
     write_code = (
         "if modifyAllowed:\n"
         + "".join("    " + ln + "\n" for ln in seeded_entry.lookup_lines)
-        + "    sense = s[0]\n"
+        + "    sense = s\n"
         "    props = project.Senses.GetSyncableProperties(sense)\n"
         + _ws_pick
         + "    report.Info('ws_id=' + str(ws_id))\n"
@@ -336,7 +325,7 @@ def test_applysyncableproperties_persists_across_close_and_reopen(seeded_entry):
     # Re-query the seeded sense BY GUID after the reopen.
     read_code = (
         "\n".join(seeded_entry.lookup_lines) + "\n"
-        "props = project.Senses.GetSyncableProperties(s[0])\n"
+        "props = project.Senses.GetSyncableProperties(s)\n"
         f"report.Info('persisted_definition=' + str(props.get('Definition', {{}}).get({ws_id!r}, '')))\n"
         "report.Info('persisted_scientificname=' + str(props.get('ScientificName', '')))\n"
     )
@@ -386,7 +375,7 @@ def test_validate_only_write_module_leaves_lcm_unchanged_across_reopen(seeded_en
     seed_gloss = seeded_entry.seed_gloss
 
     read_code = "\n".join(
-        lookup_lines + ["report.Info('gloss=' + project.Senses.GetGloss(s[0], ws_handle))"]
+        lookup_lines + ["report.Info('gloss=' + project.Senses.GetGloss(s, ws_handle))"]
     ) + "\n"
     # 1. Pre-state read from the LCM.
     pre = _run(read_code, write_enabled=False)
@@ -399,7 +388,7 @@ def test_validate_only_write_module_leaves_lcm_unchanged_across_reopen(seeded_en
     write_code = (
         "if modifyAllowed:\n"
         + "".join("    " + ln + "\n" for ln in lookup_lines)
-        + f"    project.Senses.SetGloss(s[0], {marker!r}, ws_handle)\n"
+        + f"    project.Senses.SetGloss(s, {marker!r}, ws_handle)\n"
         "    report.Info('wrote gloss')\n"
     )
     vo = _run(
@@ -410,6 +399,14 @@ def test_validate_only_write_module_leaves_lcm_unchanged_across_reopen(seeded_en
         backup_before_write=False,
     )
     assert vo.get("validate_only") is True, f"validate_only not honoured: {vo}"
+    # run_mode: live. The response has no ``run_mode`` field; "live" is shown by
+    # the validate_only verdict coming from a real LCM-backed preflight: the
+    # project-lock probe actually ran against the on-disk project.
+    assert vo.get("status") == "validated", f"expected validated: {vo}"
+    assert (vo.get("project_lock") or {}).get("probed") is True, (
+        f"validate_only did not probe the live project: {vo}"
+    )
+    print("[E2E-474] run_mode=live (project_lock probed against the real project)")
 
     # 3+4. Reopen (fresh call) and re-query: must be unchanged.
     post = _run(read_code, write_enabled=False)
@@ -420,3 +417,65 @@ def test_validate_only_write_module_leaves_lcm_unchanged_across_reopen(seeded_en
         f"validate_only mutated the LCM: pre={pre_gloss!r} post={post_gloss!r}"
     )
     assert marker not in post_gloss
+
+
+def test_unguarded_write_is_rejected_and_leaves_lcm_unchanged(seeded_entry):
+    """P-A3: a raw write OUTSIDE ``if modifyAllowed:`` is rejected pre-flight.
+
+    The module calls ``SetGloss`` on the seeded entry's sense with no
+    ``modifyAllowed`` guard (the unprotected_writes gate). The rejected run
+    must (a) return the gate's error_code and (b) leave the LCM untouched:
+    a SEPARATE reopen reads the seeded gloss by GUID (not empty, not the
+    attempted value). A control then writes the same value through the guarded
+    path and the reopen read-back must see it, proving the read-back can
+    detect a write.
+    """
+    _run = seeded_entry.run
+    lookup_lines = seeded_entry.lookup_lines
+    seed_gloss = seeded_entry.seed_gloss
+    new_value = f"TEST_unguarded-{uuid.uuid4().hex[:8]}"
+    assert new_value != seed_gloss
+
+    read_code = "\n".join(
+        lookup_lines + ["report.Info('gloss=' + project.Senses.GetGloss(s, ws_handle))"]
+    ) + "\n"
+
+    def _read_gloss():
+        r = _run(read_code, write_enabled=False)
+        assert r.get("success") is True, f"read-back failed: {r}"
+        return _find_marker(r.get("messages"), "gloss=") or ""
+
+    pre = _read_gloss()
+    assert pre == seed_gloss, f"seed not readable: {pre!r}"
+
+    # Raw write with NO `if modifyAllowed:` guard.
+    unguarded = (
+        "\n".join(lookup_lines) + "\n"
+        f"project.Senses.SetGloss(s, {new_value!r}, ws_handle)\n"
+        "report.Info('wrote gloss')\n"
+    )
+    rejected = _run(unguarded, write_enabled=True, confirmed=True, backup_before_write=False)
+    print(f"[E2E-P-A3] rejected response: {json.dumps(rejected)[:1500]}")
+    assert rejected.get("success") is not True, f"unguarded write was accepted: {rejected}"
+    # Gate 4 (unprotected_writes) in execution.py; empirically this exact code.
+    assert rejected.get("error_code") == "unprotected_writes", rejected
+
+    # Separate close-and-reopen: value unchanged.
+    post = _read_gloss()
+    print(f"[E2E-P-A3] before={pre!r} after_rejected={post!r} attempted={new_value!r}")
+    assert post, "read-back returned empty: seeded value lost"
+    assert post != new_value, "rejected write reached the LCM"
+    assert post == seed_gloss, f"LCM changed: {seed_gloss!r} -> {post!r}"
+
+    # Control: same value through the guarded path must be visible.
+    guarded = (
+        "if modifyAllowed:\n"
+        + "".join("    " + ln + "\n" for ln in lookup_lines)
+        + f"    project.Senses.SetGloss(s, {new_value!r}, ws_handle)\n"
+        "    report.Info('wrote gloss')\n"
+    )
+    ctl = _run(guarded, write_enabled=True, confirmed=True, backup_before_write=False)
+    assert ctl.get("success") is True, f"control guarded write failed: {ctl}"
+    control = _read_gloss()
+    print(f"[E2E-P-A3] control_after_guarded_write={control!r}")
+    assert control == new_value, f"read-back cannot see a real write: {control!r}"

@@ -7,21 +7,21 @@ Not marked requires_flex: it runs in the default mock suite.
 
 import pytest
 
-import test_issue92_write_path_e2e as e2e
+from conftest import SCRATCH_PROJECT_ENV, require_scratch_project
 
 
 def test_missing_scratch_project_fails_under_the_live_gate_and_skips_without(monkeypatch):
-    monkeypatch.delenv(e2e._SCRATCH_PROJECT_ENV, raising=False)
+    monkeypatch.delenv(SCRATCH_PROJECT_ENV, raising=False)
 
     monkeypatch.setenv("FLEXLIBS_REQUIRE_LIVE", "1")
     with pytest.raises(pytest.fail.Exception):
-        e2e._scratch_project_name()
+        require_scratch_project()
 
     monkeypatch.delenv("FLEXLIBS_REQUIRE_LIVE")
     with pytest.raises(pytest.skip.Exception):
-        e2e._scratch_project_name()
+        require_scratch_project()
 
 
 def test_scratch_project_name_returned_when_set(monkeypatch):
-    monkeypatch.setenv(e2e._SCRATCH_PROJECT_ENV, "Scratch")
-    assert e2e._scratch_project_name() == "Scratch"
+    monkeypatch.setenv(SCRATCH_PROJECT_ENV, "Scratch")
+    assert require_scratch_project() == "Scratch"

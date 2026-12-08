@@ -1,5 +1,48 @@
 # Project Status
 
+### UPDATE 2026-12-08 -- arch-deepening cycle 13 synthesized: 1b frontier verified (CONDITIONAL); #492 filed for QC P1; cycle 14 dispatches #487 + #492 -- `in_progress`
+
+- **Cycle 13 (T040.3): PASS on verification, CONDITIONAL on QC (84/100).**
+  There is no P0.
+  - Live: the e2e file passed 4, skipped 0 on Target, with zero `TEST_`
+    headwords before and after (252 entries both times).
+  - Mock suite: 5929 passed, 0 failed (+98 from #485).
+  - Goldens: 123 passed in each of two runs. The tree is clean.
+  - Timing ratios are 1.2-1.5x under load, which is within the limits. The
+    idle-machine re-measure was not done; this does not block.
+  - Reports: `specs/arch-deepening-2026-12/reviews/cycle13-*.md`.
+- **QC P1 goes to a new ticket, #492 (1b/2b).** This is the live e2e
+  fixture hardening.
+  - The count check (`count_after == count_before`) and the cleanup that
+    runs only once break CAMPAIGN.md "Live-test assumptions".
+  - #492 replaces the count check with GUID/uuid-absence checks.
+  - It adds a cleanup retry, but only on contention.
+  - It adds a session-start sweep of `TEST_seed_` entries, guarded by age
+    (`DateCreated` older than about 30 minutes) so it never deletes a
+    concurrent run's seed.
+  - It is test-only and edits only the e2e file. It runs in the primary
+    checkout, with a live run on Target.
+  - It must land before #488's live gate. It is not folded into #487 or #488.
+  - It is filed `needs-triage` under #484, following the #482 precedent for
+    an in-item follow-up. It is in the gate log.
+- **QC P2s:**
+  - The multi-gate `passed` pin and the goldens import go to #487.
+  - The golden-regeneration false green and the 2N golden runs go to #491.
+  - The #474 stand-in assertion is accepted.
+  - Each is recorded as a comment on its issue.
+- **Correction to cycle 12's "next pickup":** #490 is blocked by #487, because
+  it calls `preflight()`, which #487 creates. So it cannot run in parallel
+  with #487.
+- **Cycle 14 runs in parallel:**
+  - #487 (module + validate_only), in the worktree
+    `.claude/worktrees/arch-1b-3-preflight-module`, mock only;
+  - #492, in the primary checkout, live on Target.
+- **Next pickup:** cycle 15 verifies and QCs #487 and #492. Then #490 and
+  #488 follow; #488 is the write path with the live gate.
+- **Non-blocking user questions** are unchanged: a sandbox copy instead of
+  the shared Target, pytest-randomly, and triage of #481/#483 (now also
+  #492's label).
+
 ### UPDATE 2026-12-07 -- arch-deepening cycle 12 synthesized: #485 + #486 landed; Target found non-empty; cycle 13 verify + QC dispatched -- `in_progress`
 
 - **#485 (1b/1) landed as 1df777a (closes #485). It is test-only.**

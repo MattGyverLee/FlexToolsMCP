@@ -1,8 +1,8 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 13,
-  "spurts_completed": 6,
+  "last_cycle": 14,
+  "spurts_completed": 7,
   "tasks_done": [
     "T000",
     "T000b",
@@ -49,7 +49,8 @@
     "T020",
     "P-A3",
     "T040.1",
-    "T040.2"
+    "T040.2",
+    "T040.3"
   ],
   "gate_labels_1a": {
     "13": "nested_unit_of_work",
@@ -58,8 +59,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "1b frontier verified: cycle 13 lex-verification + lex-qc PASS on 1df777a/3bc655b",
-  "next_entry": "Synthesize cycle 13 (reviews/cycle13-lex-verification.md + cycle13-lex-qc.md); decide the teardown-retry P2; if PASS dispatch #487 and #490.",
+  "next_checkpoint": "1b module landed: #487 + #492 on main, then cycle 15 lex-verification (incl. live #492 file on Target) + lex-qc",
+  "next_entry": "Synthesize cycle 14 (reviews/cycle14-487-lex-programmer.md + cycle14-492-lex-programmer.md); if both landed, dispatch cycle 15 verification + QC; #490 after #487 is verified; #488 only after #492 is verified.",
   "grill_order": [
     "1a",
     "4",
@@ -85,7 +86,7 @@
     "current": "cdf1c83",
     "delta": "c1c751f..9b0ecd2 (92 commits)"
   },
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "approved": {
     "T010": "APPROVED 2026-12-03 (cycle 6 reports)",
     "T030": "APPROVED 2026-12-03 (cycle 6 reports)",
@@ -110,7 +111,8 @@
   "filed_issues": {
     "481": "order-dependent mock victims (needs-triage, open)",
     "482": "suite-wide update-check opt-out (closed by fa1a90f)",
-    "483": "T020 deferred-P2 follow-up (needs-triage, open)"
+    "483": "T020 deferred-P2 follow-up (needs-triage, open)",
+    "492": "1b/2b live e2e fixture hardening (needs-triage, open; dispatched cycle 14 per #482 precedent)"
   },
   "design_it_twice": {
     "1b": "2026-12-07 hybrid (ADR-0001); D1 + D2 accepted"
@@ -124,12 +126,14 @@
       "488": "1b/4 RM + auto-fix, write path (blk 487; live 486)",
       "489": "1b/5 VO would-auto-fix (blk 488)",
       "490": "1b/6 evals runner (blk 487)",
-      "491": "1b/7 contract + cleanup (blk 488 489 490)"
+      "491": "1b/7 contract + cleanup (blk 488 489 490)",
+      "492": "1b/2b live fixture hardening (cycle 13 QC P1; blocks 488 live gate)"
     }
   },
   "in_flight": {
-    "cycle13": {
-      "T040.3": "lex-verification (full mock on main HEAD, Target TEST_ residue check, live e2e on Target, timing re-measure) + lex-qc on 1df777a/3bc655b; primary checkout, read-only on src"
+    "cycle14": {
+      "T040.4": "#487 lex-programmer in worktree .claude/worktrees/arch-1b-3-preflight-module (branch arch/1b-3-preflight-module), mock only; carries the QC P2s (multi-gate passed pin, goldens import from preflight_pin_support)",
+      "T040.3b": "#492 lex-programmer in primary checkout; e2e file only; live on Target with FLEXLIBS_REQUIRE_LIVE=1"
     }
   },
   "landed": {
@@ -143,6 +147,14 @@
     "note": "Target shared with other sessions; populated outside the campaign; see CAMPAIGN.md Live-test assumptions"
   },
   "deferred_p2_candidates": {
-    "teardown_retry": "live fixture cannot retry a refused cleanup; count-equality exposed to other writers; decide at cycle 13 synthesis (owner 1b, before #488 live gate or #491)"
+    "to_487": "multi-gate passed-value pin; goldens import from preflight_pin_support (comment on #487)",
+    "to_491": "golden regenerate-run false green; 2N golden runs (comment on #491)",
+    "accepted": "#474 stand-in assertion (status==validated + project_lock.probed)"
+  },
+  "decisions_cycle13": {
+    "verdict": "PASS (verification) / CONDITIONAL (QC 84/100, no P0)",
+    "qc_p1": "separate ticket #492, not folded into #487 or #488; cleanup retry promoted from P2 (campaign rule requires it)",
+    "timing": "idle-machine re-measure not done; ratios 1.2-1.5x under load; non-blocking",
+    "correction": "#490 is blocked by #487; it is not parallel with #487"
   }
 }

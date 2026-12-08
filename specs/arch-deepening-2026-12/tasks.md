@@ -470,20 +470,46 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         TEST_seed_d032f430; the programmer deleted it with a guarded
         prefix-only script (Target back to 252). Teardown cannot retry a
         failed cleanup.
-  - [ ] T040.3 cycle 13 (dispatched): lex-verification (full mock suite on
-        main HEAD; Target residue check = zero `TEST_` headwords, count
-        informational; live e2e file on Target; timing re-measure with CPU
-        load recorded) + lex-qc on 1df777a/3bc655b.
-  - Deferred P2 candidate (cycle 12, decide at cycle 13 synthesis): the
-    live fixture's teardown cannot retry a refused cleanup, and its
-    count-equality assertion is exposed to other sessions writing Target.
-    Options: a session-start guarded `TEST_seed_` residue sweep, a cleanup
-    retry, or a prefix-absence assertion. Owner 1b (before #488's live
-    gate, or #491).
-  - [ ] T040.4 #487 1b/3 shared module + VO (blk #485)
-  - [ ] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486)
+  - [x] T040.3 cycle 13: PASS (verification) / CONDITIONAL (QC 84/100, no
+        P0). #492 must land before #488's live gate.
+        Verification (reviews/cycle13-lex-verification.md): live file 4
+        passed / 0 skipped on Target; Target 252 -> 252 entries, zero `TEST_`
+        headwords before and after; mock 5929 passed / 0 failed (baseline
+        5831, +98 from #485); goldens + parity 123 passed x2; tests/golden and
+        src/flextoolsmcp/index clean. The timing re-measure on an idle
+        machine was NOT done (CPU 73-90% during the run); the ratios under
+        load were 1.2-1.5x, within the 2x/3x limits, and the baseline file
+        is unchanged. Not blocking. The verifier left a background process
+        running after it reported; the main session must make sure it is
+        gone before any live dispatch.
+        QC (reviews/cycle13-lex-qc.md) P1: the e2e count check (e2e:179)
+        and the single cleanup attempt (e2e:158-167) break CAMPAIGN.md
+        "Live-test assumptions" (the count is informational; contention
+        means retry). Decision: a separate ticket, #492 (1b/2b, test-only,
+        e2e file only, primary checkout, live run on Target). It replaces
+        the count check with GUID/uuid-absence checks, retries cleanup on
+        contention, and adds a session-start sweep of `TEST_seed_` entries
+        that is guarded by age (DateCreated more than about 30 minutes old,
+        so it cannot delete a concurrent run's seed). The cleanup retry
+        moved up from P2 to this P1, because the campaign rule requires it.
+        It is not folded into #487 (mock-only worktree src change) or #488
+        (write-path src change).
+        QC P2s: the multi-gate `passed` pin and the goldens import from
+        `preflight_pin_support` go to #487 (comment on #487). The
+        regeneration false green and the 2N golden runs go to #491 (comment
+        on #491). The #474 stand-in assertion
+        (`status == "validated"` + `project_lock.probed`) is accepted as is.
+  - [ ] T040.3b #492 1b/2b live fixture hardening on a shared Target
+        (test-only; e2e file only; primary checkout; live on Target; blocks
+        #488's live gate). Dispatched cycle 14.
+  - [ ] T040.4 #487 1b/3 shared module + VO (blk #485; unblocked). Dispatched
+        cycle 14 in worktree `.claude/worktrees/arch-1b-3-preflight-module`
+        (branch `arch/1b-3-preflight-module`), mock only. Also carries the
+        two QC P2s from cycle 13.
+  - [ ] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486; #492 first)
   - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488)
-  - [ ] T040.7 #490 1b/6 evals runner on module (blk #487)
+  - [ ] T040.7 #490 1b/6 evals runner on module (blk #487; NOT parallel with
+        #487, because it calls preflight(), which #487 creates)
   - [ ] T040.8 #491 1b/7 contract + cleanup (blk #488 #489 #490)
   - [ ] T040.9 1b review: lex-qc + /code-review, lex-domain, lex-author;
         lex-synthesis; lex-lead approval

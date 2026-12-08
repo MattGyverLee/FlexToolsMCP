@@ -544,10 +544,27 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         outcome render, request.auto_fix, per_operation_uow unused.
         Cycle 17 (dispatched): lex-verification (full suite on rebased HEAD,
         goldens x2, live e2e + residue, timing) + lex-qc (static) in parallel.
+        Cycle 17 VERIFIED: PASS (reviews/cycle17-487-lex-verification.md):
+        live 4/0 on Target, 252 -> 252, 0 `TEST_`; mock 6013 passed /
+        1 skipped / 1 failed (test_find_examples_success_envelope, which is
+        environmental: it fails alone and at 747ad35~1, and since 425959a
+        nothing in src except 747ad35 changed, and neither the test nor
+        conftest changed); goldens+parity+module 197 x2; timing 1.31x / 0.98x
+        / 1.10x. QC PASS 88/100, no P0/P1 (reviews/cycle17-487-lex-qc.md).
+        P2 routing: P2-1 stateless port, P2-2 hvo/acf wording, P2-6 ADR
+        phasing -> #488; P2-4 changes-nothing test -> #489; P2-3, P2-5 ->
+        #491.
   - [ ] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486; #492 first)
+        Dispatched cycle 18 (primary checkout; after the find_examples
+        diagnosis). Carries #487 QC P2-1/2/6. Commit `refs #488`; close after
+        cycle 19 lex-verification (criterion requires its evidence).
+        Suite bar: no new failures over 6013 passed + 1 known failure.
   - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488)
   - [ ] T040.7 #490 1b/6 evals runner on module (blk #487; NOT parallel with
         #487, because it calls preflight(), which #487 creates)
+        Dispatched cycle 18 in worktree `.claude/worktrees/arch-1b-6-evals`
+        (mock only, `tests/evals/` only; stop and report if src is needed;
+        rebase onto origin/main before pushing).
   - [ ] T040.8 #491 1b/7 contract + cleanup (blk #488 #489 #490)
   - [ ] T040.9 1b review: lex-qc + /code-review, lex-domain, lex-author;
         lex-synthesis; lex-lead approval

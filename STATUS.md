@@ -1,5 +1,37 @@
 # Project Status
 
+### UPDATE 2026-12-08 -- arch-deepening cycle 17 synthesized: #487 verified (PASS) and QC PASS 88/100; cycle 18 = find_examples diagnosis, then #488 + #490 in parallel -- `in_progress`
+
+- **#487 (747ad35) is verified.** Report:
+  `specs/arch-deepening-2026-12/reviews/cycle17-487-lex-verification.md`.
+  - Live e2e on Target: 4 passed. 252 -> 252 entries, zero `TEST_`
+    headwords before and after.
+  - Mock suite: 6013 passed, 1 skipped, 1 failed. Goldens, parity and module
+    tests: 197 passed, twice. Timing: plain 1.31x, auto-fix 0.98x / 1.10x.
+- **QC: PASS 88/100, no P0 or P1.** Report:
+  `specs/arch-deepening-2026-12/reviews/cycle17-487-lex-qc.md` (committed
+  with this update). The P2s are routed:
+  - P2-1 (the `stateless=` port), P2-2 (hvo/acf wording must match
+    run_module's) and P2-6 (ADR phasing) go to #488.
+  - P2-4 (the "changes nothing" test in write mode, cache check) goes to
+    #489.
+  - P2-3 (the `ReadOnlySession` docstring) and P2-5 (warn verdicts) go to
+    #491.
+- **The one mock failure is environmental.**
+  `tests/test_find_examples_success_envelope.py` fails alone and at
+  747ad35~1. Since 425959a, the only src change is 747ad35, and neither the
+  test nor `tests/conftest.py` changed. It is diagnosed first in cycle 18. The
+  bar for #488 is no new failures over 6013 passed + this one known failure.
+- **Cycle 18:**
+  - Group 1: lex-verification runs that one test in the primary checkout
+    and records the error payload.
+  - Group 2, in parallel:
+    - #488: the write path, in the primary checkout. It is committed with
+      `refs #488` and closed after cycle 19's verification.
+    - #490: in a worktree, mock only, `tests/evals/` only.
+- **Next pickup:** synthesize cycle 18, then run cycle 19: lex-verification
+  (live + full suite) and lex-qc of #488 (and of #490 if it landed).
+
 ### UPDATE 2026-12-08 -- arch-deepening cycle 16 synthesized: #487 landed (747ad35) and T040.3c landed (062f315); cycle 17 = verification + QC of #487 -- `in_progress`
 
 - **#487 (1b/3) landed as 747ad35 and is closed.** Its worktree is removed.

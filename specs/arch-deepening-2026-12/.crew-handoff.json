@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 17,
+  "last_cycle": 18,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -62,8 +62,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "1b module verified: cycle 17 lex-verification + lex-qc of #487 synthesized",
-  "next_entry": "Synthesize cycle 17 (reviews/cycle17-487-lex-verification.md, reviews/cycle17-487-lex-qc.md; check both exist). If #487 PASS with no P0/P1: dispatch #490 (T040.7, blk #487 only) and, since #492 incl. T040.3c is re-verified live in cycle 17, #488 (T040.5, write path, live gate) -- not in parallel with #490 if files overlap. P1s -> fix ticket first.",
+  "next_checkpoint": "cycle 18 synthesized: find_examples diagnosis recorded; #488 landed (refs #488) and #490 landed",
+  "next_entry": "Synthesize cycle 18 (reviews/cycle18-find-examples-lex-verification.md, cycle18-488-lex-programmer.md, cycle18-490-lex-programmer.md; check each exists). Then cycle 19: lex-verification (live P-A3 + P-A2 on Target with FLEXLIBS_REQUIRE_LIVE=1, full non-flex suite in <4 min chunks, goldens x2, timing) + lex-qc of #488 (and #490 if landed). Close #488 after verification PASS. Then #489, then #491, then T040.9.",
   "grill_order": [
     "1a",
     "4",
@@ -134,9 +134,10 @@
     }
   },
   "in_flight": {
-    "cycle17": {
-      "T040.4-verify": "lex-verification of 747ad35 (#487) + 062f315: full non-flex suite on rebased HEAD in <4 min chunks, goldens x2, live e2e on Target (P-A2 + #492/T040.3c fixture), residue check, timing -> reviews/cycle17-487-lex-verification.md",
-      "T040.4-qc": "lex-qc static review of 747ad35 -> reviews/cycle17-487-lex-qc.md"
+    "cycle18": {
+      "find-examples-diag": "lex-verification: run tests/test_find_examples_success_envelope.py alone in primary checkout, capture error payload -> reviews/cycle18-find-examples-lex-verification.md (runs BEFORE #488 edits src)",
+      "T040.5": "#488 lex-programmer, primary checkout, write path, live gate on Target; commit refs #488 -> reviews/cycle18-488-lex-programmer.md",
+      "T040.7": "#490 lex-programmer, worktree .claude/worktrees/arch-1b-6-evals, tests/evals/ only, closes #490 -> reviews/cycle18-490-lex-programmer.md"
     }
   },
   "landed": {
@@ -156,12 +157,23 @@
     "to_487": "multi-gate passed-value pin; goldens import from preflight_pin_support (comment on #487)",
     "to_491": "golden regenerate-run false green; 2N golden runs (comment on #491)",
     "accepted": "#474 stand-in assertion (status==validated + project_lock.probed)",
-    "492_p2_5": "sweep scan cost (GetHeadword per entry) deferred; fine at 252 entries"
+    "492_p2_5": "sweep scan cost (GetHeadword per entry) deferred; fine at 252 entries",
+    "from_487_qc": {
+      "to_488": "P2-1 stateless= port; P2-2 hvo/acf wording = run_module's; P2-6 ADR phasing",
+      "to_489": "P2-4 changes-nothing test over write mode + cache check",
+      "to_491": "P2-3 ReadOnlySession docstring; P2-5 warn verdict looseness / tautological test"
+    }
   },
   "decisions_cycle13": {
     "verdict": "PASS (verification) / CONDITIONAL (QC 84/100, no P0)",
     "qc_p1": "separate ticket #492, not folded into #487 or #488; cleanup retry promoted from P2 (campaign rule requires it)",
     "timing": "idle-machine re-measure not done; ratios 1.2-1.5x under load; non-blocking",
     "correction": "#490 is blocked by #487; it is not parallel with #487"
+  },
+  "verified": {
+    "487": "cycle 17 PASS (live 4/0, mock 6013/1 skip/1 env fail); QC PASS 88/100"
+  },
+  "known_failures": {
+    "test_find_examples_success_envelope": "environmental (fails alone and at 747ad35~1; no src/test/conftest change since 425959a except 747ad35); diagnosis cycle 18; suite bar = no new failures over 6013 + this one"
   }
 }

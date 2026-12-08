@@ -92,7 +92,8 @@ class _Seeded:
 
 
 SEED_PREFIX = "TEST_seed_"
-SWEEP_MIN_AGE_MINUTES = 30
+# Generous: seed lifetime is minutes; 240 absorbs DST and cross-timezone stamps.
+SWEEP_MIN_AGE_MINUTES = 240
 # Backoff between retries when Target is held by another session (contention).
 CONTENTION_BACKOFF_SECONDS = (15, 30, 60)
 _CONTENTION_CODES = frozenset({"held_by_other", "project_locked"})
@@ -161,6 +162,10 @@ _SWEEP_SCAN_CODE = (
     "    hw = project.LexEntry.GetHeadword(x) or ''\n"
     f"    if hw.startswith({SEED_PREFIX!r}):\n"
     "        age = (now - x.DateCreated).TotalMinutes\n"
+    "        if age < 0:\n"
+    "            continue\n"
+    f"        if age < {SWEEP_MIN_AGE_MINUTES}:\n"
+    "            continue\n"
     "        found.append({'guid': str(x.Guid), 'headword': hw, 'age_minutes': age})\n"
     "report.Info('seed_residue=' + json.dumps(found))\n"
 )
@@ -219,16 +224,15 @@ def _get_runner():
     return _runner_cache["runner"]
 
 
-@pytest.fixture(scope="session")
-def residue_sweep():
-    """Once per session, before any seeding: remove stale ``TEST_seed_`` residue.
+def run_residue_sweep(run):
+    """Scan for stale ``TEST_seed_`` residue and delete only the eligible GUIDs.
 
     Read-only scan first; a write run starts ONLY when the selection helper
-    finds candidates (prefix match AND age >= 30 min, so a concurrent run's
-    in-flight seed is left alone). Contention gets the same bounded retry as
-    cleanup. If the sweep cannot run, warn and continue; never fail the session.
+    finds candidates (prefix match AND age >= SWEEP_MIN_AGE_MINUTES, so a
+    concurrent run's in-flight seed is left alone). Contention gets the same
+    bounded retry as cleanup. If the sweep cannot run, warn and return; never
+    fail the session. ``run`` is the call boundary (mocked in helper tests).
     """
-    _, run = _get_runner()  # skip/fail semantics of the live gate stay intact
     try:
         scan = run_with_contention_retry(run, _SWEEP_SCAN_CODE, write_enabled=False)
         raw = _find_marker(scan.get("messages"), "seed_residue=")
@@ -255,6 +259,13 @@ def residue_sweep():
         print(f"[E2E-SWEEP] WARN sweep failed; continuing: {exc!r}")
 
 
+@pytest.fixture(scope="session")
+def residue_sweep():
+    """Once per session, before any seeding: remove stale ``TEST_seed_`` residue."""
+    _, run = _get_runner()  # skip/fail semantics of the live gate stay intact
+    run_residue_sweep(run)
+
+
 @pytest.fixture
 def seeded_entry(residue_sweep):
     """Seed ONE disposable TEST_ entry+sense, track it by GUID, delete it after.
@@ -270,7 +281,7 @@ def seeded_entry(residue_sweep):
 
     seed_gloss = f"{SEED_PREFIX}{uuid.uuid4().hex[:8]}"
     count_code = "report.Info('entry_count=' + str(len(list(project.LexEntry.GetAll()))))\n"
-    before = _run(count_code, write_enabled=False)
+    before = run_with_contention_retry(_run, count_code, write_enabled=False)
     assert before.get("success") is True, f"entry-count (before) failed: {before}"
     count_before = _find_marker(before.get("messages"), "entry_count=")
     assert count_before is not None, f"no entry_count marker: {before}"
@@ -285,22 +296,29 @@ def seeded_entry(residue_sweep):
         "else:\n"
         "    report.Error('modifyAllowed is False')\n"
     )
-    seed = _run(
-        seed_code, write_enabled=True, confirmed=True, backup_before_write=False
+    seed = run_with_contention_retry(
+        _run, seed_code, write_enabled=True, confirmed=True, backup_before_write=False
     )
-    assert seed.get("success") is True, f"could not seed TEST_ entry: {seed}"
     entry_guid = _find_marker(seed.get("messages"), "entry_guid=")
     sense_guid = _find_marker(seed.get("messages"), "sense_guid=")
-    assert entry_guid and sense_guid, f"could not recover seeded guids: {seed}"
 
     try:
+        # Asserts are INSIDE the try so a seed that landed but cannot be parsed
+        # still reaches the finally's marker-based delete (no orphan window).
+        assert seed.get("success") is True, f"could not seed TEST_ entry: {seed}"
+        assert entry_guid and sense_guid, f"could not recover seeded guids: {seed}"
         yield _Seeded(project_name, _run, entry_guid, sense_guid, seed_gloss)
     finally:
+        if entry_guid:
+            match_expr = f"str(x.Guid) == {entry_guid!r}"
+        else:
+            # GUID unknown: delete by this run's unique, exact seed headword.
+            match_expr = f"(project.LexEntry.GetHeadword(x) or '') == {seed_gloss!r}"
         cleanup = run_with_contention_retry(
             _run,
             "if modifyAllowed:\n"
             "    for x in list(project.LexEntry.GetAll()):\n"
-            f"        if str(x.Guid) == {entry_guid!r}:\n"
+            f"        if {match_expr}:\n"
             "            project.LexEntry.Delete(x)\n"
             "            report.Info('deleted TEST_ entry')\n",
             write_enabled=True,
@@ -325,11 +343,6 @@ def seeded_entry(residue_sweep):
     # Teardown asserts live OUTSIDE ``finally`` so they cannot mask a test
     # failure's own exception; the cleanup run itself still always executes.
     assert cleanup.get("success") is True, f"TEST_ cleanup failed: {cleanup}"
-    assert any(
-        m.get("message") == "deleted TEST_ entry"
-        for m in cleanup.get("messages") or []
-        if isinstance(m, dict)
-    ), f"TEST_ cleanup did not find/delete the seeded entry: {cleanup}"
     assert absence.get("success") is True, f"absence check failed to run: {absence}"
     count_after = _find_marker(absence.get("messages"), "entry_count=")
     # Counts are INFORMATIONAL only: Target is shared, others may change it.

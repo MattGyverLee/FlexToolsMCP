@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 16,
+  "last_cycle": 17,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -51,7 +51,9 @@
     "T040.1",
     "T040.2",
     "T040.3",
-    "T040.3b"
+    "T040.3b",
+    "T040.3c",
+    "T040.4"
   ],
   "gate_labels_1a": {
     "13": "nested_unit_of_work",
@@ -60,8 +62,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "1b module landed: #487 on main; cycle 17 lex-verification (full mock suite in <4 min chunks; live e2e file on Target incl. P-A2 + #492 fixture incl. T040.3c; residue check) + lex-qc of #487",
-  "next_entry": "Synthesize cycle 16 (T040.3c #492 P2 follow-up; check reviews/cycle16-492b-lex-programmer.md exists and the commit is on origin/main). If #487 has not landed, return wait. When reviews/cycle14-487-lex-programmer.md exists and #487 is on origin/main, dispatch cycle 17 lex-verification + lex-qc (#487); #490 after #487 is verified; #488 only after #487 and #492 (incl. T040.3c) are verified.",
+  "next_checkpoint": "1b module verified: cycle 17 lex-verification + lex-qc of #487 synthesized",
+  "next_entry": "Synthesize cycle 17 (reviews/cycle17-487-lex-verification.md, reviews/cycle17-487-lex-qc.md; check both exist). If #487 PASS with no P0/P1: dispatch #490 (T040.7, blk #487 only) and, since #492 incl. T040.3c is re-verified live in cycle 17, #488 (T040.5, write path, live gate) -- not in parallel with #490 if files overlap. P1s -> fix ticket first.",
   "grill_order": [
     "1a",
     "4",
@@ -132,17 +134,17 @@
     }
   },
   "in_flight": {
-    "cycle14": {
-      "T040.4": "#487 lex-programmer still running in worktree .claude/worktrees/arch-1b-3-preflight-module (branch arch/1b-3-preflight-module), mock only; pushes to main itself; report reviews/cycle14-487-lex-programmer.md"
-    },
-    "cycle16": {
-      "T040.3c": "lex-programmer #492 QC P2 follow-up (refs #492) in primary checkout, live on Target -> reviews/cycle16-492b-lex-programmer.md"
+    "cycle17": {
+      "T040.4-verify": "lex-verification of 747ad35 (#487) + 062f315: full non-flex suite on rebased HEAD in <4 min chunks, goldens x2, live e2e on Target (P-A2 + #492/T040.3c fixture), residue check, timing -> reviews/cycle17-487-lex-verification.md",
+      "T040.4-qc": "lex-qc static review of 747ad35 -> reviews/cycle17-487-lex-qc.md"
     }
   },
   "landed": {
     "485": "1df777a (trailer 'Claude Sonnet 5.5', accepted, no force-push)",
     "486": "3bc655b",
-    "492": "9d2a031 (cycle 14; live 4/0 on Target; cycle 15 QC PASS 88/100, no P0/P1)"
+    "492": "9d2a031 (cycle 14; live 4/0 on Target; cycle 15 QC PASS 88/100, no P0/P1)",
+    "487": "747ad35 (closes #487; pre-rebase non-flex 6008/0 in parts; post-rebase targeted reruns only)",
+    "492_p2": "062f315 (T040.3c, refs #492; mock 22; live 4/0 on Target; 252->252, 0 TEST_)"
   },
   "live_target": {
     "entries_observed": 252,

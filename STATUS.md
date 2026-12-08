@@ -1,5 +1,29 @@
 # Project Status
 
+### UPDATE 2026-12-08 -- arch-deepening cycle 16 synthesized: #487 landed (747ad35) and T040.3c landed (062f315); cycle 17 = verification + QC of #487 -- `in_progress`
+
+- **#487 (1b/3) landed as 747ad35 and is closed.** Its worktree is removed.
+  - It adds `server/preflight/`, and validate_only now runs on it.
+  - Before the rebase, the non-flex suite passed in parts: 6008 passed,
+    0 failed. After the rebase, only targeted reruns were done.
+  - Output drift to judge: checks[] order now follows gate order; the
+    read-only hvo/acf notes lost their `[:5]` cap; the getall note wording
+    changed.
+  - Deferred to #488: per-outcome render, `request.auto_fix`, and the unused
+    `per_operation_uow`.
+  - Report: `specs/arch-deepening-2026-12/reviews/cycle14-487-lex-programmer.md`
+    (committed with this update; the programmer left it untracked).
+- **T040.3c (#492 QC P2 follow-up) landed as 062f315.** Mock: 22 passed,
+  and 5 mutations were each caught. Live on Target: 4 passed, 0 skipped,
+  252 -> 252 entries, zero `TEST_` headwords before and after.
+- **Cycle 17 runs in parallel:**
+  - lex-verification: import path check, full non-flex suite on the
+    rebased HEAD in chunks under 4 minutes, goldens twice, live e2e on
+    Target (P-A2 and the #492 fixture) with a residue check, timing.
+  - lex-qc: a static review of 747ad35.
+- **Next pickup:** synthesize cycle 17. If #487 is verified, #490 can be
+  dispatched. #488 needs #487 and #492 (with T040.3c) verified first.
+
 ### UPDATE 2026-12-08 -- arch-deepening cycle 15 synthesized: #492 QC PASS (88/100); cycle 16 = #492 P2 follow-up while #487 is in flight -- `in_progress`
 
 - **Cycle 15 QC of #492 (9d2a031): PASS, 88/100, no P0 or P1.**

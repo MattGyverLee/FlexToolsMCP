@@ -513,7 +513,7 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         #487 itself is mock-only.
         Cycle 15 QC: PASS 88/100, no P0/P1 (reviews/cycle15-492-lex-qc.md).
         Age guard sound on one machine (LCM stamps DateCreated local).
-  - [ ] T040.3c #492 QC P2 follow-up (refs #492; test-only; same two files;
+  - [x] T040.3c #492 QC P2 follow-up (refs #492; test-only; same two files;
         primary checkout; live on Target). Dispatched cycle 16 while #487 is
         still in flight (no file overlap: #487's diff does not touch
         tests/test_issue92_*). Scope: P2-1 sweep age 240 min + skip age < 0;
@@ -523,7 +523,11 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         assert. P2-5 (scan cost) deferred. Report:
         reviews/cycle16-492b-lex-programmer.md. Re-verified by cycle 17's
         live e2e run on Target.
-  - [ ] T040.4 #487 1b/3 shared module + VO (blk #485; unblocked). Dispatched
+        LANDED 062f315 (refs #492; rebased onto 747ad35): mock 22 passed,
+        5 mutations each caught; live 4 passed / 0 skipped on Target (235 s),
+        252 -> 252 entries, 0 `TEST_` before and after. Marker-delete
+        fallback path is untested (needs an unparsable seed); accepted.
+  - [x] T040.4 #487 1b/3 shared module + VO (blk #485; unblocked). Dispatched
         cycle 14 in worktree `.claude/worktrees/arch-1b-3-preflight-module`
         (branch `arch/1b-3-preflight-module`), mock only. Also carries the
         two QC P2s from cycle 13.
@@ -532,6 +536,14 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         reviews/cycle14-487-lex-programmer.md. Cycle 17 = verification + QC
         of #487 (full mock suite, live e2e on Target incl. P-A2 and the
         T040.3c fixture, residue check).
+        LANDED 747ad35 (closes #487; worktree removed; report
+        reviews/cycle14-487-lex-programmer.md): pre-rebase non-flex total
+        6008 passed / 0 failed in parts; post-rebase targeted reruns only.
+        checks[] order now follows gate order; hvo/acf read-only notes lost
+        the [:5] cap; getall note wording changed. Deferred to #488: per-
+        outcome render, request.auto_fix, per_operation_uow unused.
+        Cycle 17 (dispatched): lex-verification (full suite on rebased HEAD,
+        goldens x2, live e2e + residue, timing) + lex-qc (static) in parallel.
   - [ ] T040.5 #488 1b/4 RM on module + auto-fix loop (WRITE PATH; blk #487; live gate #486; #492 first)
   - [ ] T040.6 #489 1b/5 VO would-auto-fix (blk #488)
   - [ ] T040.7 #490 1b/6 evals runner on module (blk #487; NOT parallel with

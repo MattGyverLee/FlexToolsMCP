@@ -40,7 +40,7 @@ All reports are in `reviews/cycle2-T00*.md`. They were synthesized in cycle 3.
 
 - [x] P-A1 (#469) [A, owner 1a, fast-path eligible] test_issue92: fail (not skip) under `FLEXLIBS_REQUIRE_LIVE=1` when `FLEXTOOLSMCP_E2E_SCRATCH_PROJECT` is unset; fix the "never unattended" text to match Principle II
 - [x] P-A2 (#474) [A, owner 1a] live validate_only zero-mutation test on Target (model: test_issue92:87)
-- [x] P-A3 [A, owner 1b] live blocked-write test (unguarded write rejected; value unchanged on reopen) -- ticket #486, landed 3bc655b cycle 12 (T040.2); cycle 13 verification pending
+- [x] P-A3 [A, owner 1b] live blocked-write test (unguarded write rejected; value unchanged on reopen) -- ticket #486, landed 3bc655b cycle 12 (T040.2); verified cycle 13 and live in every 1b gate since (4/0 on Target)
 - [ ] P-A4 [A, owner 3, wave 3] live scan-run test via `run_scan_module` / `flextools_grammar_health`; doubles as a #3 golden
 - [ ] P-C1 [C, owner 5] live filing write test (tempdir sandbox or Target; re-query + reopen); fix the cp4 docstring
 
@@ -415,7 +415,9 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
 
 ## Wave 2
 
-- [ ] T040 [A] 1b preflight-module (grilled 2026-12-07; design-it-twice
+- [x] T040 [A] 1b preflight-module -- APPROVED 2026-12-09 (cycle 25
+      synthesis; specs/arch-deepening-2026-12/AS-BUILT-1b.md; spec #484 and
+      tickets #485-#492 all closed; deferred P2s in #497). (grilled 2026-12-07; design-it-twice
       2026-12-07 = hybrid, ADR-0001; spec #484; tickets #485-#491; D0 MET
       2026-12-07; dispatched cycle 12). Write path: full crew cycle and the
       live gate (`FLEXLIBS_REQUIRE_LIVE=1`, Target) apply to #488.
@@ -629,7 +631,8 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         change; evals 45 passed / 3 skipped. Gate name -> error code map lives
         in the runner (QC checks it is not a second chain). No corpus entries
         for the 4 new gates: P2 candidate for #491. QC'd in cycle 19.
-  - [ ] T040.8 #491 1b/7 contract + cleanup (blk #488 #489 #490). Scope adds
+  - [x] T040.8 #491 1b/7 contract + cleanup (blk #488 #489 #490). CLOSED
+        2026-12-09T18:13Z (cycle 25, carve-out close comment). Scope adds
         the find_examples fixture fix (cycle 18 diagnosis,
         reviews/cycle18-find-examples-lex-verification.md: test-isolation bug,
         the test never loads the API index, so it fails whenever a chunk
@@ -682,8 +685,10 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         QC gave project_discovery/project_access. Recorded in a test comment,
         the #491 close comment and the 1b AS-BUILT; ADR-0001 NOT edited.
         #491 stays open until the cycle 24 QC delta accepts the carve-out.
-  - [ ] T040.9 1b review: lex-qc + /code-review, lex-domain, lex-author;
-        lex-synthesis; lex-lead approval
+  - [x] T040.9 1b review: lex-qc + /code-review, lex-domain, lex-author;
+        lex-synthesis; lex-lead approval. DONE 2026-12-09: the lex-synthesis
+        step was met by lex-programmer standing in (cycle 24 decision:
+        lex-synthesis has no Write/Bash/gh); lex-lead approval in cycle 25.
         Cycle 22 static crew: author 8.5/10 APPROVED (7 P2); domain
         CONDITIONAL (P1: auto-fix note does not say write runs are rejected);
         /code-review Standards 3 P1 (dead `_record_inline_discovery` copy +
@@ -726,10 +731,41 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         no live gate): AS-BUILT-1b.md, one needs-triage follow-up issue,
         close #491 with the carve-out comment, push `refs #491`. Then mark
         T040.8/T040.9/T040 done and hand off at the 1b approval.
+        Cycle 25 SYNTHESIZED: cc45b27 (AS-BUILT-1b.md on origin/main);
+        follow-up #497 OPEN needs-triage (30 kept, 20 dropped as fixed; the
+        487-QC "ADR phasing" P2 was already done in #488 per cycle 19 QC);
+        #491 CLOSED; #484 closed by lex-lead. Report cross-check: no HEAD
+        or count mismatch. Target 252 -> 0 ATTRIBUTED to the gramtrans
+        baseline restore at 11:43:39 (inside the cycle 24 window); the 4/0
+        verdict stands (GUID read-back after reopen can only fail on a
+        restore); the cycle 24 post-run TEST_ reading is confounded, and the
+        cleanup invariant rests on cycles 14-22 (fixtures unchanged since
+        062f315). Recorded in AS-BUILT-1b and CAMPAIGN.md Live-test
+        assumptions.
+
 - [ ] T050 [B] 7 library-registry (grilled 2026-12-03; decisions in CAMPAIGN.md
       "7 library-registry"). BLOCKED on the user's `/to-spec` then
       `/to-tickets`; no tickets, so no dispatch (D0).
 - [ ] T060 [C] 5 parse-worker-seam (design-it-twice; P-C1 first)
+
+## Follow-ups (user-approved triage 2026-12-09; ready-for-agent)
+
+Campaign-filed issues the user triaged. Off the write path (test / docs
+only): gates are the mock suite + lex-qc (+ `/code-review` for code), then
+lex-lead approval. No live gate unless a change reaches src write code.
+
+- [ ] T200 #496 docs(contract): document the two non-ok success statuses in
+      docs/TOOL-CONTRACT.md (split from #483). Docs-only, one file: fast-path
+      eligible (main session may just edit, commit, push `closes #496`).
+- [ ] T201 #481 mock suite order-dependence (canonical_intents,
+      list_recipes; preflight_parity). Test-only. The preflight_parity
+      discovery-state case is split to #494 (needs-triage, polluter not
+      bisected): do not fold #494 in; if #481's fix touches the same state,
+      note it on #494. The pytest-randomly CI decision is #495
+      (ready-for-human): do not add the dependency.
+- [ ] T202 #483 tests(envelope): deferred P2s from 2a envelope-conformance
+      and the #482 opt-out (minus the TOOL-CONTRACT docs item, now #496).
+      Test-only.
 
 ## Wave 3
 

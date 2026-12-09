@@ -1,5 +1,34 @@
 # Project Status
 
+### UPDATE 2026-12-09 -- arch-deepening cycle 25 synthesized: 1b preflight-module APPROVED (T040 done; #484 and #485-#492 closed); next pickup = user-approved follow-ups #496, #481, #483 -- `in_progress`
+
+- **1b approved.** Every write-path gate is green. Live 4/0 on Target in
+  cycles 17-24, mock suite at 0 failures, QC 93/100 with no P0/P1, author
+  8.5/10, and the domain P1 is fixed. lex-programmer stood in for
+  lex-synthesis, which has no write tools. cc45b27 put
+  `specs/arch-deepening-2026-12/AS-BUILT-1b.md` on origin/main. The
+  deferred P2s are in #497 (needs-triage, 30 kept, 20 dropped as already
+  fixed). #491 is closed. lex-lead closed spec #484 with a link to the
+  AS-BUILT.
+- **Target 252 -> 0 is explained.** Another workspace's gramtrans workflow
+  restored Target from `Target 2026-07-06 0218.fwbackup` at 11:43:39, which
+  falls inside the cycle 24 window (`Target/.gramtrans-035-restore.json`).
+  This campaign did not cause it.
+  - The 4/0 pass stands: the fixtures read back by GUID after reopen, so a
+    restore can only cause a failure, never a false pass.
+  - The cycle 24 post-run TEST_ count is confounded. The cleanup invariant
+    rests on cycles 14-22, and the fixtures have not changed since 062f315.
+  - Recorded in AS-BUILT-1b and in the CAMPAIGN.md Live-test assumptions,
+    which gain a new bullet on mid-window restores.
+- **Triage applied.** #481 and #483 are ready-for-agent, now tasks T201 and
+  T202. #496 (TOOL-CONTRACT docs) is T200 and fast-path eligible.
+  - #494 (needs-triage) stays separate from #481.
+  - #495 (pytest-randomly) is the user's decision.
+- **Still needs the user:** item 7 `/to-spec` + `/to-tickets` (T050), and
+  the grills for items 5, 8, 6, 3, 9, 2b.
+- **Next pickup:** T200-T202 in tasks.md "Follow-ups". These are off the
+  write path, so the gates are the mock suite and lex-qc.
+
 ### UPDATE 2026-12-09 -- arch-deepening cycle 24 synthesized: 1b P1 fixes verified live PASS and QC delta PASS 93/100; cycle 25 = AS-BUILT-1b, follow-up issue and #491 close -- `in_progress`
 
 - **Verification PASS** (8651794): live gate 4 passed / 0 skipped on

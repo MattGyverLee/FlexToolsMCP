@@ -2,7 +2,7 @@
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
   "last_cycle": 25,
-  "spurts_completed": 7,
+  "spurts_completed": 8,
   "tasks_done": [
     "T000",
     "T000b",
@@ -56,7 +56,10 @@
     "T040.4",
     "T040.7",
     "T040.5",
-    "T040.6"
+    "T040.6",
+    "T040.8",
+    "T040.9",
+    "T040"
   ],
   "gate_labels_1a": {
     "13": "nested_unit_of_work",
@@ -65,8 +68,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "cycle 25 return: AS-BUILT-1b on origin/main + follow-up issue + #491 closed -> 1b approval (T040 done)",
-  "next_entry": "Check cycle 25 (reviews/cycle25-1b-lex-programmer.md): AS-BUILT-1b.md on origin/main, follow-up issue exists, #491 CLOSED. If so mark T040.8/T040.9/T040 done, record approval, hand off in_progress (remaining items need user grills / to-spec).",
+  "next_checkpoint": "T200 #496 (fast path) + T201 #481 + T202 #483: user-approved ready-for-agent follow-ups, off write path",
+  "next_entry": "Read tasks.md 'Follow-ups' (T200-T202). T200 #496 is docs-only fast path (main session edits TOOL-CONTRACT.md, closes #496). Plan cycle 26: lex-programmer on #481 and #483 (test-only; separate files/worktrees if they overlap), then mock suite + lex-qc. Do not fold #494; do not add pytest-randomly (#495 is the user's). Items 7 (/to-spec) and grills 5,8,6,3,9,2b still need the user.",
   "grill_order": [
     "1a",
     "4",
@@ -96,7 +99,8 @@
   "approved": {
     "T010": "APPROVED 2026-12-03 (cycle 6 reports)",
     "T030": "APPROVED 2026-12-03 (cycle 6 reports)",
-    "T020": "APPROVED 2026-12-07 (cycle 11 synthesis; #478 #479 #480 #482 closed)"
+    "T020": "APPROVED 2026-12-07 (cycle 11 synthesis; #478 #479 #480 #482 closed)",
+    "T040": "APPROVED 2026-12-09 (cycle 25 synthesis; AS-BUILT-1b.md; #484 + #485-#492 closed; deferred P2s #497)"
   },
   "blocked": {
     "T050": "item 7 grilled; awaiting the user's /to-spec then /to-tickets; no dispatch until tickets exist (D0)"
@@ -110,22 +114,29 @@
     "2b"
   ],
   "open_user_questions": [
-    "Add pytest-randomly to dev requirements? (cycles 7-8 plans assumed it; non-blocking)",
-    "Triage #481 and #483 (both needs-triage; non-blocking)",
-    "Move live gates to a tempdir sandbox copy instead of the shared Target? (non-blocking; Principle II already allows Target)"
+    "#495 (ready-for-human): add pytest-randomly order shuffling to CI?",
+    "#494 (needs-triage): preflight_parity discovery-state polluter split from #481",
+    "#497 (needs-triage): 1b deferred P2 follow-ups",
+    "Move live gates to a tempdir sandbox copy instead of the shared Target? (non-blocking; Principle II already allows Target; the 2026-12-09 gramtrans restore strengthens the case)",
+    "Item 7: /to-spec then /to-tickets (T050)",
+    "Next grill: item 5 (then 8, 6, 3, 9, 2b)"
   ],
   "filed_issues": {
-    "481": "order-dependent mock victims (needs-triage, open)",
+    "481": "order-dependent mock victims (ready-for-agent; user-approved triage 2026-12-09) -> T201",
     "482": "suite-wide update-check opt-out (closed by fa1a90f)",
-    "483": "T020 deferred-P2 follow-up (needs-triage, open)",
-    "492": "1b/2b live e2e fixture hardening (needs-triage, open; dispatched cycle 14 per #482 precedent)"
+    "483": "T020 deferred-P2 follow-up (ready-for-agent; user-approved triage 2026-12-09) -> T202",
+    "492": "1b/2b live e2e fixture hardening (CLOSED)",
+    "494": "preflight_parity discovery-state polluter, split from #481 (needs-triage)",
+    "495": "pytest-randomly in CI, split from #481 (ready-for-human)",
+    "496": "TOOL-CONTRACT non-ok success statuses, split from #483 (ready-for-agent) -> T200",
+    "497": "1b deferred P2 follow-ups (needs-triage; 30 kept, 20 dropped as fixed)"
   },
   "design_it_twice": {
     "1b": "2026-12-07 hybrid (ADR-0001); D1 + D2 accepted"
   },
   "tickets": {
     "1b": {
-      "spec": 484,
+      "spec": "484 (CLOSED 2026-12-09)",
       "485": "1b/1 pin preflight (test-only)",
       "486": "1b/2 P-A3 live",
       "487": "1b/3 module + VO (blk 485)",
@@ -134,11 +145,6 @@
       "490": "1b/6 evals runner (blk 487)",
       "491": "1b/7 contract + cleanup (blk 488 489 490)",
       "492": "1b/2b live fixture hardening (cycle 13 QC P1; blocks 488 live gate)"
-    }
-  },
-  "in_flight": {
-    "cycle25": {
-      "g1-programmer": "lex-programmer primary checkout, docs + gh only: AS-BUILT-1b.md, one needs-triage follow-up issue for deferred P2s, close #491 with carve-out comment, push refs #491, report reviews/cycle25-1b-lex-programmer.md"
     }
   },
   "landed": {
@@ -150,13 +156,13 @@
     "488": "3d74da3 (refs #488); CLOSED after cycle 20 live evidence (evidence/live-488.md)",
     "490": "0177167 (closes #490, CLOSED; tests/evals only; no corpus change)",
     "489": "dccf0ff (refs #489; report a422810); CLOSED after cycle 20 verification",
-    "491": "75aee93 + 2d3fc4f on origin/main (refs #491; #491 OPEN until cycle 22 verification PASS); criterion 2 met within ADR-0001 (cycle 21 report); cycle 23 P1 fixes 8651794 (refs #491)"
+    "491": "75aee93 + 2d3fc4f + 8651794 (refs #491); CLOSED 2026-12-09T18:13Z with carve-out comment"
   },
   "live_target": {
     "entries_observed": 0,
-    "observed": "2026-12-08",
+    "observed": "2026-12-09",
     "invariant": "zero headwords starting with TEST_; count informational",
-    "note": "Target shared with other sessions; populated outside the campaign; see CAMPAIGN.md Live-test assumptions; cycle 20 saw 0 entries before and after (was 252 on 2026-12-07); external change, invariant held"
+    "note": "252 -> 0 during cycle 24 ATTRIBUTED: gramtrans workflow (python pid 51776, another workspace) restored Target from 'Target 2026-07-06 0218.fwbackup' at 2026-12-09 11:43:39 -0600 (Target/.gramtrans-035-restore.json). Baseline has 0 LexEntry. Cycle 24 4/0 stands (GUID read-back can only fail on a restore); cycle 24 post-run TEST_ reading confounded; cleanup invariant rests on cycles 14-22. See CAMPAIGN.md Live-test assumptions."
   },
   "deferred_p2_candidates": {
     "to_487": "multi-gate passed-value pin; goldens import from preflight_pin_support (comment on #487)",
@@ -224,5 +230,11 @@
     "synthesis_failure": "lex-synthesis has Read/Grep/Glob only; produced nothing. Lesson: never give lex-synthesis Write/gh/commit work; use scribe_path or lex-programmer",
     "lost_note": "truncated 'verification report inconsistency' -> cycle 25 programmer cross-checks report header (HEAD 74e77b8, empty pushed sha) vs evidence/live-1b-p1.md and 51ecf35",
     "new_p2": "QC P2-a test_rejection_payloads.py:143 docstring; P2-b execution.py:1683-1688 dangling comment; residual ADR-0001 does not record carve-out seam -> follow-up issue"
+  },
+  "decisions_cycle25": {
+    "verdict": "1b APPROVED: every write-path gate green (live 4/0 Target cycles 17-24; mock 0 fail; QC 93/100 no P0/P1; author 8.5/10; domain P1 fixed; lex-synthesis role filled by lex-programmer)",
+    "target_drop": "attributed to external gramtrans restore; recorded in AS-BUILT-1b + CAMPAIGN.md; no re-run needed (restore cannot produce a false pass; fixtures unchanged since 062f315)",
+    "adr_phasing_p2": "487-QC P2-6 was done in #488 (cycle 19 QC l.34); not owed to #497",
+    "484": "closed by lex-lead with AS-BUILT link"
   }
 }

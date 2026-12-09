@@ -1,5 +1,28 @@
 # Project Status
 
+### UPDATE 2026-12-09 -- arch-deepening cycle 23 synthesized: the 1b review P1s are fixed and pushed (8651794, refs #491); cycle 24 = live verification + QC delta, then lex-synthesis (AS-BUILT + follow-up issue) -- `in_progress`
+
+- **8651794 on origin/main.** It restores the `Gate N:` labels in
+  `preflight/gates.py` and fixes the gate numbers in
+  `docs/workflow-detail.md`. The auto-fix note now says write runs are
+  rejected, and two goldens were regenerated for that wording only. It
+  deletes the dead `_record_inline_discovery` copy and its aliases, passes
+  `stateless=` to the discovery log (with a red-demo test), adds a CHANGELOG
+  entry for 1b and adds the carve-out test comment. Mock: 6053 passed, 0
+  failed in 8 chunks; evals 49 passed. Report:
+  `specs/arch-deepening-2026-12/reviews/cycle23-1b-p1-lex-programmer.md`.
+- **Live gate still owed.** The commit edits `handlers/execution.py`, so
+  cycle 24 runs the live gate on Target with FLEXLIBS_REQUIRE_LIVE=1. The
+  find_examples known-failure allowance has expired, so the suite bar is
+  now 0 failures.
+- **Cycle 24:** lex-verification and a lex-qc delta (a closed checklist of
+  the 5 P1s, plus accept or reject on the #491 carve-out) run in parallel.
+  After both, lex-synthesis writes
+  `specs/arch-deepening-2026-12/AS-BUILT-1b.md` and files one needs-triage
+  follow-up issue for the deferred P2s.
+- **Next pickup:** synthesize cycle 24. If it is green, close #491, mark
+  T040.8/T040.9/T040 done and hand off at the 1b approval.
+
 ### UPDATE 2026-12-09 -- arch-deepening cycle 22 synthesized: #491 verified live PASS; QC CONDITIONAL 82/100; the 1b static crew found 5 P1s (all small); cycle 23 = one fix commit in the #491 worktree -- `in_progress`
 
 - **#491 verification PASS.** Live P-A2 + P-A3 on Target with

@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 23,
+  "last_cycle": 24,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -65,8 +65,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "cycle 24: 1b P1 fixes verified live + QC delta (carve-out accepted) + AS-BUILT; close #491; 1b approval",
-  "next_entry": "Synthesize cycle 23 (reviews/cycle23-1b-p1-lex-programmer.md; confirm the commit is on origin/main). Then dispatch cycle 24 in parallel: lex-verification (live, Target, primary checkout), lex-qc delta, lex-synthesis (AS-BUILT + follow-up issue). Then close #491 and hand off at the 1b approval.",
+  "next_checkpoint": "cycle 24 synthesis: live PASS + QC delta + AS-BUILT-1b; close #491; 1b approval (T040 done)",
+  "next_entry": "Synthesize cycle 24 (reviews/cycle24-1b-lex-verification.md, cycle24-1b-lex-qc.md, cycle24-1b-lex-synthesis.md; AS-BUILT-1b.md; follow-up issue #). If green: close #491 with carve-out comment, mark T040.8/T040.9/T040 done, hand off at the 1b approval (in_progress; remaining items need user grills / to-spec).",
   "grill_order": [
     "1a",
     "4",
@@ -137,8 +137,10 @@
     }
   },
   "in_flight": {
-    "cycle23": {
-      "g1-1b-p1-fixes": "lex-programmer in worktree arch-1b-7-contract-cleanup: Gate N labels (from 1df777a^ names), auto-fix note wording, dead _record_inline_discovery + aliases, stateless= kwarg + test, CHANGELOG 1b, carve-out comment, QC P2-2/P2-5, domain P2-5; push refs #491"
+    "cycle24": {
+      "g1-verify": "lex-verification primary checkout at 8651794: live Target FLEXLIBS_REQUIRE_LIVE=1 (pre+post TEST_), validate_only probe, chunked mock (bar 0 failures), goldens x2, evals -> evidence/live-1b-p1.md",
+      "g1-qc": "lex-qc delta on 8651794: closed checklist of 5 P1s + carve-out accept/reject + score",
+      "g2-synthesis": "lex-synthesis: AS-BUILT-1b.md + one needs-triage follow-up issue for deferred P2s (no #491 close, no ADR edit)"
     }
   },
   "landed": {
@@ -150,7 +152,7 @@
     "488": "3d74da3 (refs #488); CLOSED after cycle 20 live evidence (evidence/live-488.md)",
     "490": "0177167 (closes #490, CLOSED; tests/evals only; no corpus change)",
     "489": "dccf0ff (refs #489; report a422810); CLOSED after cycle 20 verification",
-    "491": "75aee93 + 2d3fc4f on origin/main (refs #491; #491 OPEN until cycle 22 verification PASS); criterion 2 met within ADR-0001 (cycle 21 report)"
+    "491": "75aee93 + 2d3fc4f on origin/main (refs #491; #491 OPEN until cycle 22 verification PASS); criterion 2 met within ADR-0001 (cycle 21 report); cycle 23 P1 fixes 8651794 (refs #491)"
   },
   "live_target": {
     "entries_observed": 0,
@@ -194,7 +196,7 @@
     "491": "cycle 22 PASS (live 4/0 Target; mock 6100/4 skip/0 fail 348 files; goldens 232 x2; exclusive-access probe == dccf0ff; refusal branch mock-only); QC CONDITIONAL 82/100 (P1-1 -> carve-out)"
   },
   "known_failures": {
-    "test_find_examples_success_envelope": "test-isolation bug (cycle 18 diagnosis): test never loads the API index; passes only when an earlier test in-process called kernel.set_api_index(). Chunk boundaries trigger it. Fix test-side in #491 scope. Suite bar until then: no new failures over this one; any other new failure must be rerun alone and with its predecessor. Fixed in 870372b (#491, local); bar stays until #491 lands."
+    "test_find_examples_success_envelope": "EXPIRED cycle 24: fix landed with #491 (870372b content in 75aee93/2d3fc4f); suite bar is 0 failures"
   },
   "decisions_cycle20": {
     "491_criterion2": "not deferred: #491 body, ADR-0001 l.41, spec #484 story 37/l.159 make fakes-through-request+HostProbe the core; a follow-up ticket would amend a user-accepted ADR. Programmer stops and reports on any ADR conflict (-> needs_human).",
@@ -212,5 +214,10 @@
     "deferred_p2": "all other cycle 22 P2s -> lex-synthesis collects into 1b AS-BUILT + one needs-triage follow-up issue (#483 precedent)",
     "coverage_limit": "exclusive-access refusal branch not exercised live (FLEx not holding Target); mock-covered; AS-BUILT known limit, not a blocker",
     "verifier_notes": "cycle 24: measure pre-run TEST_ count; split long chunks (c_06/c_08 ran 4:00/5:34)"
+  },
+  "decisions_cycle23": {
+    "8651794": "all 5 T040.9 P1s + carve-out comment + QC P2-2/P2-5 + domain P2-5 done; mock 6053/0 in 8 chunks; live gate owed (execution.py touched)",
+    "cycle24_shape": "group 1 parallel verify + QC delta; group 2 synthesis after (AS-BUILT must record cycle 24 verdict + carve-out ruling)",
+    "as_built_path": "specs/arch-deepening-2026-12/AS-BUILT-1b.md"
   }
 }

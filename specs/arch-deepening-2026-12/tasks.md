@@ -697,6 +697,18 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         Cycle 24 = lex-verification (live, Target) + lex-qc delta +
         lex-synthesis (AS-BUILT + one needs-triage follow-up issue for the
         deferred P2s) in parallel; then close #491 and the 1b approval.
+        Cycle 23 SYNTHESIZED: PUSHED 8651794 (refs #491; 16 files;
+        reviews/cycle23-1b-p1-lex-programmer.md). All 5 P1s + carve-out
+        comment + QC P2-2/P2-5 + domain P2-5 done. Mock 6053 passed / 0
+        failed in 8 chunks + evals 49/3 skip; goldens auto_fix_casting/typo
+        regenerated (note wording only); red-demo for `stateless=` shown.
+        Live gate NOT run (execution.py touched -> required in cycle 24).
+        Cycle 24 = group 1 parallel: lex-verification (primary checkout at
+        8651794, live Target, pre+post TEST_ count, chunks < 4 min, suite
+        bar now 0 failures, goldens x2; evidence/live-1b-p1.md) + lex-qc
+        delta (closed P1 checklist + carve-out accept/reject + score);
+        group 2: lex-synthesis (AS-BUILT-1b.md + one needs-triage follow-up
+        issue for the deferred P2s). Then close #491 and the 1b approval.
 - [ ] T050 [B] 7 library-registry (grilled 2026-12-03; decisions in CAMPAIGN.md
       "7 library-registry"). BLOCKED on the user's `/to-spec` then
       `/to-tickets`; no tickets, so no dispatch (D0).

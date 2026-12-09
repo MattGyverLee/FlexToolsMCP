@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 24,
+  "last_cycle": 25,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -65,8 +65,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "cycle 24 synthesis: live PASS + QC delta + AS-BUILT-1b; close #491; 1b approval (T040 done)",
-  "next_entry": "Synthesize cycle 24 (reviews/cycle24-1b-lex-verification.md, cycle24-1b-lex-qc.md, cycle24-1b-lex-synthesis.md; AS-BUILT-1b.md; follow-up issue #). If green: close #491 with carve-out comment, mark T040.8/T040.9/T040 done, hand off at the 1b approval (in_progress; remaining items need user grills / to-spec).",
+  "next_checkpoint": "cycle 25 return: AS-BUILT-1b on origin/main + follow-up issue + #491 closed -> 1b approval (T040 done)",
+  "next_entry": "Check cycle 25 (reviews/cycle25-1b-lex-programmer.md): AS-BUILT-1b.md on origin/main, follow-up issue exists, #491 CLOSED. If so mark T040.8/T040.9/T040 done, record approval, hand off in_progress (remaining items need user grills / to-spec).",
   "grill_order": [
     "1a",
     "4",
@@ -137,10 +137,8 @@
     }
   },
   "in_flight": {
-    "cycle24": {
-      "g1-verify": "lex-verification primary checkout at 8651794: live Target FLEXLIBS_REQUIRE_LIVE=1 (pre+post TEST_), validate_only probe, chunked mock (bar 0 failures), goldens x2, evals -> evidence/live-1b-p1.md",
-      "g1-qc": "lex-qc delta on 8651794: closed checklist of 5 P1s + carve-out accept/reject + score",
-      "g2-synthesis": "lex-synthesis: AS-BUILT-1b.md + one needs-triage follow-up issue for deferred P2s (no #491 close, no ADR edit)"
+    "cycle25": {
+      "g1-programmer": "lex-programmer primary checkout, docs + gh only: AS-BUILT-1b.md, one needs-triage follow-up issue for deferred P2s, close #491 with carve-out comment, push refs #491, report reviews/cycle25-1b-lex-programmer.md"
     }
   },
   "landed": {
@@ -193,7 +191,8 @@
     "487": "cycle 17 PASS (live 4/0, mock 6013/1 skip/1 env fail); QC PASS 88/100",
     "488": "cycle 19 PASS (live 4/0; mock 6062/4 skip/0 fail; 346/346 files); QC CONDITIONAL 86/100 (G1 evidence file only); cycle 20 G1 met: evidence/live-488.md, live 4/0 Target",
     "489": "cycle 20 PASS (live 4/0 Target; real-index VO-vs-RM probe agrees; mock 6082/4 skip/1 known; goldens 251 x2); QC PASS 90/100",
-    "491": "cycle 22 PASS (live 4/0 Target; mock 6100/4 skip/0 fail 348 files; goldens 232 x2; exclusive-access probe == dccf0ff; refusal branch mock-only); QC CONDITIONAL 82/100 (P1-1 -> carve-out)"
+    "491": "cycle 22 PASS (live 4/0 Target; mock 6100/4 skip/0 fail 348 files; goldens 232 x2; exclusive-access probe == dccf0ff; refusal branch mock-only); QC CONDITIONAL 82/100 (P1-1 -> carve-out)",
+    "8651794": "cycle 24 PASS (live 4/0 Target, 0 TEST_; mock 6053/1 skip/0 fail, 348 files; evals 49/3; goldens 354 x2); QC delta PASS 93/100, all 5 P1s MET, carve-out ACCEPTED"
   },
   "known_failures": {
     "test_find_examples_success_envelope": "EXPIRED cycle 24: fix landed with #491 (870372b content in 75aee93/2d3fc4f); suite bar is 0 failures"
@@ -219,5 +218,11 @@
     "8651794": "all 5 T040.9 P1s + carve-out comment + QC P2-2/P2-5 + domain P2-5 done; mock 6053/0 in 8 chunks; live gate owed (execution.py touched)",
     "cycle24_shape": "group 1 parallel verify + QC delta; group 2 synthesis after (AS-BUILT must record cycle 24 verdict + carve-out ruling)",
     "as_built_path": "specs/arch-deepening-2026-12/AS-BUILT-1b.md"
+  },
+  "decisions_cycle24": {
+    "verdict": "green on substance; T040.9 still owes AS-BUILT + follow-up issue + #491 close",
+    "synthesis_failure": "lex-synthesis has Read/Grep/Glob only; produced nothing. Lesson: never give lex-synthesis Write/gh/commit work; use scribe_path or lex-programmer",
+    "lost_note": "truncated 'verification report inconsistency' -> cycle 25 programmer cross-checks report header (HEAD 74e77b8, empty pushed sha) vs evidence/live-1b-p1.md and 51ecf35",
+    "new_p2": "QC P2-a test_rejection_payloads.py:143 docstring; P2-b execution.py:1683-1688 dangling comment; residual ADR-0001 does not record carve-out seam -> follow-up issue"
   }
 }

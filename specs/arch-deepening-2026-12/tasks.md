@@ -709,6 +709,23 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         delta (closed P1 checklist + carve-out accept/reject + score);
         group 2: lex-synthesis (AS-BUILT-1b.md + one needs-triage follow-up
         issue for the deferred P2s). Then close #491 and the 1b approval.
+        Cycle 24 SYNTHESIZED: verification PASS
+        (reviews/cycle24-1b-lex-verification.md, evidence/live-1b-p1.md):
+        live 4/0 on Target, 0 `TEST_` before and after (count 252 -> 0,
+        external, informational); mock 6053 / 1 skip / 0 fail, 348 files, 12
+        chunks; evals 49/3 skip; goldens 354 x2 clean; integrity OK; both
+        notes carry the write-run wording. QC delta PASS 93/100, no P0/P1, all
+        5 P1s MET, carve-out ACCEPTED (reviews/cycle24-1b-lex-qc.md); new
+        P2-a (test_rejection_payloads.py:143 docstring), P2-b (execution.py
+        1683-1688 dangling comment), P2-c (scope note, harmless); residual:
+        ADR-0001 does not record the carve-out seam -> follow-up issue.
+        lex-synthesis produced NOTHING: it has no Write/Bash/gh (tool class
+        of lex-qc/lex-domain). Its truncated "verification report
+        inconsistency" note is lost; cycle 25 re-checks it.
+        Cycle 25 = lex-programmer (primary checkout, docs + gh only, no src,
+        no live gate): AS-BUILT-1b.md, one needs-triage follow-up issue,
+        close #491 with the carve-out comment, push `refs #491`. Then mark
+        T040.8/T040.9/T040 done and hand off at the 1b approval.
 - [ ] T050 [B] 7 library-registry (grilled 2026-12-03; decisions in CAMPAIGN.md
       "7 library-registry"). BLOCKED on the user's `/to-spec` then
       `/to-tickets`; no tickets, so no dispatch (D0).

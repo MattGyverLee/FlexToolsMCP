@@ -1,5 +1,23 @@
 # Project Status
 
+### UPDATE 2026-12-09 -- arch-deepening cycle 24 synthesized: 1b P1 fixes verified live PASS and QC delta PASS 93/100; cycle 25 = AS-BUILT-1b, follow-up issue and #491 close -- `in_progress`
+
+- **Verification PASS** (8651794): live gate 4 passed / 0 skipped on
+  Target with FLEXLIBS_REQUIRE_LIVE=1, 0 `TEST_` headwords before and
+  after; mock 6053 passed / 1 skipped / 0 failed; evals 49 passed; goldens
+  clean twice. Report:
+  `specs/arch-deepening-2026-12/reviews/cycle24-1b-lex-verification.md`.
+- **QC delta PASS 93/100**, no P0/P1. All 5 review P1s are met and the #491
+  carve-out is accepted. Report:
+  `specs/arch-deepening-2026-12/reviews/cycle24-1b-lex-qc.md`.
+- **Synthesis not done.** lex-synthesis has no Write, Bash or `gh`, so
+  the AS-BUILT and the follow-up issue were not written. Cycle 25 gives
+  that work to lex-programmer (docs and `gh` only, no src change, so no
+  live gate).
+- **Next pickup:** check that AS-BUILT-1b.md is on origin/main, the
+  follow-up issue exists and #491 is closed. Then mark T040 done and hand
+  off at the 1b approval.
+
 ### UPDATE 2026-12-09 -- arch-deepening cycle 23 synthesized: the 1b review P1s are fixed and pushed (8651794, refs #491); cycle 24 = live verification + QC delta, then lex-synthesis (AS-BUILT + follow-up issue) -- `in_progress`
 
 - **8651794 on origin/main.** It restores the `Gate N:` labels in

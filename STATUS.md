@@ -1,5 +1,30 @@
 # Project Status
 
+### UPDATE 2026-12-09 -- arch-deepening cycle 21 synthesized: #491 criterion 2 finished inside ADR-0001 and pushed (75aee93 + 2d3fc4f, refs #491; #491 stays open); cycle 22 = live verification + QC of #491, with the T040.9 static review crew in parallel -- `in_progress`
+
+- **#491 pushed** to origin/main: 75aee93 (cleanup) + 2d3fc4f (criterion 2).
+  The tests now give the handler a `StaticHost` through one seam,
+  `execution._host_factory`. The 18 forced-verdict sites run real code over
+  PinIndex, or call `preflight()` directly with fakes on the owning modules.
+  `patch_preflight` and `config_get` patching are gone. No ADR conflict.
+  Mock: 6100 passed / 4 skipped / 0 failed over 348 files (28 chunks);
+  goldens x2 clean; evals 49 passed. The #489 QC P2-1..4 are folded in.
+  Report: `specs/arch-deepening-2026-12/reviews/cycle21-491-lex-programmer.md`.
+- **Write-path change in 2d3fc4f:** the exclusive-access check in run_module
+  and validate_only now reuses the preflight report's cert instead of
+  certifying a second time. The cycle 22 live gate covers it.
+- **Pre-existing, not changed:** a script with both a casting problem and a
+  chain typo gets no auto-fix. validate_only and the real run agree. This is
+  recorded as a follow-up candidate.
+- **Cycle 22:** lex-verification runs in the primary checkout (live P-A3 +
+  validate_only + an exclusive-access probe on Target, writing
+  `evidence/live-491.md`; chunked suite; goldens x2). lex-qc rules on #491
+  criterion 2 one item at a time. The T040.9 static crew runs in parallel
+  and reads the clean worktree at 2d3fc4f: `/code-review` (the Standards
+  and Spec axes), lex-domain and lex-author.
+- **Next pickup:** synthesize cycle 22. If it passes, close #491, run
+  lex-synthesis, then the 1b approval.
+
 ### UPDATE 2026-12-08 -- arch-deepening cycle 20 synthesized: #488 and #489 verified live and CLOSED; #489 QC PASS 90/100; #491 committed locally but criterion 2 only partly met; cycle 21 = finish #491 in its worktree -- `in_progress`
 
 - **#489 landed** (dccf0ff, refs #489). Live verification PASS on Target

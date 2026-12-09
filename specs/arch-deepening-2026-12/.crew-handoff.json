@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 21,
+  "last_cycle": 22,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -65,8 +65,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "cycle 21: #491 criterion 2 finished inside ADR-0001 + #489 QC P2s folded, rebased, pushed refs #491",
-  "next_entry": "Synthesize cycle 21 (reviews/cycle21-491-lex-programmer.md; check commit on origin/main). If pushed and no ADR conflict: cycle 22 = lex-verification (primary checkout, live P-A3 + validate_only on Target, chunked suite, goldens x2; close #491 on PASS) + lex-qc static in parallel; then T040.9.",
+  "next_checkpoint": "cycle 22: #491 verified live (incl. exclusive-access reuse) + QC; T040.9 static reviews in",
+  "next_entry": "Synthesize cycle 22 (reviews/cycle22-*; evidence/live-491.md; check each claimed path exists). If verification PASS and QC rules criterion 2 met: close #491, mark T040.8; route any P1 to lex-programmer; then cycle 23 = lex-synthesis over all 1b reviews, then 1b approval (handoff).",
   "grill_order": [
     "1a",
     "4",
@@ -92,7 +92,7 @@
     "current": "cdf1c83",
     "delta": "c1c751f..9b0ecd2 (92 commits)"
   },
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "approved": {
     "T010": "APPROVED 2026-12-03 (cycle 6 reports)",
     "T030": "APPROVED 2026-12-03 (cycle 6 reports)",
@@ -137,8 +137,12 @@
     }
   },
   "in_flight": {
-    "cycle21": {
-      "g1-491-finish": "lex-programmer, worktree .claude/worktrees/arch-1b-7-contract-cleanup (branch arch/1b-7-contract-cleanup), mock only: finish criterion 2 (StaticHost/fakes through request+HostProbe, 18 forced-verdict sites, config_get), fold #489 QC P2-1..4, rebase onto origin/main, push HEAD:main refs #491; #491 stays open"
+    "cycle22": {
+      "g1-491-verify": "lex-verification, PRIMARY checkout at 2d3fc4f: live P-A3+P-A2 (test_issue92) + exclusive-access validate_only probe on Target, evidence/live-491.md; chunked non-flex suite; goldens x2; no production mutations in primary checkout",
+      "g1-491-qc": "lex-qc static, criterion-2 ruling per still-patched item; scribe reviews/cycle22-491-lex-qc.md",
+      "g1-T040.9-code-review": "two general-purpose axes (Standards, Spec) over 1df777a^..2d3fc4f src+tests, reading worktree arch-1b-7-contract-cleanup",
+      "g1-T040.9-domain": "lex-domain 1b review; scribe reviews/cycle22-1b-lex-domain.md",
+      "g1-T040.9-author": "lex-author 1b review; reviews/cycle22-1b-lex-author.md"
     }
   },
   "landed": {
@@ -150,7 +154,7 @@
     "488": "3d74da3 (refs #488); CLOSED after cycle 20 live evidence (evidence/live-488.md)",
     "490": "0177167 (closes #490, CLOSED; tests/evals only; no corpus change)",
     "489": "dccf0ff (refs #489; report a422810); CLOSED after cycle 20 verification",
-    "491": "870372b LOCAL ONLY (cycle 20, worktree arch-1b-7-contract-cleanup); criterion 2 partial; cycle 21 finishes and pushes"
+    "491": "75aee93 + 2d3fc4f on origin/main (refs #491; #491 OPEN until cycle 22 verification PASS); criterion 2 met within ADR-0001 (cycle 21 report)"
   },
   "live_target": {
     "entries_observed": 0,
@@ -176,6 +180,9 @@
     },
     "from_489_qc": {
       "to_491_cycle21": "P2-1 would-auto-fix note on passed:False entry (types.py:238-247; test or skip note); P2-2 note-merge + casting+typo tests; P2-3 write-run error_code vs VO gate; P2-4 TOOL-CONTRACT.md + USAGE.md one line"
+    },
+    "from_491_cycle21": {
+      "casting_plus_typo_no_fix": "pre-existing: a script with a casting problem AND a chain typo gets no auto-fix (loop breaks before typo fix); VO and RM agree; pinned by combined test; follow-up candidate, not blocking"
     }
   },
   "decisions_cycle13": {
@@ -195,5 +202,10 @@
   "decisions_cycle20": {
     "491_criterion2": "not deferred: #491 body, ADR-0001 l.41, spec #484 story 37/l.159 make fakes-through-request+HostProbe the core; a follow-up ticket would amend a user-accepted ADR. Programmer stops and reports on any ADR conflict (-> needs_human).",
     "code_review": "T040.9 /code-review runs as two axis sub-agents (cycle 8 precedent); confirm subagent type before dispatch"
+  },
+  "decisions_cycle21": {
+    "491": "criterion 2 accepted as implemented pending cycle 22 QC ruling on the remaining handler-plumbing patches (get_api_index, project_discovery/project_access probes, get_project_write_lock, session_state, preflight spy)",
+    "parallel_T040.9": "static reviews run alongside #491 verification; reviewers read the clean worktree at 2d3fc4f, verifier forbidden from mutating production in the primary checkout this cycle",
+    "code_review_type": "general-purpose x2 (skill ~/.claude/skills/code-review; cycle 8 precedent)"
   }
 }

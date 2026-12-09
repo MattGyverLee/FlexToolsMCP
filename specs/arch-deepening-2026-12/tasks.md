@@ -657,6 +657,19 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         Cycle 22 = lex-verification (live P-A3 + validate_only on Target,
         criterion 4; chunked suite; goldens x2) + lex-qc in parallel; close
         #491 on PASS. Then T040.9.
+        Cycle 21: PUSHED 75aee93 + 2d3fc4f (refs #491; #491 open;
+        reviews/cycle21-491-lex-programmer.md). Criterion 2 met within
+        ADR-0001 (no ADR conflict): one host seam `execution._host_factory`
+        (StaticHost via `install_host`), 18 forced-verdict sites -> real code
+        over PinIndex or direct `preflight()` with fakes on owning modules,
+        `patch_preflight` deleted, `config_get` no longer patched; exclusive-
+        access check reuses `report.cert` (no second certify; WRITE PATH).
+        Mock 6100 / 4 skip / 0 fail (348 files, 28 chunks); goldens x2;
+        evals 49. #489 QC P2-1..4 folded. Pre-existing casting+typo no-fix
+        left unchanged (VO == RM). Cycle 22 = lex-verification (live,
+        evidence/live-491.md, incl. exclusive-access probe) + lex-qc
+        (criterion-2 ruling per "still patched" item) + T040.9 static crew
+        in parallel on the clean worktree at 2d3fc4f.
   - [ ] T040.9 1b review: lex-qc + /code-review, lex-domain, lex-author;
         lex-synthesis; lex-lead approval
 - [ ] T050 [B] 7 library-registry (grilled 2026-12-03; decisions in CAMPAIGN.md

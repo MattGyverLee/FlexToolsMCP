@@ -1,7 +1,7 @@
 {
   "feature": "arch-deepening-2026-12",
   "status": "in_progress",
-  "last_cycle": 22,
+  "last_cycle": 23,
   "spurts_completed": 7,
   "tasks_done": [
     "T000",
@@ -65,8 +65,8 @@
     "16": "getall_unsafe_idiom",
     "473": "in-place edit of Gates 6+7"
   },
-  "next_checkpoint": "cycle 22: #491 verified live (incl. exclusive-access reuse) + QC; T040.9 static reviews in",
-  "next_entry": "Synthesize cycle 22 (reviews/cycle22-*; evidence/live-491.md; check each claimed path exists). If verification PASS and QC rules criterion 2 met: close #491, mark T040.8; route any P1 to lex-programmer; then cycle 23 = lex-synthesis over all 1b reviews, then 1b approval (handoff).",
+  "next_checkpoint": "cycle 24: 1b P1 fixes verified live + QC delta (carve-out accepted) + AS-BUILT; close #491; 1b approval",
+  "next_entry": "Synthesize cycle 23 (reviews/cycle23-1b-p1-lex-programmer.md; confirm the commit is on origin/main). Then dispatch cycle 24 in parallel: lex-verification (live, Target, primary checkout), lex-qc delta, lex-synthesis (AS-BUILT + follow-up issue). Then close #491 and hand off at the 1b approval.",
   "grill_order": [
     "1a",
     "4",
@@ -137,12 +137,8 @@
     }
   },
   "in_flight": {
-    "cycle22": {
-      "g1-491-verify": "lex-verification, PRIMARY checkout at 2d3fc4f: live P-A3+P-A2 (test_issue92) + exclusive-access validate_only probe on Target, evidence/live-491.md; chunked non-flex suite; goldens x2; no production mutations in primary checkout",
-      "g1-491-qc": "lex-qc static, criterion-2 ruling per still-patched item; scribe reviews/cycle22-491-lex-qc.md",
-      "g1-T040.9-code-review": "two general-purpose axes (Standards, Spec) over 1df777a^..2d3fc4f src+tests, reading worktree arch-1b-7-contract-cleanup",
-      "g1-T040.9-domain": "lex-domain 1b review; scribe reviews/cycle22-1b-lex-domain.md",
-      "g1-T040.9-author": "lex-author 1b review; reviews/cycle22-1b-lex-author.md"
+    "cycle23": {
+      "g1-1b-p1-fixes": "lex-programmer in worktree arch-1b-7-contract-cleanup: Gate N labels (from 1df777a^ names), auto-fix note wording, dead _record_inline_discovery + aliases, stateless= kwarg + test, CHANGELOG 1b, carve-out comment, QC P2-2/P2-5, domain P2-5; push refs #491"
     }
   },
   "landed": {
@@ -194,7 +190,8 @@
   "verified": {
     "487": "cycle 17 PASS (live 4/0, mock 6013/1 skip/1 env fail); QC PASS 88/100",
     "488": "cycle 19 PASS (live 4/0; mock 6062/4 skip/0 fail; 346/346 files); QC CONDITIONAL 86/100 (G1 evidence file only); cycle 20 G1 met: evidence/live-488.md, live 4/0 Target",
-    "489": "cycle 20 PASS (live 4/0 Target; real-index VO-vs-RM probe agrees; mock 6082/4 skip/1 known; goldens 251 x2); QC PASS 90/100"
+    "489": "cycle 20 PASS (live 4/0 Target; real-index VO-vs-RM probe agrees; mock 6082/4 skip/1 known; goldens 251 x2); QC PASS 90/100",
+    "491": "cycle 22 PASS (live 4/0 Target; mock 6100/4 skip/0 fail 348 files; goldens 232 x2; exclusive-access probe == dccf0ff; refusal branch mock-only); QC CONDITIONAL 82/100 (P1-1 -> carve-out)"
   },
   "known_failures": {
     "test_find_examples_success_envelope": "test-isolation bug (cycle 18 diagnosis): test never loads the API index; passes only when an earlier test in-process called kernel.set_api_index(). Chunk boundaries trigger it. Fix test-side in #491 scope. Suite bar until then: no new failures over this one; any other new failure must be rerun alone and with its predecessor. Fixed in 870372b (#491, local); bar stays until #491 lands."
@@ -207,5 +204,13 @@
     "491": "criterion 2 accepted as implemented pending cycle 22 QC ruling on the remaining handler-plumbing patches (get_api_index, project_discovery/project_access probes, get_project_write_lock, session_state, preflight spy)",
     "parallel_T040.9": "static reviews run alongside #491 verification; reviewers read the clean worktree at 2d3fc4f, verifier forbidden from mutating production in the primary checkout this cycle",
     "code_review_type": "general-purpose x2 (skill ~/.claude/skills/code-review; cycle 8 precedent)"
+  },
+  "decisions_cycle22": {
+    "491_qc_p1": "carve-out: _read_active_writing_systems/_peer_schema_guard_available are exclusive-access (write-ladder) plumbing; #484 Out of Scope l.211 excludes the exclusive-access gate; recorded in test comment, #491 close comment, AS-BUILT; ADR-0001 NOT edited (editing it would need the user)",
+    "t040_9_p1s": "Spec P1-1 Gate N labels; domain P1 note wording; Standards P1 dead copy+aliases, CHANGELOG, stateless kwarg -> cycle 23 single fix commit",
+    "folded_p2": "QC P2-2 bare-body refusal assert; QC P2-5 invariant assert/comment; domain P2-5/author P2-6 use _pf_report.code_tree",
+    "deferred_p2": "all other cycle 22 P2s -> lex-synthesis collects into 1b AS-BUILT + one needs-triage follow-up issue (#483 precedent)",
+    "coverage_limit": "exclusive-access refusal branch not exercised live (FLEx not holding Target); mock-covered; AS-BUILT known limit, not a blocker",
+    "verifier_notes": "cycle 24: measure pre-run TEST_ count; split long chunks (c_06/c_08 ran 4:00/5:34)"
   }
 }

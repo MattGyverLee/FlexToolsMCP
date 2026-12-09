@@ -1,5 +1,31 @@
 # Project Status
 
+### UPDATE 2026-12-09 -- arch-deepening cycle 22 synthesized: #491 verified live PASS; QC CONDITIONAL 82/100; the 1b static crew found 5 P1s (all small); cycle 23 = one fix commit in the #491 worktree -- `in_progress`
+
+- **#491 verification PASS.** Live P-A2 + P-A3 on Target with
+  FLEXLIBS_REQUIRE_LIVE=1: 4 passed, 0 skipped, 0 `TEST_` after. Mock 6100
+  passed / 4 skipped / 0 failed over 348 files; goldens 232 x2. The
+  exclusive-access cert reuse gives output identical to dccf0ff. The
+  refusal branch was not exercised live, because FLEx did not hold Target.
+  Evidence: `specs/arch-deepening-2026-12/evidence/live-491.md`.
+- **#491 QC CONDITIONAL 82/100.** P1: two exclusive-access snapshot reads
+  are still patched on the handler. The lead rules this a carve-out: #484
+  puts the exclusive-access gate out of scope, so these reads are write-ladder
+  plumbing. The carve-out is recorded in a test comment, the #491 close
+  comment and the AS-BUILT. ADR-0001 is not edited. #491 stays open until
+  the QC delta in cycle 24.
+- **1b static review crew:** lex-author 8.5/10 APPROVED. lex-domain
+  CONDITIONAL, with one P1: the auto-fix note does not say write runs are
+  rejected. /code-review Standards found 3 P1s: a dead `_record_inline_discovery`
+  copy, no CHANGELOG entry, and `stateless=` not passed. /code-review Spec
+  found 35 criteria MET and 1 NOT MET: the `Gate N:` labels were deleted.
+  Reports: `specs/arch-deepening-2026-12/reviews/cycle22-*`.
+- **Cycle 23:** lex-programmer fixes the 5 P1s plus the cheap P2s on the
+  same lines, in the #491 worktree, and pushes `refs #491`.
+- **Next pickup:** cycle 24 = live verification + QC delta + lex-synthesis
+  (AS-BUILT, one follow-up issue for the deferred P2s). Then close #491
+  and hand off at the 1b approval.
+
 ### UPDATE 2026-12-09 -- arch-deepening cycle 21 synthesized: #491 criterion 2 finished inside ADR-0001 and pushed (75aee93 + 2d3fc4f, refs #491; #491 stays open); cycle 22 = live verification + QC of #491, with the T040.9 static review crew in parallel -- `in_progress`
 
 - **#491 pushed** to origin/main: 75aee93 (cleanup) + 2d3fc4f (criterion 2).

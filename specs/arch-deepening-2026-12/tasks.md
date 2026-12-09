@@ -670,8 +670,33 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
         evidence/live-491.md, incl. exclusive-access probe) + lex-qc
         (criterion-2 ruling per "still patched" item) + T040.9 static crew
         in parallel on the clean worktree at 2d3fc4f.
+        Cycle 22 SYNTHESIZED: verification PASS (live 4/0 Target; mock
+        6100/4 skip/0 fail, 348 files; goldens 232 x2; exclusive-access probe
+        identical to dccf0ff, refusal branch not exercised live: FLEx did not
+        hold Target; evidence/live-491.md). QC CONDITIONAL 82/100, P1-1: the
+        exclusive-access snapshot reads `_read_active_writing_systems` and
+        `_peer_schema_guard_available` (test_exclusive_access_gate.py:427-428)
+        are patched on execution_mod. Ruling: CARVE-OUT, not a seam. #484
+        "Out of Scope" (l.211) puts "the exclusive-access gate" after
+        preflight, so these reads are write-ladder plumbing, the same class
+        QC gave project_discovery/project_access. Recorded in a test comment,
+        the #491 close comment and the 1b AS-BUILT; ADR-0001 NOT edited.
+        #491 stays open until the cycle 24 QC delta accepts the carve-out.
   - [ ] T040.9 1b review: lex-qc + /code-review, lex-domain, lex-author;
         lex-synthesis; lex-lead approval
+        Cycle 22 static crew: author 8.5/10 APPROVED (7 P2); domain
+        CONDITIONAL (P1: auto-fix note does not say write runs are rejected);
+        /code-review Standards 3 P1 (dead `_record_inline_discovery` copy +
+        false "no aliases" comments; no CHANGELOG for 1b; `stateless=` not
+        passed at execution.py:2261) + 12 P2; Spec 35 MET / 1 NOT MET (P1:
+        `Gate N:` labels deleted; refs in validators.py, e2e, evals runner,
+        docs/workflow-detail.md dangle) + 6 P2.
+        Cycle 23 = lex-programmer in worktree arch-1b-7-contract-cleanup:
+        the 5 P1 fixes + carve-out comment + cheap same-line P2s (QC P2-2,
+        QC P2-5, domain P2-5/author P2-6); push refs #491.
+        Cycle 24 = lex-verification (live, Target) + lex-qc delta +
+        lex-synthesis (AS-BUILT + one needs-triage follow-up issue for the
+        deferred P2s) in parallel; then close #491 and the 1b approval.
 - [ ] T050 [B] 7 library-registry (grilled 2026-12-03; decisions in CAMPAIGN.md
       "7 library-registry"). BLOCKED on the user's `/to-spec` then
       `/to-tickets`; no tickets, so no dispatch (D0).

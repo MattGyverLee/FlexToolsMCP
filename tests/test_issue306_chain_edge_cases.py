@@ -11,7 +11,7 @@ import json
 
 
 from flextoolsmcp.server import kernel, project_discovery
-from preflight_pin_support import patch_preflight, stop_before_execution
+from preflight_pin_support import stop_before_execution, install_host
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.preflight import autofix
 from flextoolsmcp.server.validators import (
@@ -130,9 +130,7 @@ def _stub_env(monkeypatch, tmp_path):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: IDX)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(
-        "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []}
-    )
+    install_host(monkeypatch)
 
 
 def _run(code, **extra):
@@ -153,22 +151,9 @@ class _Stop(Exception):
     pass
 
 
-def _spy_unknown_method_gate(monkeypatch):
-    """Capture the code the unknown_method gate sees. Since #488 preflight
-    checks the original code first and rechecks the patched code after an
-    accepted fix, so `seen[-1]` is the FINAL code (after any auto-fix). The
-    spy delegates to the real detector."""
-    from flextoolsmcp.server.preflight import gates as pf_gates
-
-    seen = []
-    real = pf_gates.detect_unknown_operations_methods
-
-    def _spy(tree, idx):
-        seen.append(ast.unparse(tree))
-        return real(tree, idx)
-
-    patch_preflight(monkeypatch, "detect_unknown_operations_methods", _spy)
-    return seen
+def _fixes(data):
+    """(original, replacement) of every auto-fix the run reported."""
+    return [(f["original"], f["replacement"]) for f in data.get("auto_fixes_applied") or []]
 
 
 class TestAutoFixWriteCheck:
@@ -176,7 +161,7 @@ class TestAutoFixWriteCheck:
         def _boom(*a, **k):
             raise RuntimeError("certify blew up")
 
-        patch_preflight(monkeypatch, "certify_script_readonly", _boom)
+        monkeypatch.setattr(autofix, "certify_script_readonly", _boom)
         assert autofix.typo_fix_introduces_unprotected_write(
             "project.Senses.GetGloss(s)\n", IDX
         ) is True
@@ -195,16 +180,14 @@ class TestAutoFixWriteCheck:
         """MovUp -> MoveUp inside `if modifyAllowed:` adds no UNPROTECTED write,
         so the #46 auto-fix still applies on a read-only run."""
         _stub_env(monkeypatch, tmp_path)
-        seen = _spy_unknown_method_gate(monkeypatch)
         stop_before_execution(monkeypatch)
-        _run("if modifyAllowed:\n    project.Senses.MovUp(e, s)\n")
-        assert seen and "project.Senses.MoveUp(e, s)" in seen[-1]
+        data = _run("if modifyAllowed:\n    project.Senses.MovUp(e, s)\n")
+        assert _fixes(data) == [("MovUp", "MoveUp")], data
 
     def test_write_enabled_run_is_never_auto_fixed(self, monkeypatch, tmp_path):
         _stub_env(monkeypatch, tmp_path)
-        seen = _spy_unknown_method_gate(monkeypatch)
-        _run("project.Senses.GetDefinitio(s)\n", write_enabled=True)
-        assert seen and "GetDefinitio(s)" in seen[-1]
+        data = _run("project.Senses.GetDefinitio(s)\n", write_enabled=True)
+        assert _fixes(data) == [] and "auto_fix_note" not in data, data
 
     def test_mixed_patch_with_one_mutating_fix_is_declined_whole(self, monkeypatch, tmp_path):
         """Two typos, one of which would become an unguarded write: the patch

@@ -118,14 +118,40 @@ def fresh_session(monkeypatch) -> None:
     monkeypatch.setattr(execution_mod, "session_state", SessionState())
 
 
+def install_host(monkeypatch, *, healthy: bool = True, health_errors: tuple = (),
+                 per_operation_uow: bool = False, stateless: bool = False):
+    """Hand the handler a `StaticHost` (ADR-0001 HostProbe) through its one
+    injection seam, `execution_mod._host_factory`. Nothing global is patched:
+    health, the per-operation undo capability and stateless mode come from the
+    fake host, for run_module and validate_only alike. Returns the host."""
+    from flextoolsmcp.server.preflight import StaticHost
+
+    errors = tuple(health_errors) or (() if healthy else ("api_index not loaded",))
+    host = StaticHost(healthy=healthy, health_errors=errors,
+                      per_operation_uow=per_operation_uow, stateless=stateless)
+    monkeypatch.setattr(execution_mod, "_host_factory", lambda: host)
+    return host
+
+
+def isolate_config(monkeypatch, tmp_path) -> None:
+    """Point BOTH config module instances (`flextoolsmcp.config` and the bare
+    `config`, each with its own file path and cache) at an empty temp file, so
+    a verdict never depends on the machine's saved config. Isolation, not
+    steering: the defaults apply."""
+    import config as bare_config_mod
+
+    import flextoolsmcp.config as pkg_config_mod
+
+    for module in {id(pkg_config_mod): pkg_config_mod, id(bare_config_mod): bare_config_mod}.values():
+        monkeypatch.setattr(module, "CONFIG_DIR", tmp_path / "pin_config")
+        monkeypatch.setattr(module, "CONFIG_FILE", tmp_path / "pin_config" / "config.json")
+        monkeypatch.setattr(module, "_config_cache", None)
+
+
 def install_env(monkeypatch, tmp_path, *, healthy: bool = True) -> None:
     """Deterministic host: fixed op_id, fresh session, free project, the
-    module run faked. Everything is restored by monkeypatch at test end.
-    This is the single place that patches host reads: the health and
-    per-op-UoW probes are patched at their owners (`validators`, `preflight.ports`),
-    which the handler's `LiveHost()` reads. They are still global patches, not
-    a `StaticHost` handed to the handler: that needs an injection seam on the
-    handler (follow-up, see specs/arch-deepening-2026-12/reviews/cycle20-491)."""
+    module run faked, the host a `StaticHost` (see `install_host`).
+    Everything is restored by monkeypatch at test end."""
     if kernel.get_operations_logger() is None:
         kernel.init_operations_logger()
     fresh_session(monkeypatch)
@@ -134,17 +160,13 @@ def install_env(monkeypatch, tmp_path, *, healthy: bool = True) -> None:
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda n: None)
     monkeypatch.setattr(project_access, "probe_project_access", lambda n: access())
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    issues = [] if healthy else [("error", "api_index not loaded")]
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": healthy, "issues": issues})
-    # Host reads that change gate behaviour or wording: pin them here, in one
-    # place, so a verdict never depends on the machine running the suite.
+    install_host(monkeypatch, healthy=healthy)
+    isolate_config(monkeypatch, tmp_path)
     monkeypatch.delenv(kernel._ENV_STATELESS_CLIENT, raising=False)
     # The workspace notice depends on cwd (a source checkout) and fires once
     # per process: opt out so it can neither leak a host path nor depend on
     # test order.
     monkeypatch.setenv("FLEXTOOLSMCP_NO_WORKSPACE_CHECK", "1")
-    monkeypatch.setattr(execution_mod, "config_get", lambda key, default=None: default)
-    monkeypatch.setattr("flextoolsmcp.server.preflight.ports.probe_undoable_capability", lambda: False)
 
     async def fake_run_script_async(path, timeout_seconds=None):
         return {
@@ -200,6 +222,10 @@ def run_module(code: str, *, write_enabled: bool = False, validate_only: bool = 
             "skip_module_check": skip_module_check}
     if project_name is not None:
         args["project_name"] = project_name
+    # The auto-fix switch goes through the request, not the config file: the
+    # call's argument wins over the configured default (_effective_auto_fix),
+    # so a verdict never depends on the machine's saved config.
+    args.setdefault("auto_fix", True)
     args.update(extra or {})
     orig = execution_mod.get_api_index
     execution_mod.get_api_index = lambda: index
@@ -266,66 +292,6 @@ class _FakeIndex:
 CASTING_FIXABLE_THEN_UNDEFINED = (
     "result = entry.HeadWord" + _NL + "SomeInternalOperations(project)" + _NL
 )
-
-
-_READ_SITES = None
-
-
-def _read_sites():
-    """(Name loads per module, attribute names read anywhere) over the modules
-    a preflight run executes. Computed once from source."""
-    global _READ_SITES
-    if _READ_SITES is None:
-        import ast
-        import inspect
-
-        from flextoolsmcp.server import preflight as pkg
-        from flextoolsmcp.server.preflight import autofix, gates, helpers
-
-        loads, attrs = {}, set()
-        for module in (execution_mod, gates, helpers, autofix, pkg):
-            tree = ast.parse(inspect.getsource(module))
-            loads[module.__name__] = {
-                n.id for n in ast.walk(tree)
-                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
-            }
-            attrs |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
-        _READ_SITES = (loads, attrs)
-    return _READ_SITES
-
-
-def _is_read(module, name: str) -> bool:
-    """True when something loads `name` from `module`: the module's own code
-    (a bare-name read) or another preflight module reading `<module>.name`.
-    An assignment, import or def alone is not a read: a patch of such a name
-    steers nothing."""
-    loads, attrs = _read_sites()
-    return name in loads[module.__name__] or (
-        module is not execution_mod and name in attrs
-    )
-
-
-def patch_preflight(monkeypatch, name: str, value) -> None:
-    """Patch the detector/helper `name` where run_module / validate_only read it.
-
-    The gates, casting helpers and auto-fix engine live in
-    `flextoolsmcp.server.preflight`; execution_mod reads only a few directly
-    (the exclusive-access re-certify). A name is patched on every one of those
-    modules whose code actually READS it, and the call raises when none does:
-    a stale patch (a name nothing reads any more) used to pass silently and
-    steer nothing. `name` is the real, public name: no underscore shim.
-    """
-    from flextoolsmcp.server.preflight import autofix, gates, helpers
-
-    patched = False
-    for module in (execution_mod, gates, helpers, autofix):
-        if hasattr(module, name) and _is_read(module, name):
-            monkeypatch.setattr(module, name, value)
-            patched = True
-    if not patched:
-        raise AttributeError(
-            f"no preflight module reads {name!r}: this patch would steer nothing"
-        )
 
 
 def validate_only_checks(*, code, api_idx=None, session_state_obj=None,

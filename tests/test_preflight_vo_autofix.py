@@ -59,6 +59,10 @@ def _real_rejected(real):
     return bool(real.get("error_code")) or real.get("success") is False
 
 
+# validate_only gate name -> the run_module error_code of the same reject.
+_REAL_CODE_OF_GATE = {"casting": "casting_issues_detected"}
+
+
 @pytest.mark.parametrize("fixture_id", FIXTURES)
 def test_vo_verdict_matches_the_real_runs_outcome(env, fixture_id):
     """(a) Per fixture, validate_only's verdict (validated / validation_failed,
@@ -72,9 +76,7 @@ def test_vo_verdict_matches_the_real_runs_outcome(env, fixture_id):
         # The real run stops at its first reject: it must be vo's first failure.
         real_code = real["error_code"]
         assert failed, vo
-        assert {
-            "casting": "casting_issues_detected",
-        }.get(failed[0], failed[0]) == real_code, (failed, real_code)
+        assert _REAL_CODE_OF_GATE.get(failed[0], failed[0]) == real_code, (failed, real_code)
     else:
         assert not failed
 
@@ -125,7 +127,11 @@ def test_write_runs_are_unchanged_no_autofix_no_note(env, fixture_id):
     assert entry["passed"] is False
     assert "would auto-fix" not in json.dumps(vo["checks"])
     real = _go(env, code, write_enabled=True, validate_only=False)
-    assert real["error_code"] in ("casting_issues_detected", "invalid_api_chain")
+    # The real write run's reject IS validate_only's first failing gate for
+    # this fixture (casting reports as casting_issues_detected).
+    first_failed = next(c["gate"] for c in vo["checks"] if not c["passed"])
+    assert real["error_code"] == _REAL_CODE_OF_GATE.get(first_failed, first_failed), (
+        first_failed, real)
     assert "auto_fixes_applied" not in real and "auto_fix_note" not in real
 
 
@@ -169,3 +175,68 @@ def test_real_run_does_change_the_session_so_the_test_can_fail(env):
                discovered={"OtherOperations.GetAll"})
     assert execution_mod.session_state.auto_discovered_apis == {"POSOperations"}
     assert _snapshot(execution_mod.session_state) != before
+
+
+# ---------------------------------------------------------------------------
+# #489 QC P2s: note merging, combined fixes, no note on a failing gate.
+# ---------------------------------------------------------------------------
+
+def test_a_combined_casting_and_typo_script_agrees_with_the_real_run(env):
+    """One script with a casting problem AND a chain typo. The casting fix is
+    declined while the typo is still in the patched code (the patch must pass
+    the whole re-check), and the typo fix is only tried when casting passes;
+    so no fix applies. validate_only must say exactly what the real run does:
+    casting fails, no note, and the real run rejects with no fix applied."""
+    code = FIXABLE_CASTING + FIXABLE_TYPO
+    vo = _go(env, code, write_enabled=False, validate_only=True)
+    by_gate = {c["gate"]: c for c in vo["checks"]}
+    assert vo["status"] == "validation_failed", vo
+    assert by_gate["casting"]["passed"] is False
+    assert "would auto-fix" not in json.dumps(vo["checks"]), vo
+    real = _go(env, code, write_enabled=False, validate_only=False)
+    assert real["error_code"] == "casting_issues_detected", real
+    assert "auto_fixes_applied" not in real and "auto_fix_note" not in real, real
+
+
+def _preflight_with_a_faked_casting_fix(monkeypatch, code, patched):
+    """Direct preflight() with the casting fix engine faked on its owning
+    module (a real fix cannot leave a warning-tier remainder behind: the patch
+    must pass the whole re-check)."""
+    from flextoolsmcp.server.preflight import (
+        PreflightEnv, PreflightRequest, ReadOnlySession, StaticHost, autofix, preflight,
+    )
+    from flextoolsmcp.server.session import SessionState
+
+    fix = {"kind": "casting", "line": 1, "original": "entry.HeadWord",
+           "replacement": "ILexEntry(entry).HeadWord", "cast_interface": "ILexEntry"}
+    monkeypatch.setattr(autofix, "try_auto_fix_casting",
+                        lambda c, issues, api, tree: {"patched_code": patched, "fixes": [fix]})
+    monkeypatch.setattr(autofix, "validate_patched_code", lambda *a, **k: True)
+    report = preflight(
+        PreflightRequest(code=code, write_enabled=False, api_mode="flexicon",
+                         skip_api_check=True, skip_module_check=True, auto_fix=True),
+        PreflightEnv(api_index=PinIndex(), session=ReadOnlySession(SessionState()),
+                     host=StaticHost()))
+    return next(c for c in report.checks() if c["gate"] == "casting")
+
+
+def test_the_would_auto_fix_note_is_appended_to_an_existing_note(monkeypatch):
+    """The casting gate already carries a note on the patched code (a surviving
+    warning-tier advisory): the would-fix text is appended after it, not lost."""
+    warn = "def f(ana):" + _NL + "    return ana.CategoryRA" + _NL
+    entry = _preflight_with_a_faked_casting_fix(
+        monkeypatch, FIXABLE_CASTING + warn,
+        "result = ILexEntry(entry).HeadWord" + _NL + warn)
+    assert entry["passed"] is True, entry
+    head, sep, tail = entry["note"].partition("; would auto-fix:")
+    assert sep and "warning-tier casting issues" in head, entry
+    assert "ILexEntry(entry).HeadWord" in tail, entry
+
+
+def test_a_gate_that_still_fails_on_the_patched_code_gets_no_note(monkeypatch):
+    """A fix whose patched code STILL fails the trigger gate leaves the reject
+    standing, so the entry must not claim "would auto-fix" (it would be false)."""
+    entry = _preflight_with_a_faked_casting_fix(
+        monkeypatch, FIXABLE_CASTING, FIXABLE_CASTING + "# patched" + _NL)
+    assert entry["passed"] is False, entry
+    assert "would auto-fix" not in json.dumps(entry), entry

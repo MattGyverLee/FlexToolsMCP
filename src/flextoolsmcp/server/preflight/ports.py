@@ -17,7 +17,7 @@ that tried to record a discovery would fail with AttributeError, not quietly
 mutate the session.
 """
 
-from typing import Any, Callable, Dict, FrozenSet, Optional, Protocol, runtime_checkable
+from typing import Any, Dict, FrozenSet, Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -112,36 +112,18 @@ def probe_undoable_capability() -> bool:
 class LiveHost:
     """Live adapter: reads the real server, flexicon and environment.
 
-    Each read may be overridden with a callable. handlers/execution.py passes
-    late-bound lambdas so its own module-level names (which many tests patch)
-    stay the single source for run_module and validate_only alike.
+    Stateless. Tests do not patch what it reads; they hand the handler a
+    `StaticHost` through `execution._host_factory`.
     """
 
-    def __init__(
-        self,
-        *,
-        health: Optional[Callable[[], Dict[str, Any]]] = None,
-        undoable: Optional[Callable[[], bool]] = None,
-        stateless: Optional[Callable[[], bool]] = None,
-    ) -> None:
-        self._health = health
-        self._undoable = undoable
-        self._stateless = stateless
-
     def server_health(self) -> Dict[str, Any]:
-        if self._health is not None:
-            return self._health()
         from .. import validators
         return validators.validate_server_state()
 
     def per_operation_uow(self) -> bool:
-        if self._undoable is not None:
-            return bool(self._undoable())
         return probe_undoable_capability()
 
     def stateless_mode(self) -> bool:
-        if self._stateless is not None:
-            return bool(self._stateless())
         from .. import kernel
         return kernel.is_stateless_client_mode()
 

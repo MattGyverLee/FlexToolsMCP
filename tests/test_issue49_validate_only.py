@@ -24,9 +24,13 @@ import pytest
 
 from flextoolsmcp.server.models import RunModuleInput
 from flextoolsmcp.server.validators import build_writeability_payload
-from preflight_pin_support import validate_only_checks
+from preflight_pin_support import (
+    CASTING_FIXABLE_THEN_UNDEFINED,
+    PinIndex,
+    install_host,
+    validate_only_checks,
+)
 from flextoolsmcp.server.handlers import execution as execution_mod
-from flextoolsmcp.server.preflight import gates as pf_gates, helpers as pf_helpers
 from flextoolsmcp.server import kernel, project_discovery, project_access
 from flextoolsmcp.server.project_access import LockHolder, ProjectAccess
 
@@ -282,33 +286,13 @@ class TestBuildValidateOnlyChecks:
     def test_multi_fault_reports_every_failure_no_short_circuit(self, monkeypatch):
         """A script with problems at THREE independent gates must report ALL
         THREE in one response -- no short-circuit after the first failure."""
-        monkeypatch.setattr(
-            "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": False, "issues": [("error", "api_index not loaded")]},
-        )
-        monkeypatch.setattr(
-            pf_helpers, "detect_casting_needs",
-            lambda code, casting_index, tree: {
-                "has_casting_issues": True,
-                # Issue #49 B-5: per-issue severity now drives the verdict
-                # (see has_error_severity_casting_issue), so the mocked
-                # issue must carry "error" itself, not just the top-level
-                # summary field, to keep proving this gate still fails
-                # here -- a known-pattern hit is genuinely "error"-tier and
-                # must reject regardless of write_enabled.
-                "casting_issues": [{"property": "Gloss", "line": 3, "severity": "error"}],
-                "severity": "error",
-            },
-        )
-        monkeypatch.setattr(
-            pf_gates, "detect_undefined_variables",
-            lambda code, tree: {"has_undefined": True, "undefined_vars": ["SomeInternal"]},
-        )
-
-        code = "x = 1\n"
-        tree = ast.parse(code)
+        install_host(monkeypatch, healthy=False, health_errors=("api_index not loaded",))
+        # Real detectors over PinIndex: `entry.HeadWord` is an error-tier
+        # casting hit, the unknown `SomeInternalOperations` an undefined name.
+        code = CASTING_FIXABLE_THEN_UNDEFINED
         checks, _ = validate_only_checks(
             code=code,
-            api_idx=None,
+            api_idx=PinIndex(),
             session_state_obj=self._fake_session_state(),
             write_enabled=False,
             api_mode="flexicon",
@@ -330,27 +314,12 @@ class TestBuildValidateOnlyChecks:
     def test_mutating_script_writeability_has_both_kinds(self, monkeypatch):
         """Regression for #44: a mutating script's writeability block must
         carry BOTH wrapper and raw_lcm kinds when both are present."""
-        monkeypatch.setattr(
-            pf_gates, "certify_script_readonly",
-            lambda code, api_idx, tree: {
-                "is_certified_readonly": False,
-                "mutating_calls": [
-                    {"class": "LexEntryOperations", "method": "Create", "is_mutating": True, "line": 10},
-                ],
-                "unprotected_liblcm_calls": [
-                    {"method": "entry.LexemeForm.set_String", "line": 22, "context": "..."},
-                ],
-            },
-        )
-        monkeypatch.setattr(
-            pf_gates, "detect_cud_operations",
-            lambda code: {"is_cud": True, "operations": ["CREATE (Create())"]},
-        )
-        code = "project.LexEntry.Create(x)\n"
-        tree = ast.parse(code)
+        # Real certifier + detectors over a fake index: an unguarded wrapper
+        # write plus a raw LCM write give both mutation kinds.
+        code = "project.LexEntry.Create(x)\nentry.LexemeForm.set_String(ws, 'a')\n"
         checks, writeability = validate_only_checks(
             code=code,
-            api_idx=None,
+            api_idx=PinIndex(),
             session_state_obj=self._fake_session_state(),
             write_enabled=False,
             api_mode="flexicon",
@@ -363,6 +332,11 @@ class TestBuildValidateOnlyChecks:
         assert kinds == {"wrapper", "raw_lcm"}
         by_gate = {c["gate"]: c for c in checks}
         assert by_gate["unprotected_writes"]["passed"] is False
+
+
+_WARN_CODE = "def f(ana):\n    return ana.CategoryRA\n"
+_ERR_CODE = "result = entry.HeadWord\n"
+_MIXED_CODE = "result = entry.HeadWord\ndef f(ana):\n    return ana.CategoryRA\n"
 
 
 class TestCastingGateAgreesWithRealGate:
@@ -378,20 +352,12 @@ class TestCastingGateAgreesWithRealGate:
                 return set()
         return _Fake()
 
-    def _checks_for(self, monkeypatch, *, issues, write_enabled):
-        monkeypatch.setattr(
-            pf_helpers, "detect_casting_needs",
-            lambda code, casting_index, tree: {
-                "has_casting_issues": True,
-                "casting_issues": issues,
-                "severity": "error" if any(i.get("severity") == "error" for i in issues) else "warning",
-            },
-        )
-        code = "x = 1\n"
-        tree = ast.parse(code)
+    def _checks_for(self, monkeypatch, *, code, write_enabled):
+        """Real casting detection over PinIndex (no stubbed verdict):
+        `ana.CategoryRA` is a warning-tier hit, `entry.HeadWord` error-tier."""
         checks, _ = validate_only_checks(
             code=code,
-            api_idx=None,
+            api_idx=PinIndex(),
             session_state_obj=self._fake_session_state(),
             write_enabled=write_enabled,
             api_mode="flexicon",
@@ -409,12 +375,12 @@ class TestCastingGateAgreesWithRealGate:
         trust bug issue #40 complained about."""
         by_gate = self._checks_for(
             monkeypatch,
-            issues=[{"property": "Foo", "line": 1, "severity": "warning", "fix": "cast it to IFoo"}],
+            code=_WARN_CODE,
             write_enabled=False,
         )
         assert by_gate["casting"]["passed"] is True
         # Issues are still fully reported, never swallowed by the downgrade.
-        assert by_gate["casting"]["issues"][0]["property"] == "Foo"
+        assert by_gate["casting"]["issues"][0]["property"] == "CategoryRA"
         assert "note" in by_gate["casting"]
 
     def test_write_enabled_warning_tier_only_casting_still_fails(self, monkeypatch):
@@ -423,7 +389,7 @@ class TestCastingGateAgreesWithRealGate:
         validate_only must too."""
         by_gate = self._checks_for(
             monkeypatch,
-            issues=[{"property": "Foo", "line": 1, "severity": "warning", "fix": "cast it to IFoo"}],
+            code=_WARN_CODE,
             write_enabled=True,
         )
         assert by_gate["casting"]["passed"] is False
@@ -435,7 +401,7 @@ class TestCastingGateAgreesWithRealGate:
         is warning-tier-only, never blanket."""
         by_gate = self._checks_for(
             monkeypatch,
-            issues=[{"property": "HeadWord", "line": 1, "severity": "error", "fix": "cast it to ILexEntry"}],
+            code=_ERR_CODE,
             write_enabled=False,
         )
         assert by_gate["casting"]["passed"] is False
@@ -446,10 +412,7 @@ class TestCastingGateAgreesWithRealGate:
         the whole gate, matching handle_run_module's `any(...)` check."""
         by_gate = self._checks_for(
             monkeypatch,
-            issues=[
-                {"property": "Foo", "line": 1, "severity": "warning", "fix": "cast it to IFoo"},
-                {"property": "HeadWord", "line": 2, "severity": "error", "fix": "cast it to ILexEntry"},
-            ],
+            code=_MIXED_CODE,
             write_enabled=False,
         )
         assert by_gate["casting"]["passed"] is False
@@ -502,14 +465,7 @@ def _stub_agreement_env(monkeypatch, tmp_path):
     monkeypatch.setattr(project_access, "probe_project_access", lambda name: _access("free"))
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: _RealCastingFakeIndex())
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    _readonly_cert = lambda code, api_idx, tree: {  # noqa: E731
-        "is_certified_readonly": True, "confidence": "high",
-        "mutating_calls": [], "unprotected_liblcm_calls": [],
-    }
-    # run_module reads its own name; validate_only runs on the shared preflight module.
-    monkeypatch.setattr(pf_gates, "certify_script_readonly", _readonly_cert)
-
+    install_host(monkeypatch)
     async def fake_run_script_async(path, timeout_seconds=None):
         return {
             "stdout": "===FLEXTOOLS_RESULT_JSON===\n" + json.dumps({"success": True, "messages": []}),
@@ -651,9 +607,7 @@ class TestHandleRunModuleValidateOnly:
 
     def test_multi_fault_script_reports_validation_failed(self, monkeypatch, tmp_path):
         _stub_validate_only_env(monkeypatch, tmp_path)
-        monkeypatch.setattr(
-            "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": False, "issues": [("error", "boom")]},
-        )
+        install_host(monkeypatch, healthy=False, health_errors=("boom",))
         args = {
             "code": "x = 1\n",
             "project_name": "TestProj",
@@ -670,9 +624,7 @@ class TestHandleRunModuleValidateOnly:
 
     def test_telemetry_outcome_is_validate_only_not_preflight_reject(self, monkeypatch, tmp_path):
         _stub_validate_only_env(monkeypatch, tmp_path)
-        monkeypatch.setattr(
-            "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": False, "issues": [("error", "boom")]},
-        )
+        install_host(monkeypatch, healthy=False, health_errors=("boom",))
         args = {
             "code": "x = 1\n",
             "project_name": "TestProj",
@@ -690,20 +642,10 @@ class TestHandleRunModuleValidateOnly:
 
     def test_mutating_script_writeability_end_to_end(self, monkeypatch, tmp_path):
         _stub_validate_only_env(monkeypatch, tmp_path)
-        monkeypatch.setattr(
-            pf_gates, "certify_script_readonly",
-            lambda code, api_idx, tree: {
-                "is_certified_readonly": False,
-                "mutating_calls": [
-                    {"class": "LexEntryOperations", "method": "Create", "is_mutating": True, "line": 1},
-                ],
-                "unprotected_liblcm_calls": [
-                    {"method": "entry.LexemeForm.set_String", "line": 2, "context": "..."},
-                ],
-            },
-        )
+        # Real certifier + detectors over a fake index (no stubbed verdict).
+        monkeypatch.setattr(execution_mod, "get_api_index", lambda: PinIndex())
         args = {
-            "code": "project.LexEntry.Create(x)\n",
+            "code": "project.LexEntry.Create(x)\nentry.LexemeForm.set_String(ws, 'a')\n",
             "project_name": "TestProj",
             "write_enabled": False,
             "validate_only": True,

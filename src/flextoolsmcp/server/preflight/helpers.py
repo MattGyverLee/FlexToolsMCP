@@ -8,13 +8,12 @@ from here (execution.py keeps no aliases of them).
 Everything here is side-effect free: it reads a session through the
 read-only view, an API index passed as a plain value, and parsed code.
 
-The three casting/chain helpers take their detector as an optional argument so
-a unit test can hand them a fake directly; nothing in src passes one, and no
-test steers run_module by patching a detector name in execution.py any more.
+The detectors are plain module-level calls (no injectable keyword seams):
+the detectors live in validators, and tests drive real code through them.
 """
 
 import ast
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from ..validators import (
     _accessor_to_ops_map,
@@ -302,8 +301,6 @@ def detect_casting_needs_compat(
     casting_index: Optional[Dict[str, Any]],
     code_tree: Optional[ast.AST],
     api_idx: Any,
-    *,
-    detect: Optional[Callable[..., Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Issue #121: call `detect_casting_needs` with its optional `api_index`
     param, but ONLY when there is an index to give it.
@@ -314,13 +311,10 @@ def detect_casting_needs_compat(
     keeps those stubs' arity satisfied while the real path still passes the
     index. Functionally identical either way: the detector's own default for
     that parameter is also None.
-
-    `detect` overrides the detector (a unit-test seam).
     """
-    fn = detect if detect is not None else detect_casting_needs
     if api_idx is not None:
-        return fn(code, casting_index, code_tree, api_index=api_idx)
-    return fn(code, casting_index, code_tree)
+        return detect_casting_needs(code, casting_index, code_tree, api_index=api_idx)
+    return detect_casting_needs(code, casting_index, code_tree)
 
 
 def compute_casting_decision(
@@ -328,10 +322,6 @@ def compute_casting_decision(
     casting_index: Optional[Dict[str, Any]],
     code_tree: Optional[ast.AST],
     api_idx: Any,
-    *,
-    compat: Optional[Callable[..., Dict[str, Any]]] = None,
-    detect_typos: Optional[Callable[..., Dict[str, Any]]] = None,
-    detect_atomic: Optional[Callable[..., Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Issue #39/#40 P1-2: the SINGLE casting-decision pipeline.
 
@@ -346,14 +336,9 @@ def compute_casting_decision(
     /`has_casting_issues`/`severity` updated to include any merged-in typo
     issues, plus one key:
       - has_error_severity: bool -- the shared predicate's verdict.
-
-    The keyword arguments are test seams (see the module docstring).
     """
-    compat_fn = compat if compat is not None else detect_casting_needs_compat
-    typos_fn = detect_typos if detect_typos is not None else detect_interface_attribute_typos
-    atomic_fn = detect_atomic if detect_atomic is not None else detect_atomic_property_iteration
-    casting_check = compat_fn(code, casting_index, code_tree, api_idx)
-    typo_check = typos_fn(code_tree, api_idx)
+    casting_check = detect_casting_needs_compat(code, casting_index, code_tree, api_idx)
+    typo_check = detect_interface_attribute_typos(code_tree, api_idx)
     if typo_check["has_typos"]:
         # Issue #39: a pure attribute typo (e.g. ILexDb.EntriesOC) exists on
         # no interface, so the casting_index lookup silently misses it --
@@ -368,7 +353,7 @@ def compute_casting_decision(
     # Issue #313 (defense in depth): a casting advisory on a property the code
     # ITERATES as an *OA/*RA atomic is the wrong diagnosis -- the
     # atomic_property_iteration gate owns that line. Drop it here.
-    atomic_check = atomic_fn(code, code_tree)
+    atomic_check = detect_atomic_property_iteration(code, code_tree)
     if atomic_check["has_atomic_iteration"] and casting_check.get("casting_issues"):
         _atomic_keys = {(f["property"], f["line"]) for f in atomic_check["findings"]}
         kept = [
@@ -389,8 +374,6 @@ def defer_chain_method_issues_to_unknown_method(
     chain_check: Dict[str, Any],
     code_tree: Optional[ast.AST],
     api_idx: Any,
-    *,
-    detect_unknown: Optional[Callable[..., Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Drop `kind == "method"` chain issues the unknown_method gate also reports.
 
@@ -404,10 +387,9 @@ def defer_chain_method_issues_to_unknown_method(
     """
     if not chain_check.get("has_invalid"):
         return chain_check
-    unknown_fn = detect_unknown if detect_unknown is not None else detect_unknown_operations_methods
     covered = {
         (i["lineno"], i["method"])
-        for i in unknown_fn(code_tree, api_idx).get("issues", [])
+        for i in detect_unknown_operations_methods(code_tree, api_idx).get("issues", [])
     }
     if not covered:
         return chain_check

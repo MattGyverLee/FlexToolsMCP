@@ -22,6 +22,7 @@ from flextoolsmcp.server.validators import (
     detect_non_castable_attribute_error,
     detect_polymorphic_error,
 )
+from preflight_pin_support import install_host
 
 GETINSTANCE_ERR = "AttributeError: 'ILcmServiceLocator' object has no attribute 'GetInstance'"
 
@@ -95,7 +96,7 @@ def _stub_env(monkeypatch, tmp_path, error):
     monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda name: (name, None))
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
     session_log = tmp_path / "session.log"
     session_log.write_text("", encoding="utf-8")
     monkeypatch.setattr(kernel, "get_current_session_log_path", lambda: session_log)

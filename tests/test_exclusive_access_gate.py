@@ -11,10 +11,10 @@ The refusal comes before the confirmation gate, the backup and any
 subprocess. `open_exclusive` / `held_by_other` keep their `project_locked`
 refusal.
 
-Harness: tests/test_shared_mode_write_gate.py's. The certifier is stubbed, so
-wrapper rows are fed in through the stubbed cert and raw shapes are found by
-the detector's own AST pass. Detection against the real certifier and index
-is covered in tests/test_exclusive_access_detect.py.
+Harness: tests/test_shared_mode_write_gate.py's, with a small fake index
+(`_ExclIndex`) so the real certifier produces the wrapper rows and the raw
+shapes are found by the detector's own AST pass. Detection against the real
+index is covered in tests/test_exclusive_access_detect.py.
 """
 
 import asyncio
@@ -22,7 +22,7 @@ import asyncio
 import pytest
 
 from flextoolsmcp.server import exclusive_access, project_access
-from preflight_pin_support import patch_preflight
+from preflight_pin_support import PinIndex
 from flextoolsmcp.server.handlers import execution as execution_mod
 
 from test_shared_mode_write_gate import (
@@ -49,28 +49,36 @@ WS_RAW = (
 )
 ORDINARY = "if modifyAllowed:\n    project.LexEntry.SetLexemeForm(entry, 'x')\n"
 
-_ROWS = {
-    WS_WRAPPER: [{"class": "WritingSystemOperations", "method": "Create", "line": 2,
-                  "is_mutating": True, "source": "index", "protected": True}],
-    CF_WRAPPER: [{"class": "CustomFieldOperations", "method": "CreateField", "line": 2,
-                  "is_mutating": True, "source": "index", "protected": True}],
-}
+def _ops(access_path, *methods):
+    return {
+        "access_path": access_path,
+        "base_classes": [],
+        "methods": [{"name": m, "is_mutating": True} for m in methods],
+        "properties": [],
+    }
 
 
-def _stub_cert(monkeypatch):
-    """Certifier stub: guarded wrapper rows for the wrapper scripts, nothing
-    for the rest (raw shapes are left to the detector's AST layer)."""
-    def fake(code, api_idx, tree=None):
-        return {
-            "is_certified_readonly": True,
-            "mutating_calls": [],
-            "protected_calls": _ROWS.get(code, []),
-            "unknown_calls": [],
-            "unprotected_liblcm_calls": [],
-            "protected_liblcm_calls": [],
-            "confidence": "high",
+class _ExclIndex(PinIndex):
+    """PinIndex plus the three operations classes the scripts below call, so
+    the REAL certifier classifies `project.WritingSystems.Create` & co as
+    guarded wrapper writes (no certifier stub, no chain-check stub)."""
+
+    flexicon = {
+        "entities": {
+            "FLExProject": {
+                "methods": [],
+                "properties": [
+                    {"name": "WritingSystems", "return_type": "WritingSystemOperations"},
+                    {"name": "CustomFields", "return_type": "CustomFieldOperations"},
+                    {"name": "LexEntry", "return_type": "LexEntryOperations"},
+                ],
+            },
+            "WritingSystemOperations": _ops(
+                "project.WritingSystems", "Create", "Ensure", "SetFontSize"),
+            "CustomFieldOperations": _ops("project.CustomFields", "CreateField"),
+            "LexEntryOperations": _ops("project.LexEntry", "SetLexemeForm"),
         }
-    patch_preflight(monkeypatch, "certify_script_readonly", fake)
+    }
 
 
 class _ProbeCounter:
@@ -105,12 +113,7 @@ def _run(code, project_name="TestProj_excl_gate", **overrides):
 
 def _setup(monkeypatch, tmp_path, *, is_cud=True):
     _stub_env(monkeypatch, tmp_path, is_cud=is_cud)
-    _stub_cert(monkeypatch)
-    # With no index the chain check falls back to a static accessor list that
-    # predates `project.WritingSystems`; the real index has it.
-    patch_preflight(monkeypatch, "detect_invalid_project_chains",
-        lambda tree, idx: {"has_invalid": False, "issues": []},
-    )
+    monkeypatch.setattr(execution_mod, "get_api_index", lambda: _ExclIndex())
 
 
 # ---------------------------------------------------------------------------
@@ -408,19 +411,6 @@ ENSURE_LATE = (
     "    project.WritingSystems.Ensure('en', 'English', is_vernacular=False)\n"
 )
 
-
-def _row(method, line, cls="WritingSystemOperations"):
-    return {"class": cls, "method": method, "line": line, "is_mutating": True,
-            "source": "index", "protected": True}
-
-
-_ROWS.update({
-    ENSURE_OK: [_row("Ensure", 2)],
-    ENSURE_NEW: [_row("Ensure", 2)],
-    ENSURE_VAR: [_row("Ensure", 3)],
-    ENSURE_MIXED: [_row("Ensure", 2), _row("SetFontSize", 3)],
-    ENSURE_LATE: [_row("SetLexemeForm", 2, cls="LexEntryOperations"), _row("Ensure", 3)],
-})
 
 ACTIVE = {"vernacular": ["seh"], "analysis": ["en", "pt"]}
 

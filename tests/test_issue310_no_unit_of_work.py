@@ -31,6 +31,7 @@ from flextoolsmcp.server import kernel, project_discovery
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.response_models import NoUnitOfWorkDetail, validate_detail
 from flextoolsmcp.server.session import _ASSISTANCE_HINTS_BY_ERROR_CODE
+from preflight_pin_support import install_host
 
 LCM_ERROR = (
     "Execution error: Not in the right state to register a change\n"
@@ -174,7 +175,7 @@ def _stub_env(monkeypatch, tmp_path, runner_payload):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
     monkeypatch.setattr(execution_mod, "get_project_write_lock", lambda name: _FakeLock())
     monkeypatch.setattr(
         execution_mod, "perform_pre_write_backup",
@@ -255,7 +256,7 @@ def _nested_uow_rejection(monkeypatch, tmp_path, per_op):
         raise AssertionError("must not run the subprocess")
 
     monkeypatch.setattr(execution_mod, "run_script_async", _boom)
-    monkeypatch.setattr("flextoolsmcp.server.preflight.ports.probe_undoable_capability", lambda: per_op)
+    install_host(monkeypatch, per_operation_uow=per_op)
     return _parse(asyncio.run(execution_mod.handle_run_module({
         "code": (
             "from SIL.LCModel.Infrastructure import UndoableUnitOfWorkHelper\n"

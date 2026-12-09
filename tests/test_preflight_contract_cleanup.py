@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Contract-step pins for the shared preflight module (arch-deepening 1b/7, #491).
 
-- patch_preflight (tests/preflight_pin_support.py) refuses a name nothing reads.
+- The handler's host seam (`_host_factory`) and the request-level auto-fix switch.
 - The read-only hvo / raw-AddCustomField advisories keep run_module's prior
   wording (text copied from the pre-#488 handler, git 3d74da3^), end to end.
 - `_effective_auto_fix`: a write run never auto-fixes, asserted on the
@@ -11,16 +11,19 @@
 """
 
 
+import json
+
 import pytest
 
 from flextoolsmcp.server.handlers import execution as execution_mod
+from flextoolsmcp.server.preflight import LiveHost
 from preflight_pin_support import (
     ACF_MODULE,
     HVO_MODULE,
     PinIndex,
     install_env,
+    install_host,
     parse,
-    patch_preflight,
     run_module,
 )
 
@@ -41,25 +44,54 @@ OLD_ACF_HEAD = (
 )
 
 
-class TestPatchPreflightIsStrict:
-    def test_a_name_nothing_reads_is_refused(self, monkeypatch):
-        # The pre-#491 underscore name, and a name no module has at all.
-        with pytest.raises(AttributeError, match="steer nothing"):
-            patch_preflight(monkeypatch, "_try_auto_fix_casting", lambda *a: None)
-        with pytest.raises(AttributeError, match="steer nothing"):
-            patch_preflight(monkeypatch, "no_such_detector", lambda *a: None)
-        # The name exists on execution_mod but no run_module/preflight code
-        # reads it: patching it must be refused, not silently accepted.
-        assert hasattr(execution_mod, "_validate_api_mode")
-        with pytest.raises(AttributeError, match="steer nothing"):
-            patch_preflight(monkeypatch, "_validate_api_mode", lambda *a: None)
+class TestHostSeam:
+    """The handler's one injection seam for the host (`_host_factory`): live
+    by default, a `StaticHost` in tests, nothing global patched."""
 
-    def test_a_name_a_gate_reads_is_patched_where_it_is_read(self, monkeypatch):
-        from flextoolsmcp.server.preflight import gates
+    def test_production_default_is_the_live_host(self):
+        assert execution_mod._host_factory is LiveHost
+        assert isinstance(execution_mod._preflight_env(None).host, LiveHost)
 
-        sentinel = lambda *a, **k: {}  # noqa: E731
-        patch_preflight(monkeypatch, "detect_cud_operations", sentinel)
-        assert gates.detect_cud_operations is sentinel
+    def test_an_injected_unhealthy_host_rejects_through_the_handler(
+        self, monkeypatch, tmp_path
+    ):
+        install_env(monkeypatch, tmp_path)
+        install_host(monkeypatch, healthy=False, health_errors=("fake host down",))
+        data = parse(run_module("report.Info('x')" + chr(10), skip_module_check=True))
+        assert data["error_code"] == "server_state_error", data
+        assert "fake host down" in json.dumps(data)
+
+    def test_an_injected_host_steers_validate_only_too(self, monkeypatch, tmp_path):
+        install_env(monkeypatch, tmp_path)
+        install_host(monkeypatch, healthy=False, health_errors=("fake host down",))
+        data = parse(run_module("report.Info('x')" + chr(10), validate_only=True,
+                                skip_module_check=True))
+        gate = {c["gate"]: c for c in data["checks"]}["server_state"]
+        assert gate["passed"] is False
+
+    def test_the_stateless_read_comes_from_the_host(self, monkeypatch, tmp_path):
+        install_env(monkeypatch, tmp_path)
+        install_host(monkeypatch, stateless=True)
+        assert execution_mod._preflight_env(None).host.stateless_mode() is True
+
+
+class TestAutoFixSwitchIsTheRequests:
+    """`auto_fix` is decided from the call's argument (else the config
+    default) and handed to preflight in the request: tests set the argument,
+    they never patch `config_get`."""
+
+    @pytest.mark.parametrize("arg", [True, False])
+    def test_the_call_argument_wins_over_the_config_default(self, arg):
+        request = execution_mod._build_preflight_request(
+            {"auto_fix": arg}, code="x = 1" + chr(10), write_enabled=False,
+            api_mode="flexicon", auto_fix=True)
+        assert request.auto_fix is arg
+
+    def test_a_write_run_is_never_auto_fixed(self):
+        request = execution_mod._build_preflight_request(
+            {"auto_fix": True}, code="x = 1" + chr(10), write_enabled=True,
+            api_mode="flexicon", auto_fix=True)
+        assert request.auto_fix is False
 
 
 class TestAdvisoryWordingIsPinned:

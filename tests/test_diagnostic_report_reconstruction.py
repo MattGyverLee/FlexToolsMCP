@@ -6,15 +6,21 @@ Spec: specs/_archive/diagnostic-report/spec.md sections 3, 5, 7, 8.3; section 12
 acceptance criteria under "Reconstruction" and "Privacy / normalization".
 """
 
-import asyncio
 import json
 
 
 from flextoolsmcp.server.diagnostic import reconstruct, normalize, render, triggers
-from preflight_pin_support import patch_preflight
+from flextoolsmcp.server.preflight import (
+    PreflightEnv,
+    PreflightRequest,
+    ReadOnlySession,
+    StaticHost,
+    autofix as pf_autofix,
+    helpers as pf_helpers,
+    preflight,
+)
+from flextoolsmcp.server.session import SessionState
 from flextoolsmcp.server.handlers import op_telemetry as tel
-from flextoolsmcp.server.handlers import execution as execution_mod
-from flextoolsmcp.server import kernel, project_discovery
 
 
 # ---------------------------------------------------------------------------
@@ -652,27 +658,16 @@ def test_casting_signature_defaults_to_empty_string_when_not_passed(tmp_path):
 # stale pre-fix list (execution.py:2077 vs :2108).
 # ---------------------------------------------------------------------------
 
-def _stub_execution_preflight(monkeypatch, tmp_path, *, detect_casting_needs, try_auto_fix, validate_patched):
-    """Wire handle_run_module's dependencies so only the casting-preflight /
-    auto-fix section under test runs with real logic; every other pre-flight
-    gate is stubbed to "pass"."""
-    if kernel.get_operations_logger() is None:
-        kernel.init_operations_logger()
-    monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda name: (name, None))
-    monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
-    monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    patch_preflight(monkeypatch, "detect_casting_needs", detect_casting_needs)
-    patch_preflight(monkeypatch, "try_auto_fix_casting", try_auto_fix)
-    patch_preflight(monkeypatch, "validate_patched_code", validate_patched)
-
-
-def test_partial_auto_fix_reports_only_residual_casting_issue(monkeypatch, tmp_path):
+def test_partial_auto_fix_reports_only_residual_casting_issue(monkeypatch):
     """Regression for the CP2 P1: when Issue #46 auto-fix resolves ONE of TWO
     distinct casting issues (Gloss fixed, Definition still unresolved), the
-    still-has-issues rejection branch must report ONLY the residual
-    (Definition) issue -- not the already-fixed (Gloss) one from the stale
-    pre-fix `issues` binding.
+    still-has-issues rejection must report ONLY the residual (Definition)
+    issue -- not the already-fixed (Gloss) one from the stale pre-fix list.
+
+    A direct `preflight()` test (not through the handler): the real auto-fix
+    is all-or-nothing, so this state is only reachable by feeding the casting
+    gate and the fix engine fakes, on the modules that own them. The JSONL
+    casting_signature is computed from the rejection's `casting_issues`.
     """
     resolved_issue = {
         "property": "Gloss", "line": 3, "found_at": "sense.Gloss",
@@ -715,32 +710,30 @@ def test_partial_auto_fix_reports_only_residual_casting_issue(monkeypatch, tmp_p
             }],
         }
 
-    _stub_execution_preflight(
-        monkeypatch, tmp_path,
-        detect_casting_needs=fake_detect_casting_needs,
-        try_auto_fix=fake_try_auto_fix_casting,
-        validate_patched=lambda *a, **k: True,
-    )
+    monkeypatch.setattr(pf_helpers, "detect_casting_needs", fake_detect_casting_needs)
+    monkeypatch.setattr(pf_autofix, "try_auto_fix_casting", fake_try_auto_fix_casting)
+    monkeypatch.setattr(pf_autofix, "validate_patched_code", lambda *a, **k: True)
 
-    args = {
-        "code": (
+    request = PreflightRequest(
+        code=(
             "sense = None\n"
             "x = 1\n"
             "print(sense.Gloss)\n"
             "x = 2\n"
             "print(sense.Definition)\n"
         ),
-        "project_name": "TestProject",
-        "write_enabled": False,
-        "auto_fix": True,
-        "skip_module_check": True,
-    }
+        write_enabled=False, api_mode="flexicon", skip_api_check=True,
+        skip_module_check=True, auto_fix=True,
+    )
+    report = preflight(
+        request,
+        PreflightEnv(api_index=None, session=ReadOnlySession(SessionState()),
+                     host=StaticHost()),
+    )
+    rejection = report.render_first_reject("op-1", {})
 
-    result = asyncio.run(execution_mod.handle_run_module(args))
-    payload = json.loads(result[0].text)
-
-    assert payload["error_code"] == "casting_issues_detected"
-    reported_properties = {ci["property"] for ci in payload["casting_issues"]}
+    assert rejection.error_code == "casting_issues_detected"
+    reported_properties = {ci["property"] for ci in rejection.casting_issues}
     # Only the residual issue -- the already-fixed Gloss issue must NOT
     # reappear in the rejection payload.
     assert reported_properties == {"Definition"}
@@ -748,11 +741,7 @@ def test_partial_auto_fix_reports_only_residual_casting_issue(monkeypatch, tmp_p
     expected_signature = triggers.compute_casting_signature([residual_issue])
     stale_signature = triggers.compute_casting_signature([resolved_issue, residual_issue])
     assert expected_signature != stale_signature
-
-    jsonl_path = tmp_path / "operations.jsonl"
-    lines = jsonl_path.read_text(encoding="utf-8").strip().splitlines()
-    record = json.loads(lines[-1])
-    assert record["casting_signature"] == expected_signature
+    assert triggers.compute_casting_signature(rejection.casting_issues) == expected_signature
 
 
 # ---------------------------------------------------------------------------

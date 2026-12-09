@@ -32,6 +32,7 @@ from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.parse.worker_client import SHARED_ROLE
 from flextoolsmcp.server.sandbox import cache as cache_mod
 from flextoolsmcp.server.sandbox import paths
+from preflight_pin_support import install_host
 
 PROJECT = "InvalProj"
 CACHE_MODULE = "flextoolsmcp.server.sandbox.cache"
@@ -150,7 +151,7 @@ def _stub_env(monkeypatch, tmp_path, *, payload, is_cud=True):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
     monkeypatch.setattr(execution_mod, "get_project_write_lock", lambda name: _FakeLock())
     monkeypatch.setattr(execution_mod, "perform_pre_write_backup",
                         lambda name, **k: {"path": None, "created": False,

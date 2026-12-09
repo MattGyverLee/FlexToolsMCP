@@ -40,6 +40,7 @@ from flextoolsmcp.server.validators import (
     detect_deprecated_members,
     detect_interface_attribute_typos,
 )
+from preflight_pin_support import install_host
 
 DEP_ID = "lexentry-donotuseforparsing"
 INDEX_DIR = Path(__file__).parent.parent / "src" / "flextoolsmcp" / "index"
@@ -320,7 +321,7 @@ def _stub_env(monkeypatch, tmp_path):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
     monkeypatch.setattr(execution_mod, "get_project_write_lock", _boom)
     monkeypatch.setattr(execution_mod, "run_script_async", _boom)
 

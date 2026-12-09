@@ -24,7 +24,7 @@ import unittest
 
 import pytest
 
-from preflight_pin_support import patch_preflight
+from preflight_pin_support import PinIndex, install_host
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server import kernel, project_discovery
 from server.validators import (
@@ -39,32 +39,20 @@ from server.validators import (
 # Execution-level (handle_run_module) severity-decision tests
 # ---------------------------------------------------------------------------
 
-def _stub_execution_preflight(monkeypatch, tmp_path, *, detect_casting_needs=None,
-                               detect_interface_attribute_typos=None):
-    """Wire handle_run_module's dependencies so only the casting-gate
-    severity decision under test runs with real logic; every other
-    preflight gate and the subprocess launch itself are stubbed to "pass".
-    Mirrors test_diagnostic_report_reconstruction.py's `_stub_execution_preflight`,
-    extended far enough to reach an actual "proceeds" outcome (not just a
-    reject), since B-1's whole point is that some scenarios no longer reject.
+def _stub_execution_preflight(monkeypatch, tmp_path):
+    """Wire handle_run_module's host plumbing so only the casting-gate
+    severity decision under test runs, with the REAL detectors over
+    `PinIndex` (nothing steers a verdict): `ana.CategoryRA` is a genuine
+    warning-tier hit, `entry.HeadWord` a genuine error-tier hit and
+    `ILexDb(...).EntriesOC` a genuine attribute typo. The subprocess launch
+    is faked so a "proceeds" outcome is reachable, not just a reject.
     """
     if kernel.get_operations_logger() is None:
         kernel.init_operations_logger()
     monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda name: (name, None))
-    monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
+    monkeypatch.setattr(execution_mod, "get_api_index", lambda: PinIndex())
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    patch_preflight(monkeypatch, "certify_script_readonly",
-        lambda code, api_idx, tree: {
-            "is_certified_readonly": True, "confidence": "high",
-            "mutating_calls": [], "unprotected_liblcm_calls": [],
-        },
-    )
-    if detect_casting_needs is not None:
-        patch_preflight(monkeypatch, "detect_casting_needs", detect_casting_needs)
-    if detect_interface_attribute_typos is not None:
-        patch_preflight(monkeypatch, "detect_interface_attribute_typos", detect_interface_attribute_typos
-        )
+    install_host(monkeypatch)
 
     async def fake_run_script_async(path, timeout_seconds=None):
         return {
@@ -74,12 +62,8 @@ def _stub_execution_preflight(monkeypatch, tmp_path, *, detect_casting_needs=Non
     monkeypatch.setattr(execution_mod, "run_script_async", fake_run_script_async)
 
 
-def _no_typos(code_tree, api_idx):
-    return {"has_typos": False, "issues": [], "suggestion": ""}
-
-
-def _run(args, monkeypatch, tmp_path, **stub_kwargs):
-    _stub_execution_preflight(monkeypatch, tmp_path, **stub_kwargs)
+def _run(args, monkeypatch, tmp_path):
+    _stub_execution_preflight(monkeypatch, tmp_path)
     result = asyncio.run(execution_mod.handle_run_module(args))
     return json.loads(result[0].text)
 
@@ -92,68 +76,34 @@ _BASE_ARGS = {
     "skip_api_check": True,
 }
 
-
-def _warning_issue():
-    return {"property": "Foo", "line": 1, "severity": "warning", "fix": "cast it to IFoo"}
-
-
-def _error_issue():
-    return {"property": "HeadWord", "line": 1, "severity": "error", "fix": "cast it to ILexEntry"}
+_WARNING_CODE = "def f(ana):\n    return ana.CategoryRA\n"
+_ERROR_CODE = "result = entry.HeadWord\n"
+_TYPO_CODE = "d = ILexDb(project)\nx = d.EntriesOC\n"
 
 
 class TestSeverityDecision:
     def test_warning_tier_readonly_proceeds_with_warnings(self, monkeypatch, tmp_path):
         """All-warning-tier + read-only -> no reject; issues surface as
         non-blocking advisories in the `warnings` list instead."""
-        def fake_detect_casting_needs(code, casting_index, code_tree):
-            return {
-                "has_casting_issues": True,
-                "casting_issues": [_warning_issue()],
-                "severity": "warning",
-            }
-        args = {**_BASE_ARGS, "write_enabled": False}
-        payload = _run(
-            args, monkeypatch, tmp_path,
-            detect_casting_needs=fake_detect_casting_needs,
-            detect_interface_attribute_typos=_no_typos,
-        )
+        args = {**_BASE_ARGS, "code": _WARNING_CODE, "write_enabled": False}
+        payload = _run(args, monkeypatch, tmp_path)
         assert payload.get("success") is True, payload
         assert "error_code" not in payload
         assert any("[casting]" in w for w in payload.get("warnings", [])), payload
-        assert any("Foo" in w for w in payload.get("warnings", [])), payload
+        assert any("CategoryRA" in w for w in payload.get("warnings", [])), payload
 
     def test_warning_tier_write_enabled_rejects(self, monkeypatch, tmp_path):
         """All-warning-tier but WRITE-enabled -> still hard-rejects. Every
         write run rejects at every severity, no exceptions."""
-        def fake_detect_casting_needs(code, casting_index, code_tree):
-            return {
-                "has_casting_issues": True,
-                "casting_issues": [_warning_issue()],
-                "severity": "warning",
-            }
-        args = {**_BASE_ARGS, "write_enabled": True}
-        payload = _run(
-            args, monkeypatch, tmp_path,
-            detect_casting_needs=fake_detect_casting_needs,
-            detect_interface_attribute_typos=_no_typos,
-        )
+        args = {**_BASE_ARGS, "code": _WARNING_CODE, "write_enabled": True}
+        payload = _run(args, monkeypatch, tmp_path)
         assert payload.get("error_code") == "casting_issues_detected", payload
 
     def test_error_tier_readonly_still_rejects(self, monkeypatch, tmp_path):
         """A known-pattern ("error"-severity) issue still hard-rejects even
         on a read-only run."""
-        def fake_detect_casting_needs(code, casting_index, code_tree):
-            return {
-                "has_casting_issues": True,
-                "casting_issues": [_error_issue()],
-                "severity": "error",
-            }
-        args = {**_BASE_ARGS, "write_enabled": False}
-        payload = _run(
-            args, monkeypatch, tmp_path,
-            detect_casting_needs=fake_detect_casting_needs,
-            detect_interface_attribute_typos=_no_typos,
-        )
+        args = {**_BASE_ARGS, "code": _ERROR_CODE, "write_enabled": False}
+        payload = _run(args, monkeypatch, tmp_path)
         assert payload.get("error_code") == "casting_issues_detected", payload
 
     def test_typo_issue_readonly_still_rejects(self, monkeypatch, tmp_path):
@@ -161,24 +111,8 @@ class TestSeverityDecision:
         forced to severity="error") still hard-rejects on a read-only run --
         it is a real error (the property exists nowhere), not a low-confidence
         guess."""
-        def fake_detect_casting_needs(code, casting_index, code_tree):
-            return {"has_casting_issues": False, "casting_issues": [], "severity": "none"}
-
-        def fake_typos(code_tree, api_idx):
-            return {
-                "has_typos": True,
-                "issues": [{
-                    "kind": "interface_attribute_typo", "property": "EntriesOC",
-                    "line": 1, "severity": "error",
-                }],
-                "suggestion": "did you mean Entries?",
-            }
-        args = {**_BASE_ARGS, "write_enabled": False}
-        payload = _run(
-            args, monkeypatch, tmp_path,
-            detect_casting_needs=fake_detect_casting_needs,
-            detect_interface_attribute_typos=fake_typos,
-        )
+        args = {**_BASE_ARGS, "code": _TYPO_CODE, "write_enabled": False}
+        payload = _run(args, monkeypatch, tmp_path)
         assert payload.get("error_code") == "casting_issues_detected", payload
         reported = {ci["property"] for ci in payload.get("casting_issues", [])}
         assert "EntriesOC" in reported, payload
@@ -186,14 +120,8 @@ class TestSeverityDecision:
     def test_no_issues_readonly_proceeds_clean(self, monkeypatch, tmp_path):
         """Sanity: no casting issues at all -> proceeds, no casting advisory
         in warnings."""
-        def fake_detect_casting_needs(code, casting_index, code_tree):
-            return {"has_casting_issues": False, "casting_issues": [], "severity": "none"}
         args = {**_BASE_ARGS, "write_enabled": False}
-        payload = _run(
-            args, monkeypatch, tmp_path,
-            detect_casting_needs=fake_detect_casting_needs,
-            detect_interface_attribute_typos=_no_typos,
-        )
+        payload = _run(args, monkeypatch, tmp_path)
         assert payload.get("success") is True, payload
         assert not any("[casting]" in w for w in payload.get("warnings", [])), payload
 

@@ -15,6 +15,7 @@ import asyncio
 import importlib
 import json
 from pathlib import Path
+from preflight_pin_support import install_host
 
 
 def _import_local_recipes():
@@ -58,7 +59,7 @@ def _stub_minimal(monkeypatch, tmp_path, execution_mod, project_discovery):
         kernel.init_operations_logger()
     monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda name: (name, None))
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
     # Real API index so real validators behave.
     try:
         from flextoolsmcp.server import APIIndex, get_index_dir

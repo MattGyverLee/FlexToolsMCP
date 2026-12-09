@@ -31,6 +31,7 @@ from flextoolsmcp.response_utils import error_response
 from flextoolsmcp.server import kernel, project_discovery
 from flextoolsmcp.server import recipes as recipe_search
 from flextoolsmcp.server.handlers import execution as execution_mod
+from preflight_pin_support import install_host
 session_state = kernel.session_state
 
 
@@ -347,7 +348,7 @@ def _stub_env(monkeypatch, tmp_path, runner_payload):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
     monkeypatch.setattr(execution_mod, "get_project_write_lock", lambda name: _FakeLock())
 
     async def _fake_run(path, timeout_seconds):

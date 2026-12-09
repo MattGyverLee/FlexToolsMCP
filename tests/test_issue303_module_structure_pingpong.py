@@ -19,9 +19,8 @@ Now:
 import asyncio
 import json
 
-from preflight_pin_support import patch_preflight, validate_only_checks
+from preflight_pin_support import PinIndex, validate_only_checks
 from flextoolsmcp.server.handlers import execution as execution_mod
-from flextoolsmcp.server.preflight import gates as pf_gates
 from flextoolsmcp.server.validators import (
     build_partial_module_rejection,
     detect_partial_module_structure,
@@ -44,6 +43,35 @@ BINDING_ONLY = (
     "    report.Info('hello')\n"
     "FlexToolsModule = FlexToolsModuleClass(Main, docs)\n"
 )
+
+# The same two shapes with one unguarded write, certified by the REAL
+# certifier over `_WriteIndex` (no stubbed verdict).
+DOCS_ONLY_WRITES = (
+    "docs = {FTM_Name: 'x'}\n"
+    "def Main(project, report, modifyAllowed):\n"
+    "    project.LexEntry.SetLexemeForm(entry, 'x')\n"
+)
+MAIN_WRAPPED_WRITES = (
+    "def Main(project, report, modifyAllowed):\n"
+    "    project.LexEntry.SetLexemeForm(entry, 'x')\n"
+)
+
+
+class _WriteIndex(PinIndex):
+    """PinIndex whose LexEntryOperations also has the mutating SetLexemeForm."""
+
+    flexicon = {
+        "entities": {
+            **PinIndex.flexicon["entities"],
+            "LexEntryOperations": {
+                "access_path": "project.LexEntry",
+                "base_classes": ["BaseOperations"],
+                "methods": [{"name": "SetLexemeForm", "is_mutating": True}],
+                "properties": [],
+            },
+        }
+    }
+
 
 UNPROTECTED_CERT = {
     "is_certified_readonly": False,
@@ -188,11 +216,10 @@ class TestUnprotectedWriteGuidance:
 # validate_only gate
 # ---------------------------------------------------------------------------
 
-def _validate_only_gate(code, monkeypatch, cert=READONLY_CERT):
-    monkeypatch.setattr(pf_gates, "certify_script_readonly", lambda c, i, t: cert)
+def _validate_only_gate(code, monkeypatch, api_idx=None):
     checks = validate_only_checks(
         code=code,
-        api_idx=None,
+        api_idx=api_idx,
         session_state_obj=object(),
         write_enabled=False,
         api_mode="flexicon",
@@ -212,7 +239,7 @@ class TestValidateOnlyGate:
         assert "FlexToolsModuleClass(Main, docs)" in gate["suggested_scaffold"]
 
     def test_half_module_fails_with_combined_detail(self, monkeypatch):
-        by_gate = _validate_only_gate(DOCS_ONLY, monkeypatch, UNPROTECTED_CERT)
+        by_gate = _validate_only_gate(DOCS_ONLY_WRITES, monkeypatch, _WriteIndex())
         gate = by_gate["partial_module_structure"]
         assert gate["passed"] is False
         assert gate["also_unprotected_writes"] is True
@@ -254,17 +281,17 @@ class TestLiveGate:
         self, monkeypatch, tmp_path
     ):
         _stub_agreement_env(monkeypatch, tmp_path)
-        patch_preflight(monkeypatch, "certify_script_readonly", lambda c, i, t: UNPROTECTED_CERT
-        )
-        data = _run(_base_args(DOCS_ONLY))
+        monkeypatch.setattr(execution_mod, "get_api_index", lambda: _WriteIndex())
+        data = _run(_base_args(DOCS_ONLY_WRITES))
         assert data["error_code"] == "partial_module_structure", data
         assert data["also_unprotected_writes"] is True
-        assert data["mutations_found"] == ["LexEntryOperations.SetLexemeForm()"]
+        # The real certifier also lists the raw-LCM row of the same call.
+        assert "LexEntryOperations.SetLexemeForm()" in data["mutations_found"]
         assert "if modifyAllowed:" in data["message"]
         assert "skip_module_check=True" in data["next_steps"][0]
         assert "FlexToolsModuleClass(Main, docs)" in data["suggested_scaffold"]
 
-        validate_data = _run({**_base_args(DOCS_ONLY), "validate_only": True})
+        validate_data = _run({**_base_args(DOCS_ONLY_WRITES), "validate_only": True})
         by_gate = {c["gate"]: c for c in validate_data["checks"]}
         assert by_gate["partial_module_structure"]["passed"] is False
 
@@ -272,9 +299,8 @@ class TestLiveGate:
         self, monkeypatch, tmp_path
     ):
         _stub_agreement_env(monkeypatch, tmp_path)
-        patch_preflight(monkeypatch, "certify_script_readonly", lambda c, i, t: UNPROTECTED_CERT
-        )
-        data = _run(_base_args(MAIN_WRAPPED))
+        monkeypatch.setattr(execution_mod, "get_api_index", lambda: _WriteIndex())
+        data = _run(_base_args(MAIN_WRAPPED_WRITES))
         assert data["error_code"] == "unprotected_writes", data
         assert "if modifyAllowed:" in data["bare_snippet_fix"]
         assert "runs as a snippet" in data["main_wrapper_note"]

@@ -22,7 +22,7 @@ import json
 import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
-from preflight_pin_support import patch_preflight, validate_only_checks, stop_before_execution
+from preflight_pin_support import validate_only_checks, stop_before_execution, install_host
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
     certify_script_readonly,
@@ -255,9 +255,7 @@ def _stub_env(monkeypatch, tmp_path):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: IDX)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(
-        "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []}
-    )
+    install_host(monkeypatch)
 
 
 def _run(code, **extra):
@@ -305,27 +303,17 @@ class TestRunModule:
         """#46: a high-confidence single-candidate typo (Reloadd -> Reload) is
         auto-fixed on a read-only run before the unknown_method gate looks."""
         _stub_env(monkeypatch, tmp_path)
-        from flextoolsmcp.server.preflight import gates as pf_gates
-
-        seen = []
-        real = pf_gates.detect_unknown_operations_methods
-
-        def _spy(tree, idx):
-            seen.append(ast.unparse(tree))
-            return real(tree, idx)
-
-        patch_preflight(monkeypatch, "detect_unknown_operations_methods", _spy)
         stop_before_execution(monkeypatch)
-        asyncio.run(execution_mod.handle_run_module({
+        data = _parse(asyncio.run(execution_mod.handle_run_module({
             "code": "project.Parser.Reloadd()\n",
             "project_name": "TestProject",
             "skip_module_check": True,
             "skip_api_check": True,
             "write_enabled": False,
             "auto_fix": True,
-        }))
-        # preflight rechecks the patched code, so the LAST sighting is final.
-        assert seen and "Reloadd" not in seen[-1] and "project.Parser.Reload()" in seen[-1]
+        })))
+        assert [(f["original"], f["replacement"]) for f in data["auto_fixes_applied"]] == [
+            ("Reloadd", "Reload")], data
 
     @pytest.mark.parametrize("code", [DIRECT, ALIASED], ids=["direct", "aliased"])
     def test_validate_only_agrees(self, code):

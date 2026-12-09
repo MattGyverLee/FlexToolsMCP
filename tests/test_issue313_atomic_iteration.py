@@ -15,7 +15,7 @@ import json
 import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
-from preflight_pin_support import patch_preflight, validate_only_checks
+from preflight_pin_support import PinIndex, validate_only_checks, install_host
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
     detect_atomic_property_iteration,
@@ -137,15 +137,16 @@ class TestDetectNotIterableError:
 # Casting defense in depth
 # ---------------------------------------------------------------------------
 
-def test_casting_decision_drops_issue_on_iterated_atomic():
-    """The shared casting decision, fed fakes through its own parameters
-    (no module patching)."""
+def test_casting_decision_drops_issue_on_iterated_atomic(monkeypatch):
+    """The shared casting decision, a direct unit call (not through the
+    handler). The real detector already skips an iterated atomic, so the
+    defense-in-depth branch is reached by feeding the decision a detector
+    result that still carries it (the helper's own module-level detector)."""
     from flextoolsmcp.server.preflight import helpers
 
-    code = "for hf in entry.LexemeFormOA:\n    x = entry.Gloss\n"
-    check = helpers.compute_casting_decision(
-        code, None, ast.parse(code), None,
-        compat=lambda code, casting_index, tree, api_idx: {
+    monkeypatch.setattr(
+        helpers, "detect_casting_needs_compat",
+        lambda code, casting_index, tree, api_idx: {
             "has_casting_issues": True,
             "casting_issues": [
                 {"property": "LexemeFormOA", "line": 1, "severity": "warning"},
@@ -153,8 +154,9 @@ def test_casting_decision_drops_issue_on_iterated_atomic():
             ],
             "severity": "error",
         },
-        detect_typos=lambda tree, api_idx: {"has_typos": False, "issues": []},
     )
+    code = "for hf in entry.LexemeFormOA:\n    x = entry.Gloss\n"
+    check = helpers.compute_casting_decision(code, None, ast.parse(code), None)
     assert [i["property"] for i in check["casting_issues"]] == ["Gloss"]
     assert check["has_casting_issues"] is True
 
@@ -207,7 +209,7 @@ def _stub_env(monkeypatch, tmp_path):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
     monkeypatch.setattr(execution_mod, "get_project_write_lock", _boom)
     monkeypatch.setattr(execution_mod, "run_script_async", _boom)
 
@@ -217,15 +219,25 @@ class TestRunModule:
     def test_rejects_atomic_iteration_not_casting(self, monkeypatch, tmp_path, write_enabled):
         _stub_env(monkeypatch, tmp_path)
         # Since #488 preflight runs EVERY gate, so casting is consulted; but the
-        # atomic-iteration gate precedes it and must win. Make casting reject
-        # (error tier) so the test fails if the order ever flipped.
-        patch_preflight(monkeypatch, "compute_casting_decision", lambda *a, **k: {
-            "has_casting_issues": True, "has_error_severity": True, "severity": "error",
-            "casting_issues": [{"property": "LexemeFormOA", "line": 2, "severity": "error",
-                                "rewrite": None}],
-        })
+        # atomic-iteration gate precedes it and must win. The script carries a
+        # REAL error-tier casting problem (`entry.HeadWord` on an untyped
+        # receiver); the precondition below proves it rejects on its own, so
+        # the test fails if the gate order ever flipped.
+        monkeypatch.setattr(execution_mod, "get_api_index", lambda: PinIndex())
+        casting_only = {
+            "code": "result = entry.HeadWord\n",
+            "project_name": "TestProj_313",
+            "write_enabled": write_enabled,
+            "auto_fix": False,
+            "confirmed": True,
+            "skip_api_check": True,
+            "skip_module_check": True,
+        }
+        pre = _parse(run_async(execution_mod.handle_run_module(casting_only)))
+        assert pre["error_code"] == "casting_issues_detected", pre
         args = {
             "code": (
+                "result = entry.HeadWord\n"
                 "for entry in project.LexEntry.GetAll():\n"
                 "    for hf in entry.LexemeFormOA:\n"
                 "        report.Info(str(hf))\n"

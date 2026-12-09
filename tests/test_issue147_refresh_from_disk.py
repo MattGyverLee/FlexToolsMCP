@@ -12,6 +12,7 @@ from pathlib import Path
 
 from flextoolsmcp.server import kernel, project_discovery
 from flextoolsmcp.server.handlers import execution as execution_mod
+from preflight_pin_support import install_host
 
 
 def _parse(resp_list):
@@ -27,7 +28,7 @@ def _stub_env(monkeypatch, tmp_path):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
 
 
 def _capture_generated_script(monkeypatch, tmp_path, *, write_enabled=False):

@@ -52,6 +52,7 @@ from flextoolsmcp.server.project_access import (
     build_access_next_steps,
     build_access_remedy,
 )
+from preflight_pin_support import install_host
 
 
 def _parse(resp_list):
@@ -270,7 +271,7 @@ def _stub_env(monkeypatch, tmp_path, *, is_cud=True):
     )
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
 
 
 def _stub_probe(monkeypatch, access):

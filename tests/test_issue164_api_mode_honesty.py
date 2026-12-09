@@ -12,6 +12,7 @@ from flextoolsmcp.server.constants import API_MODES, EXECUTION_API_MODE
 from flextoolsmcp.server.handlers import admin as admin_mod
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server import session as session_mod
+from preflight_pin_support import install_host
 
 
 def _stub_run_module_env(monkeypatch, tmp_path):
@@ -21,9 +22,7 @@ def _stub_run_module_env(monkeypatch, tmp_path):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(
-        "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []},
-    )
+    install_host(monkeypatch)
 
 
 async def _fake_run_script_async_ok(path, timeout_seconds):
@@ -125,7 +124,7 @@ class TestIssue164ApiModeHonesty:
 
         monkeypatch.setattr(execution_mod, "get_project_write_lock", lambda *_a, **_k: _FakeLock())
         monkeypatch.setattr(execution_mod, "run_script_async", _fake_run_script_async_ok)
-        monkeypatch.setattr("flextoolsmcp.server.preflight.ports.probe_undoable_capability", lambda: False)
+        install_host(monkeypatch, per_operation_uow=False)
 
         args = {
             "code": "report.Info('probe')",

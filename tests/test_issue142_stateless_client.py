@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from preflight_pin_support import validate_only_checks
+from preflight_pin_support import install_host, validate_only_checks
 from flextoolsmcp.server.kernel import (
     discovery_gate_skip_note,
     is_stateless_client_mode,
@@ -41,7 +41,7 @@ class TestStatelessClientEnv:
 
 class TestStatelessValidateOnlyDiscoveryGates:
     def _checks(self, *, write_enabled: bool, monkeypatch):
-        monkeypatch.setenv("FLEXTOOLS_STATELESS", "1")
+        install_host(monkeypatch, stateless=True)
         code = "for e in project.LexEntry.GetAll():\n    pass\n"
         tree = ast.parse(code)
         session = SessionState()

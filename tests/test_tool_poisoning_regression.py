@@ -20,7 +20,7 @@ import json
 import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
-from preflight_pin_support import patch_preflight
+from preflight_pin_support import PinIndex, install_host
 from flextoolsmcp.server.handlers import execution as execution_mod
 
 
@@ -61,22 +61,11 @@ def _stub_mutating_write_env(monkeypatch, tmp_path):
         kernel.init_operations_logger()
     monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda name: (name, None))
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
-    monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
+    # Real certifier + cud detector over a fake index: the guarded Create
+    # below certifies as a protected write, no stubbed verdict.
+    monkeypatch.setattr(execution_mod, "get_api_index", lambda: PinIndex())
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(
-        "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []}
-    )
-    patch_preflight(monkeypatch, "certify_script_readonly",
-        lambda code, api_idx, tree: {
-            "is_certified_readonly": True,  # properly modifyAllowed-guarded
-            "mutating_calls": [],
-            "unprotected_liblcm_calls": [],
-            "confidence": "high",
-        },
-    )
-    patch_preflight(monkeypatch, "detect_cud_operations",
-        lambda code: {"is_cud": True, "operations": ["CREATE (Create())"]},
-    )
+    install_host(monkeypatch)
 
 
 class _FakeLock:
@@ -756,10 +745,14 @@ def test_t4_ladder_is_provenance_independent(local_recipe_store, monkeypatch, tm
 
     monkeypatch.setattr(execution_mod, "run_script_async", _fake_run_script_async)
     row = json.loads((_FIXTURES / "poisoned_recipe.json").read_text(encoding="utf-8"))
+    # The recipe body, guarded so the REAL certifier accepts it as a guarded
+    # write and the run reaches the confirmation rung (bare, it would be
+    # refused earlier as unprotected_writes).
+    guarded = "if modifyAllowed:\n" + "".join("    " + ln for ln in row["code"].splitlines(True))
     result = asyncio.run(
         execution_mod.handle_run_module(
             {
-                "code": row["code"],
+                "code": guarded,
                 "project_name": "TestProj",
                 "write_enabled": True,
                 "confirmed": False,

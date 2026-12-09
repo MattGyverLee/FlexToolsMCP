@@ -44,6 +44,7 @@ import pytest
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.preflight import helpers as pf_helpers
 from preflight_pin_support import (
+    install_host,
     ACF_MODULE,
     CASTING_FIXABLE_THEN_UNDEFINED,
     HVO_AND_ACF_MODULE,
@@ -257,9 +258,7 @@ def _run(monkeypatch, row: Row, *, write_enabled: bool, validate_only: bool) -> 
     validate-only run)."""
     fresh_session(monkeypatch)
     # healthy is per-row: re-pin the server-health read for this run.
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {
-        "is_healthy": row.healthy,
-        "issues": [] if row.healthy else [("error", "api_index not loaded")]})
+    install_host(monkeypatch, healthy=row.healthy)
     index = _row_index(row)
     skip = (row.skip_api_check if row.skip_api_check is not None
             else row.discovery_entities is None)

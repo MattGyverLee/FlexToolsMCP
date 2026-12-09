@@ -238,10 +238,12 @@ class PreflightReport:
         for o in self.outcomes:
             entry = o.check()
             note = self._would_fix_notes.get(o.gate)
-            if note:
+            if note and entry.get("passed"):
                 # The gate passed on the PATCHED code; say what the real
-                # run would have changed (#489). Copy: the cached entry is
-                # shared with nothing else, but never mutate it.
+                # run would have changed (#489). A gate that still FAILS on
+                # the patched code gets no note: the reject stands, so the
+                # "would auto-fix" claim would be false. Copy: never mutate
+                # the cached entry.
                 entry = dict(entry)
                 entry["note"] = f"{entry['note']}; {note}" if entry.get("note") else note
             out.append(entry)

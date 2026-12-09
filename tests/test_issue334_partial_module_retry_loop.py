@@ -25,7 +25,6 @@ import json
 
 import pytest
 
-from preflight_pin_support import patch_preflight
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.session import SessionState
 from flextoolsmcp.server.validators import (
@@ -37,8 +36,10 @@ from test_issue49_validate_only import _parse, _stub_agreement_env  # noqa: E402
 from test_issue303_module_structure_pingpong import (  # noqa: E402
     BINDING_ONLY,
     DOCS_ONLY,
+    DOCS_ONLY_WRITES,
     READONLY_CERT,
     UNPROTECTED_CERT,
+    _WriteIndex,
 )
 
 
@@ -289,9 +290,8 @@ class TestLiveGate:
 
     def test_unprotected_writes_says_why_no_auto_fix(self, monkeypatch, tmp_path, reset_session_state):
         _stub_agreement_env(monkeypatch, tmp_path)
-        patch_preflight(monkeypatch, "certify_script_readonly", lambda c, i, t: UNPROTECTED_CERT
-        )
-        data = _run(_args(DOCS_ONLY))
+        monkeypatch.setattr(execution_mod, "get_api_index", lambda: _WriteIndex())
+        data = _run(_args(DOCS_ONLY_WRITES))
         assert "auto_fixed_code" not in data
         assert "unguarded writes" in data["auto_fix_unavailable_reason"]
 

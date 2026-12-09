@@ -62,7 +62,7 @@ DEPRECATED: use `flextools_list_recipes(source="local")`. Same `limit` input and
 |------|-------------|
 | `flextools_get_module_template` | The official FlexTools module scaffold (Main / docs / FlexToolsModule) |
 | `flextools_start_module` | Interactive wizard to scaffold a new FlexTools module |
-| `flextools_run_module` | Execute code against a FieldWorks project (dry-run by default; `write_enabled=true` for mutations). Start from a library recipe when one fits (edit PARAMS only, `source="existing"`); failures list `closest recipes` in `next_steps`, and an unused matching recipe is named in `recipe_hint` |
+| `flextools_run_module` | Execute code against a FieldWorks project (dry-run by default; `write_enabled=true` for mutations). Start from a library recipe when one fits (edit PARAMS only, `source="existing"`); failures list `closest recipes` in `next_steps`, and an unused matching recipe is named in `recipe_hint`. `validate_only=true` runs every gate read-only and returns `checks[]`; a passing gate may carry a `would auto-fix: ...` note naming the rewrite the real read-only run would apply |
 | `flextools_get_operation_logs` | Operation logs plus pattern-based recommendations for common errors |
 
 ### Diagnostics

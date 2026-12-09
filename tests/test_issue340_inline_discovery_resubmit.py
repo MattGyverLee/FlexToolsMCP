@@ -27,6 +27,7 @@ from flextoolsmcp.server.preflight.helpers import (
     names_covered_by_inline as _names_covered_by_inline,
 )
 from flextoolsmcp.server.session import SessionState
+from preflight_pin_support import install_host
 
 
 class _FakeIndex:
@@ -81,7 +82,7 @@ def stub_env(monkeypatch, tmp_path, reset_session_state):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: idx)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
+    install_host(monkeypatch)
     monkeypatch.setattr(execution_mod, "get_project_write_lock", lambda name: _FakeLock())
     monkeypatch.setattr(
         execution_mod, "perform_pre_write_backup",

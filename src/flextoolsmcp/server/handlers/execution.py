@@ -25,7 +25,7 @@ import hashlib
 import heapq
 import time
 import itertools
-from typing import List, Dict, Any, Tuple, Optional, Sequence
+from typing import Callable, List, Dict, Any, Tuple, Optional, Sequence
 from mcp.types import TextContent
 
 from ._import_helper import (
@@ -103,7 +103,6 @@ try:
     from ..validators import (
         detect_polymorphic_error, detect_flexicon_internal_attribute_error,
         detect_class_id_constant_error, detect_non_castable_attribute_error,
-        certify_script_readonly,
         detect_unknown_attribute_error, detect_unknown_import_error,
         detect_not_iterable_error,
         extract_python_did_you_mean,
@@ -116,7 +115,6 @@ except ImportError as first_exc:
         from server.validators import (
             detect_polymorphic_error, detect_flexicon_internal_attribute_error,
             detect_class_id_constant_error, detect_non_castable_attribute_error,
-            certify_script_readonly,
             detect_unknown_attribute_error, detect_unknown_import_error,
             detect_not_iterable_error,
             extract_python_did_you_mean,
@@ -176,6 +174,7 @@ except (ImportError, ValueError) as first_exc:  # noqa: F841
 # Shared preflight module (ADR-0001): the one gate chain. run_module and
 # validate_only call it; nothing here re-binds its helpers.
 from ..preflight import (
+    HostProbe,
     LiveHost,
     PreflightEnv,
     PreflightRequest,
@@ -2195,14 +2194,21 @@ def _build_preflight_request(
     )
 
 
+# The one injection seam for the host (ADR-0001 HostProbe): a zero-argument
+# factory returning the HostProbe a preflight call reads (server health,
+# per-operation undo capability, stateless mode). Production never changes it
+# (LiveHost reads the real server). Tests replace it with a `StaticHost`
+# factory instead of patching validators / ports / kernel internals.
+_host_factory: Callable[[], HostProbe] = LiveHost
+
+
 def _preflight_env(api_idx: Any) -> PreflightEnv:
-    """The live environment of one preflight call: the session as a read-only
-    view and the live host (server health, per-operation undo capability,
-    stateless mode), read from their owners, not from this module's names."""
+    """The environment of one preflight call: the session as a read-only view
+    and the host from `_host_factory` (live unless a test injected a fake)."""
     return PreflightEnv(
         api_index=api_idx,
         session=ReadOnlySession(session_state),
-        host=LiveHost(),
+        host=_host_factory(),
     )
 
 
@@ -2285,13 +2291,24 @@ def _build_validate_only_checks(
 
     Returns (checks, writeability).
     """
+    report = _run_validate_only_preflight(
+        request, api_idx=api_idx, session_state_obj=session_state_obj)
+    return report.checks(), report.writeability()
+
+
+def _run_validate_only_preflight(
+    request: PreflightRequest, *, api_idx: Any, session_state_obj: Any,
+) -> Any:
+    """The read-only preflight run behind validate_only: the session goes in
+    as a read-only view and the host comes from `_host_factory`. Returns the
+    PreflightReport (checks, writeability and the cert the exclusive-access
+    report reuses)."""
     env = PreflightEnv(
         api_index=api_idx,
         session=ReadOnlySession(session_state_obj),
-        host=LiveHost(),
+        host=_host_factory(),
     )
-    report = preflight(request, env)
-    return report.checks(), report.writeability()
+    return preflight(request, env)
 
 
 _RUNNER_PEER_GUARD_LINE = "PEER_SCHEMA_GUARD = 'off'\n"
@@ -2392,7 +2409,8 @@ def _plan_conditional_for(project_name: str, matches: List[Any], code_tree: Opti
 
 
 def _exclusive_access_report(
-    code: str, code_tree: Optional[ast.AST], write_enabled: bool
+    code: str, code_tree: Optional[ast.AST], write_enabled: bool,
+    cert: Optional[Dict[str, Any]],
 ) -> Tuple[Dict[str, Any], List[Any]]:
     """`project_lock.exclusive_access` for validate_only (minus `blocking`),
     and the matches behind it.
@@ -2400,12 +2418,13 @@ def _exclusive_access_report(
     Read-only runs are not gated (their guarded code never runs), so they
     report `required: False` like the real run's gate sees them. A syntax
     error also reports `required: False`; validate_only already fails that
-    script at the syntax gate.
+    script at the syntax gate. `cert` is the preflight report's certification
+    of this code (one certification, not a second one made here).
     """
     matches: List[Any] = []
     if write_enabled and code_tree is not None:
         matches = exclusive_access.detect_exclusive_only_operations(
-            code, code_tree, certify_script_readonly(code, get_api_index(), code_tree)
+            code, code_tree, cert or {}
         )
     return {
         "required": bool(matches),
@@ -2447,9 +2466,11 @@ async def _handle_validate_only(
         args, code=code, write_enabled=write_enabled, api_mode=api_mode,
         auto_fix=True,
     )
-    checks, writeability = _build_validate_only_checks(
+    _pf_report = _run_validate_only_preflight(
         request, api_idx=api_idx, session_state_obj=session_state,
     )
+    checks, writeability = _pf_report.checks(), _pf_report.writeability()
+    _pf_cert = _pf_report.cert
 
     # READ-ONLY project-lock probe -- never opens the project, just checks
     # for a stale/live .fwdata.lock file next to it.
@@ -2506,7 +2527,7 @@ async def _handle_validate_only(
             # Exclusive-access gate (FR-009): report the refusal the real run
             # would give. The real run refuses `unknown` (probed=False) too,
             # so that verdict reports blocking:true, not null.
-            _excl, _excl_matches = _exclusive_access_report(code, code_tree, write_enabled)
+            _excl, _excl_matches = _exclusive_access_report(code, code_tree, write_enabled, _pf_cert)
             _excl_gated = bool(
                 write_enabled
                 and _excl["required"]
@@ -2548,7 +2569,7 @@ async def _handle_validate_only(
             )
         # Probe unavailable: never assert blocking either way (#118).
         try:
-            _excl, _ = _exclusive_access_report(code, code_tree, write_enabled)
+            _excl, _ = _exclusive_access_report(code, code_tree, write_enabled, _pf_cert)
             _excl["blocking"] = None
             project_lock["exclusive_access"] = _excl
         except Exception as excl_exc:
@@ -4117,14 +4138,17 @@ MODULE_CODE = {code}
         # writing-system and custom-field changes are not safe while
         # FieldWorks holds the project. Detect them before the probe so a
         # write-enabled run that certified read-only (needs_lock False) still
-        # gets probed and gated. Re-certified on the FINAL code: the auto-fix
-        # passes above can rewrite it after `cert` was taken (a typo fix can
-        # turn `project.WritingSytems` into a real WS call). Read-only runs are
+        # gets probed and gated. Uses the preflight report's cert, which
+        # describes the FINAL code (an accepted typo fix can turn
+        # `project.WritingSytems` into a real WS call; the module re-runs every
+        # gate, certification included, on the patched code). Read-only runs are
         # not gated -- their guarded code never executes.
         _exclusive_matches: List[Any] = []
         _excl_cert: Dict[str, Any] = {}
         if write_enabled:
-            _excl_cert = certify_script_readonly(code, get_api_index(), code_tree)
+            # `cert` is the preflight report's certification of the FINAL
+            # code (the last gate pass ran on it), so no second certify.
+            _excl_cert = cert or {}
             _exclusive_matches = exclusive_access.detect_exclusive_only_operations(
                 code, code_tree, _excl_cert
             )

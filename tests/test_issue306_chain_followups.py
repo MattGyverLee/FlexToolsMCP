@@ -17,7 +17,7 @@ import ast
 
 import pytest
 
-from preflight_pin_support import patch_preflight, validate_only_checks, stop_before_execution
+from preflight_pin_support import validate_only_checks, stop_before_execution, install_host
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import (
     _operation_method_names,
@@ -243,9 +243,7 @@ def _run(monkeypatch, tmp_path, code, **extra):
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: IDX)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr(
-        "flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []}
-    )
+    install_host(monkeypatch)
     args = {
         "code": code,
         "project_name": "TestProject",
@@ -275,17 +273,7 @@ class TestRunModuleAgreement:
         assert data["did_you_mean"] == ["MoveUp"]
 
     def test_typo_of_readonly_method_is_still_auto_fixed(self, monkeypatch, tmp_path):
-        from flextoolsmcp.server.preflight import gates as pf_gates
-
-        seen = []
-        real = pf_gates.detect_unknown_operations_methods
-
-        def _spy(tree, idx):
-            seen.append(ast.unparse(tree))
-            return real(tree, idx)
-
-        patch_preflight(monkeypatch, "detect_unknown_operations_methods", _spy)
         stop_before_execution(monkeypatch)
-        _run(monkeypatch, tmp_path, "project.Senses.GetDefinitio(s)\n")
-        # preflight rechecks the patched code, so the LAST sighting is final.
-        assert seen and "project.Senses.GetDefinition(s)" in seen[-1]
+        data = _run(monkeypatch, tmp_path, "project.Senses.GetDefinitio(s)\n")
+        assert [(f["original"], f["replacement"]) for f in data["auto_fixes_applied"]] == [
+            ("GetDefinitio", "GetDefinition")], data

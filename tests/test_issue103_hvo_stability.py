@@ -41,7 +41,7 @@ import json
 
 
 from flextoolsmcp.server import kernel, project_discovery
-from preflight_pin_support import patch_preflight
+from preflight_pin_support import install_host
 from flextoolsmcp.server.handlers import execution as execution_mod
 from flextoolsmcp.server.validators import detect_hvo_literal_args
 
@@ -177,17 +177,14 @@ def _boom_subprocess(*a, **k):
     raise AssertionError("run_script_async must NOT be called")
 
 
-def _stub_env(monkeypatch, tmp_path, *, is_cud=True):
+def _stub_env(monkeypatch, tmp_path):
     if kernel.get_operations_logger() is None:
         kernel.init_operations_logger()
     monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda name: (name, None))
     monkeypatch.setattr(project_discovery, "find_lock_file", lambda name: None)
     monkeypatch.setattr(execution_mod, "get_api_index", lambda: None)
     monkeypatch.setattr(execution_mod, "get_log_dir", lambda: tmp_path)
-    monkeypatch.setattr("flextoolsmcp.server.validators.validate_server_state", lambda: {"is_healthy": True, "issues": []})
-    patch_preflight(monkeypatch, "detect_cud_operations",
-        lambda code: {"is_cud": is_cud, "operations": ["CREATE (Create())"] if is_cud else []},
-    )
+    install_host(monkeypatch)
 
 
 async def _fake_run_script_async_ok(path, timeout_seconds):
@@ -258,7 +255,7 @@ class TestGateWiring:
     def test_readonly_run_with_literal_not_refused_but_warned(self, monkeypatch, tmp_path):
         """Read-only runs get a WARNING, not a rejection -- a stray literal in
         exploratory/read code cannot corrupt anything."""
-        _stub_env(monkeypatch, tmp_path, is_cud=False)
+        _stub_env(monkeypatch, tmp_path)
         monkeypatch.setattr(execution_mod, "get_project_write_lock", _boom_lock)
         monkeypatch.setattr(execution_mod, "run_script_async", _fake_run_script_async_ok)
 

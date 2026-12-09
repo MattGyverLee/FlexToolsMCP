@@ -109,7 +109,9 @@ passed `checks[]` entry's `note` (the casting or `invalid_api_chain` gate): it
 names the rewrite the real read-only run would apply (issue #46 auto-fix, #489).
 It is appended to any note the entry already has, never appears on a failed
 entry (the reject stands), never appears on a write run, and nothing is applied
-to the session.
+to the session. The note ends with a reminder that auto-fix applies to
+read-only runs only: a `write_enabled=true` run is rejected until the source
+is edited.
 
 ## Error codes and detail fields
 

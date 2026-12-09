@@ -146,6 +146,9 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
     trigger_gates: List[str] = []
     would_fix: Dict[str, List[Dict[str, Any]]] = {}
 
+    # Paired invariant with run_module's exclusive-access gate (evaluated only
+    # when write_enabled): auto-fix never runs on a write run, so a cert reused
+    # there always describes the original code.
     if request.auto_fix and not request.write_enabled:
         while True:
             first = _first_reject(outcomes)

@@ -245,6 +245,8 @@ def build_auto_fix_note(fix_records: List[Dict[str, Any]], source_hint: str = "<
         f"  Source: {source_hint}",
         "  Update your source file at the line numbers listed above or you will",
         "  see this auto-fix note every time you run this code.",
+        "  Auto-fix applies to read-only runs only: a write_enabled=True run is rejected",
+        "  until the source is edited.",
     ])
     return "\n".join(lines_out)
 
@@ -272,7 +274,11 @@ def describe_fixes(fix_records: List[Dict[str, Any]]) -> str:
             )
         else:
             parts.append(f"line {line_no} [{kind}] '{orig}' -> '{replacement}'")
-    return "would auto-fix: " + "; ".join(parts)
+    return (
+        "would auto-fix: " + "; ".join(parts)
+        + " (read-only runs only; a write_enabled=True run is rejected"
+        + " until the source is edited)"
+    )
 
 
 def validate_patched_code(

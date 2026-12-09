@@ -19,9 +19,7 @@ import pytest
 
 from flextoolsmcp.server import kernel, project_discovery
 from flextoolsmcp.server.handlers import execution as execution_mod
-from flextoolsmcp.server.handlers.execution import (
-    _record_inline_discovery,
-)
+from flextoolsmcp.server.preflight.session_updates import record_inline_discovery
 from flextoolsmcp.server.preflight.helpers import (
     api_discovery_required_copy as _api_discovery_required_copy,
     names_covered_by_inline as _names_covered_by_inline,
@@ -174,7 +172,7 @@ def test_record_inline_discovery_mirrors_get_object_api():
             "properties": [{"name": "Count"}],
         }
     }
-    recorded = _record_inline_discovery(session, inline)
+    recorded = record_inline_discovery(session, inline)
     assert recorded == ["LexEntryOperations"]
     assert "LexEntryOperations" in session.validated_apis
     assert {"LexEntryOperations.Delete", "LexEntryOperations.GetAll",
@@ -184,7 +182,7 @@ def test_record_inline_discovery_mirrors_get_object_api():
 
 def test_empty_inline_records_nothing():
     session = SessionState()
-    assert _record_inline_discovery(session, {}) == []
+    assert record_inline_discovery(session, {}) == []
     assert not session.discovered_apis
     assert not session.validated_apis
 

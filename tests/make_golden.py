@@ -51,7 +51,9 @@ AUTO_FIX_GOLDEN_FIXTURES: dict[str, dict] = {
             "[ACTION REQUIRED] The fixes were applied only to the executed copy.\n"
             "  Source: <submitted code>\n"
             "  Update your source file at the line numbers listed above or you will\n"
-            "  see this auto-fix note every time you run this code."
+            "  see this auto-fix note every time you run this code.\n"
+            "  Auto-fix applies to read-only runs only: a write_enabled=True run is rejected\n"
+            "  until the source is edited."
         ),
     },
     # (b) successful typo auto-fix applied (ratio>=0.9, single candidate)
@@ -77,7 +79,9 @@ AUTO_FIX_GOLDEN_FIXTURES: dict[str, dict] = {
             "[ACTION REQUIRED] The fixes were applied only to the executed copy.\n"
             "  Source: <submitted code>\n"
             "  Update your source file at the line numbers listed above or you will\n"
-            "  see this auto-fix note every time you run this code."
+            "  see this auto-fix note every time you run this code.\n"
+            "  Auto-fix applies to read-only runs only: a write_enabled=True run is rejected\n"
+            "  until the source is edited."
         ),
     },
     # (c) ambiguous casting correctly NOT auto-fixed (stays rejected, original payload)

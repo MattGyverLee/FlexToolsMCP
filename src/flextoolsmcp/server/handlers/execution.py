@@ -1680,12 +1680,12 @@ _NO_UOW_MARKERS = (
     "not in the right state to register a change",
 )
 
-# The supported raw-LCM path on per-operation-uow builds. Not refused by the
+# (`_pf_helpers.RAW_UOW_PATH` below.) The supported raw-LCM path on
+# per-operation-uow builds. Not refused by the
 # nested_unit_of_work gate (validators.detect_nested_unit_of_work flags only
 # the raw helpers and Begin*Task calls): flexicon's _FLExUndoableOperation
 # opens an UndoableUnitOfWorkHelper when none is open and joins the enclosing
 # one otherwise, so it never nests.
-_RAW_UOW_PATH = _pf_helpers.RAW_UOW_PATH
 
 
 def _no_uow_error_text(execution_result: Dict[str, Any]) -> Optional[str]:
@@ -1841,7 +1841,7 @@ def _diagnose_no_unit_of_work_error(
             "it, then re-run with write_enabled=true. Prefer the Flexicon "
             f"operations wrappers ({wrappers}); each opens its own unit of "
             "work. For a raw LCM write in the write-enabled run, wrap it in "
-            f"`{_RAW_UOW_PATH}`."
+            f"`{_pf_helpers.RAW_UOW_PATH}`."
         )
         next_steps = [
             "1. Guard the mutation with `if modifyAllowed:` -- a read-only "
@@ -1849,7 +1849,7 @@ def _diagnose_no_unit_of_work_error(
             f"2. Prefer a Flexicon operations wrapper ({wrappers}) over the "
             "raw LCM call.",
             "3. If you must write raw LCM, wrap it in "
-            f"`{_RAW_UOW_PATH}` (inside the modifyAllowed guard).",
+            f"`{_pf_helpers.RAW_UOW_PATH}` (inside the modifyAllowed guard).",
             "4. Re-run flextools_run_module() with write_enabled=true.",
         ]
     elif undoable is False:
@@ -1885,7 +1885,7 @@ def _diagnose_no_unit_of_work_error(
         guidance = (
             f"Prefer the Flexicon operations wrappers ({wrappers}); they "
             "open their own unit of work. For a raw LCM write, the supported "
-            f"path is `{_RAW_UOW_PATH}` around it (under `if modifyAllowed:`) "
+            f"path is `{_pf_helpers.RAW_UOW_PATH}` around it (under `if modifyAllowed:`) "
             "-- it opens a unit of work, or joins the enclosing one. Do not "
             "use UndoableUnitOfWorkHelper or BeginUndoTask (refused by the "
             "nested_unit_of_work gate), and do not rely on "
@@ -1895,7 +1895,7 @@ def _diagnose_no_unit_of_work_error(
             f"1. Prefer a Flexicon operations wrapper ({wrappers}) over the "
             "raw LCM call.",
             "2. Otherwise wrap the raw LCM writes in "
-            f"`{_RAW_UOW_PATH}` inside the `if modifyAllowed:` guard.",
+            f"`{_pf_helpers.RAW_UOW_PATH}` inside the `if modifyAllowed:` guard.",
             "3. Re-run flextools_run_module() with write_enabled=true.",
         ]
 
@@ -1910,40 +1910,6 @@ def _diagnose_no_unit_of_work_error(
         "undoable": undoable if isinstance(undoable, bool) else None,
         "lcm_message": matched.split("\n", 1)[0][:500],
     }
-
-
-_inline_discovery_docs = _pf_helpers.inline_discovery_docs
-
-
-def _record_inline_discovery(session: Any, inline: Dict[str, Any]) -> List[str]:
-    """Record inlined get_object_api docs as discovery, on a WRITE rejection (#340).
-
-    The api_discovery_required gate exists so the model has seen the real
-    method shapes before it writes. ``_inline_discovery`` hands it exactly the
-    shapes get_object_api would, so the gate's intent is met: record each
-    inlined entity the way get_object_api does (its listed methods/properties
-    into ``discovered_apis``, the entity into ``validated_apis``). Without this
-    the copy's "resubmit" was false -- an identical resubmit hit the same
-    zero-discovery branch again (issue #29's one-round-trip goal).
-
-    WRITE path only: the read-only redirect must not populate
-    ``discovered_apis``/``validated_apis`` (write-gate isolation, issue #47).
-
-    Returns the recorded entity names (``inline``'s keys).
-    """
-    recorded: List[str] = []
-    for name, doc in (inline or {}).items():
-        for item in (doc.get("methods") or []) + (doc.get("properties") or []):
-            member = item.get("name") if isinstance(item, dict) else None
-            if member:
-                session.record_discovered_api(name, member)
-        session.record_validated_api(name)
-        recorded.append(name)
-    return recorded
-
-
-
-
 
 
 def _build_capability_query(
@@ -2261,6 +2227,7 @@ def _log_discovery_gate_notes(
     skipped = should_skip_discovery_gates(
         skip_api_check=skip_api_check,
         provenance_existing=request.provenance_existing,
+        stateless=stateless,
     )
     if not skipped and not write_enabled and len(session.get_discovered_apis()) == 0:
         # READ-ONLY (issue #80): a turn-1 zero-discovery run is no longer a
@@ -2452,13 +2419,6 @@ async def _handle_validate_only(
     in one response (no short-circuit except syntax_error, which blocks the
     AST-dependent gates after it).
     """
-    # Parsed here only for the exclusive-access report below; the gates parse
-    # for themselves (a syntax failure is preflight's syntax outcome).
-    try:
-        code_tree: Optional[ast.AST] = ast.parse(code)
-    except SyntaxError:
-        code_tree = None
-
     api_idx = get_api_index()
     # The shared request factory (also run_module's): validate_only predicts
     # the auto-fix run_module would make, as "would auto-fix" notes (#489).
@@ -2471,6 +2431,13 @@ async def _handle_validate_only(
     )
     checks, writeability = _pf_report.checks(), _pf_report.writeability()
     _pf_cert = _pf_report.cert
+    # The exclusive-access report uses the report's own code / tree / cert: one
+    # coherent set. A syntax failure leaves code_tree None (the report then
+    # says `required: False`). auto-fix runs only when not write_enabled and the
+    # report below is only non-trivial when write_enabled, so these are the
+    # submitted code in every case where they matter.
+    code_tree = _pf_report.code_tree
+    _pf_code = _pf_report.code
 
     # READ-ONLY project-lock probe -- never opens the project, just checks
     # for a stale/live .fwdata.lock file next to it.
@@ -2527,7 +2494,7 @@ async def _handle_validate_only(
             # Exclusive-access gate (FR-009): report the refusal the real run
             # would give. The real run refuses `unknown` (probed=False) too,
             # so that verdict reports blocking:true, not null.
-            _excl, _excl_matches = _exclusive_access_report(code, code_tree, write_enabled, _pf_cert)
+            _excl, _excl_matches = _exclusive_access_report(_pf_code, code_tree, write_enabled, _pf_cert)
             _excl_gated = bool(
                 write_enabled
                 and _excl["required"]
@@ -2569,7 +2536,7 @@ async def _handle_validate_only(
             )
         # Probe unavailable: never assert blocking either way (#118).
         try:
-            _excl, _ = _exclusive_access_report(code, code_tree, write_enabled, _pf_cert)
+            _excl, _ = _exclusive_access_report(_pf_code, code_tree, write_enabled, _pf_cert)
             _excl["blocking"] = None
             project_lock["exclusive_access"] = _excl
         except Exception as excl_exc:
@@ -3273,7 +3240,7 @@ async def handle_run_module(args: dict) -> list[TextContent]:
             # Issue #80: a read-only run with APIs it could not auto-resolve is
             # a gentle redirect, not an error. Grants were applied above.
             still_undiscovered = rejection.redirect["undiscovered"]
-            inline = _inline_discovery_docs(
+            inline = _pf_helpers.inline_discovery_docs(
                 list(dict.fromkeys(
                     still_undiscovered
                     + (rejection.redirect.get("imported_undiscovered") or [])
@@ -3338,7 +3305,7 @@ async def handle_run_module(args: dict) -> list[TextContent]:
     _qualifying = (_undiscovered_out.data.get("auto_discovered") if _undiscovered_out else None)
     if _qualifying:
         _auto_discovered_entities = _qualifying
-        _auto_discovery_inline = _inline_discovery_docs(
+        _auto_discovery_inline = _pf_helpers.inline_discovery_docs(
             _qualifying, api_idx, limit=_pf_helpers.AUTO_DISCOVER_CAP
         )
         _discovery_note = (
@@ -4146,6 +4113,10 @@ MODULE_CODE = {code}
         _exclusive_matches: List[Any] = []
         _excl_cert: Dict[str, Any] = {}
         if write_enabled:
+            # Invariant: auto-fix runs only when NOT write_enabled (preflight()
+            # guards it), and this block runs only when write_enabled, so on
+            # this path `code`, `code_tree` and `cert` are the submitted code's
+            # and a cert reused on a write run describes the original code.
             # `cert` is the preflight report's certification of the FINAL
             # code (the last gate pass ran on it), so no second certify.
             _excl_cert = cert or {}

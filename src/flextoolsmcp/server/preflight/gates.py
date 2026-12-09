@@ -3,8 +3,10 @@
 """The preflight gates, one evaluator each, in run_module's production order.
 
 `GATES` is the canonical gate list: a gate is one evaluator at its place in
-that tuple. The names are labels, not positions: nothing here is numbered,
-and adding a gate means adding one evaluator at its place (no caller changes).
+that tuple. The names are labels, not positions. The `Gate N` numbers in the
+`# --- Gate N: name ---` comments are the historical gate ids that docs and
+comments cite; they are NOT tuple positions. Adding a gate means adding one
+evaluator at its place (no caller changes).
 
 Each evaluator computes the verdict eagerly and renders its views lazily: the
 validate_only check (`check()`) and, for a rejecting gate, run_module's
@@ -129,8 +131,7 @@ RM_WARNING_ORDER: Tuple[str, ...] = (
 )
 
 
-# --- syntax -----------------------------------------------------------------
-
+# --- Gate 1: syntax ---
 def _gate_syntax(ctx: _Ctx) -> List[GateOutcome]:
     try:
         ctx.tree = ast.parse(ctx.code)
@@ -152,8 +153,7 @@ def _gate_syntax(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass("syntax")]
 
 
-# --- server_state -----------------------------------------------------------
-
+# --- Gate 2: server_state ---
 def _gate_server_state(ctx: _Ctx) -> List[GateOutcome]:
     health = ctx.host.server_health()
     if health["is_healthy"]:
@@ -175,8 +175,7 @@ def _gate_server_state(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_fail("server_state", errors, reject=reject)]
 
 
-# --- partial_module_structure ------------------------------------------------
-
+# --- Gate 3: partial_module_structure ---
 def _gate_partial_module_structure(ctx: _Ctx) -> List[GateOutcome]:
     name = "partial_module_structure"
     if ctx.request.skip_module_check:
@@ -243,8 +242,7 @@ def _gate_partial_module_structure(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass(name)]
 
 
-# --- top_level_main_invocation (issue #279) -----------------------------------
-
+# --- Gate 3a: top_level_main_invocation (issue #279) ---
 def _gate_top_level_main_invocation(ctx: _Ctx) -> List[GateOutcome]:
     name = "top_level_main_invocation"
     check = detect_top_level_main_invocation(ctx.code, ctx.tree)
@@ -281,8 +279,7 @@ def _gate_top_level_main_invocation(ctx: _Ctx) -> List[GateOutcome]:
     return [GateOutcome(name, not rejects, render, reject=reject, data=data)]
 
 
-# --- unknown_import (issue #305) ----------------------------------------------
-
+# --- Gate 3a2: unknown_import (issue #305) ---
 def _gate_unknown_import(ctx: _Ctx) -> List[GateOutcome]:
     name = "unknown_import"
     check = detect_unknown_flexicon_imports(ctx.tree, ctx.api)
@@ -311,8 +308,7 @@ def _gate_unknown_import(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass(name)]
 
 
-# --- deprecated_member (curated_deprecations.py) -------------------------------
-
+# --- Gate 3b: deprecated_member (curated_deprecations.py) ---
 def _gate_deprecated_member(ctx: _Ctx) -> List[GateOutcome]:
     name = "deprecated_member"
     check = detect_deprecated_members(ctx.code, ctx.tree)
@@ -339,8 +335,7 @@ def _gate_deprecated_member(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass(name)]
 
 
-# --- atomic_property_iteration (issue #313) -------------------------------------
-
+# --- Gate 3b2: atomic_property_iteration (issue #313) ---
 def _gate_atomic_property_iteration(ctx: _Ctx) -> List[GateOutcome]:
     name = "atomic_property_iteration"
     check = detect_atomic_property_iteration(ctx.code, ctx.tree)
@@ -358,8 +353,7 @@ def _gate_atomic_property_iteration(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass(name)]
 
 
-# --- reflection_bypass (issue #277) ----------------------------------------------
-
+# --- Gate 3c: reflection_bypass (issue #277) ---
 def _gate_reflection_bypass(ctx: _Ctx) -> List[GateOutcome]:
     name = "reflection_bypass"
     check = detect_reflection_bypass(ctx.code, ctx.tree)
@@ -414,8 +408,7 @@ def _gate_reflection_bypass(ctx: _Ctx) -> List[GateOutcome]:
     return [GateOutcome(name, not rejects, render, reject=reject, data=data)]
 
 
-# --- nested_unit_of_work ------------------------------------------------------------
-
+# --- Gate 13: nested_unit_of_work ---
 def _gate_nested_unit_of_work(ctx: _Ctx) -> List[GateOutcome]:
     # Write-only, hard reject: a read-only run opens no UnitOfWork, so nothing
     # can nest.
@@ -482,8 +475,7 @@ def _gate_nested_unit_of_work(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass(name)]
 
 
-# --- unprotected_writes (also feeds the writeability payload) -----------------------
-
+# --- Gate 4: unprotected_writes (also feeds the writeability payload) ---
 def _gate_unprotected_writes(ctx: _Ctx) -> List[GateOutcome]:
     name = "unprotected_writes"
     ctx.cud_info = detect_cud_operations(ctx.code)
@@ -568,6 +560,7 @@ def _write_risk_outcome(
     )]
 
 
+# --- Gate 15: raw_addcustomfield_write_risk ---
 def _gate_raw_addcustomfield_write_risk(ctx: _Ctx) -> List[GateOutcome]:
     check = detect_raw_addcustomfield_risk(ctx.code, ctx.tree)
 
@@ -601,6 +594,7 @@ def _gate_raw_addcustomfield_write_risk(ctx: _Ctx) -> List[GateOutcome]:
     )
 
 
+# --- Gate 14: hvo_literal_write_risk ---
 def _gate_hvo_literal_write_risk(ctx: _Ctx) -> List[GateOutcome]:
     check = detect_hvo_literal_args(ctx.code, ctx.tree, ctx.api)
 
@@ -719,6 +713,7 @@ def _casting_debug_line(tag: str, issue: Dict[str, Any]) -> str:
     )
 
 
+# --- Gate 5: casting ---
 def _gate_casting(ctx: _Ctx) -> List[GateOutcome]:
     # Issue #39/#40 P1-2: the SAME shared pipeline run_module uses, not just
     # the same predicate.
@@ -794,6 +789,7 @@ def _discovery_skip_outcome(ctx: _Ctx, name: str) -> GateOutcome:
     return GateOutcome(name, True, lambda: {"gate": name, "passed": True, "note": note})
 
 
+# --- Gate 6: api_discovery_required ---
 def _gate_api_discovery_required(ctx: _Ctx) -> List[GateOutcome]:
     name = "api_discovery_required"
     if _discovery_skipped(ctx):
@@ -849,6 +845,7 @@ def _gate_api_discovery_required(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass(name)]
 
 
+# --- Gate 7: undiscovered_entity ---
 def _gate_undiscovered_entity(ctx: _Ctx) -> List[GateOutcome]:
     name = "undiscovered_entity"
     if _discovery_skipped(ctx):
@@ -924,6 +921,7 @@ def _gate_undiscovered_entity(ctx: _Ctx) -> List[GateOutcome]:
 
 # --- the plain list-of-issues gates ---------------------------------------------------------
 
+# --- Gate 8: undefined_variables ---
 def _gate_undefined_variables(ctx: _Ctx) -> List[GateOutcome]:
     check = detect_undefined_variables(ctx.code, ctx.tree)
     if check["has_undefined"]:
@@ -941,6 +939,7 @@ def _gate_undefined_variables(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass("undefined_variables")]
 
 
+# --- Gate 9: missing_imports ---
 def _gate_missing_imports(ctx: _Ctx) -> List[GateOutcome]:
     check = detect_missing_operations_imports(ctx.code, ctx.request.api_mode)
     if check["has_missing"]:
@@ -961,6 +960,7 @@ def _gate_missing_imports(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass("missing_imports")]
 
 
+# --- Gate 10: wrong_library_imports ---
 def _gate_wrong_library_imports(ctx: _Ctx) -> List[GateOutcome]:
     check = detect_wrong_library_imports(ctx.code, ctx.request.api_mode)
     if check["has_wrong_imports"]:
@@ -992,6 +992,7 @@ def _gate_wrong_library_imports(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass("wrong_library_imports")]
 
 
+# --- Gate 11: invalid_api_chain ---
 def _gate_invalid_api_chain(ctx: _Ctx) -> List[GateOutcome]:
     raw = detect_invalid_project_chains(ctx.tree, ctx.api)
     check = helpers.defer_chain_method_issues_to_unknown_method(raw, ctx.tree, ctx.api)
@@ -1016,6 +1017,7 @@ def _gate_invalid_api_chain(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass("invalid_api_chain", data=data)]
 
 
+# --- Gate 12: unknown_method ---
 def _gate_unknown_method(ctx: _Ctx) -> List[GateOutcome]:
     check = detect_unknown_operations_methods(ctx.tree, ctx.api)
     if check["has_unknown"]:
@@ -1054,8 +1056,7 @@ def _gate_unknown_method(ctx: _Ctx) -> List[GateOutcome]:
     return [_plain_pass("unknown_method")]
 
 
-# --- getall_unsafe_idiom -----------------------------------------------------------------------
-
+# --- Gate 16: getall_unsafe_idiom ---
 def _gate_getall_unsafe_idiom(ctx: _Ctx) -> List[GateOutcome]:
     # Advisory only, exactly as the real run: never rejects, and emits no
     # outcome at all when the detector is silent (flexicon mode, or no unsafe

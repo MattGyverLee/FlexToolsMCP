@@ -424,6 +424,10 @@ def _stub_snapshot(monkeypatch, active=ACTIVE, guard=True):
         calls.append(project_name)
         return active
 
+    # Carve-out (#491 cycle 22 lead ruling): these two are exclusive-access
+    # (write-ladder) plumbing, not preflight global reads, so they stay patched
+    # on the handler module rather than behind a HostProbe seam. Spec #484's
+    # Out of Scope puts "the exclusive-access gate" after preflight.
     monkeypatch.setattr(execution_mod, "_read_active_writing_systems", fake_read)
     monkeypatch.setattr(execution_mod, "_peer_schema_guard_available", lambda: guard)
     return calls

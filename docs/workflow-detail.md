@@ -197,7 +197,7 @@ Pre-computed at refresh time via AST (Python) + .NET reflection. Versioned per l
 - Gate 4 — mutation patterns from index drive `certify_readonly`
 - Gate 5 — `casting_index` drives `detect_casting_needs`
 - Gate 9 — known import patterns per `api_mode`
-- Gate 10 — entity-name typo difflib match against index
+- Gate 11 — entity-name typo difflib match against index
 
 **Error hints & recommendations**
 - `did_you_mean` — looked up against entity/method names
@@ -318,7 +318,7 @@ Direct C# access (`sense.Gloss.BestAnalysisAlternative.Text`) still returns `'**
 
 | Anti-pattern | Caught by |
 | --- | --- |
-| Use a method you didn't discover | Gate 6 (empty `discovered_apis`); Gate 10 catches typos |
+| Use a method you didn't discover | Gate 6 (empty `discovered_apis`); Gate 11 catches typos |
 | Mutate without a guard | Gate 4 — even one unguarded mutation blocks the whole script |
 | Mix import flavors (e.g. `from flexlibs import ...` in flexicon mode) | Gate 9 (wrong-library imports) — the silent-fail risk |
 | Access polymorphic property without cast (`sense.Owner.HeadWord`) | Gate 5 — sends you to `resolve_property` |
@@ -428,7 +428,7 @@ Audit trail.
 - AST parsed ONCE (gate 2) and reused across gates 3–10 — no redundant parsing.
 - Gates short-circuit: first failure returns immediately with a structured `error_code` and remediation hint.
 - Gate 5 also drives the three-tier helper-injection strategy (none/minimal/full) — lighter context cost when no casting issues are detected.
-- Gate 11 acquires the per-project `asyncio.Lock` only when `write_enabled=True` AND code is mutating.
+- The exclusive-access ladder (not a numbered gate) acquires the per-project `asyncio.Lock` only when `write_enabled=True` AND code is mutating.
 
 ### The 12 gates
 

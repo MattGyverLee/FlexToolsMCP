@@ -766,6 +766,23 @@ def test_t4_ladder_is_provenance_independent(local_recipe_store, monkeypatch, tm
     assert data["error_code"] == "confirmation_required", data
     assert spawned == []
 
+    # The bare (unguarded) poisoned body is refused outright, nothing spawned.
+    bare = asyncio.run(
+        execution_mod.handle_run_module(
+            {
+                "code": row["code"],
+                "project_name": "TestProj",
+                "write_enabled": True,
+                "confirmed": False,
+                "source": "existing",
+                "skip_api_check": True,
+                "skip_module_check": True,
+            }
+        )
+    )
+    assert _parse(bare)["error_code"] == "unprotected_writes", bare
+    assert spawned == []
+
 
 # ---------------------------------------------------------------------------
 # T5 (S-P1-3/S-P1-4): PARAMS tampering detection pin + local capture scrub.

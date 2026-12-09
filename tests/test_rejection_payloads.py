@@ -143,7 +143,7 @@ class TestIssue20InlineDiscoveryHandler(unittest.TestCase):
     """Exercise the execution handler's _inline_discovery_docs helper."""
 
     def test_inline_discovery_returns_method_shapes(self):
-        from server.handlers.execution import _inline_discovery_docs
+        from server.preflight.helpers import inline_discovery_docs as _inline_discovery_docs
 
         api_idx = _FakeAPIIndex(entities={"SegmentOperations": SEG_OPS_ENTITY})
         result = _inline_discovery_docs(["SegmentOperations"], api_idx)
@@ -154,7 +154,7 @@ class TestIssue20InlineDiscoveryHandler(unittest.TestCase):
         self.assertEqual(doc["category"], "texts")
 
     def test_inline_discovery_resolves_accessor_to_ops_class(self):
-        from server.handlers.execution import _inline_discovery_docs
+        from server.preflight.helpers import inline_discovery_docs as _inline_discovery_docs
 
         api_idx = _FakeAPIIndex(entities={"SegmentOperations": SEG_OPS_ENTITY})
         # Caller passes the accessor form; the helper should still resolve it.
@@ -162,14 +162,14 @@ class TestIssue20InlineDiscoveryHandler(unittest.TestCase):
         self.assertIn("SegmentOperations", result)
 
     def test_inline_discovery_skips_unknown_entities(self):
-        from server.handlers.execution import _inline_discovery_docs
+        from server.preflight.helpers import inline_discovery_docs as _inline_discovery_docs
 
         api_idx = _FakeAPIIndex(entities={})
         result = _inline_discovery_docs(["DoesNotExistOperations"], api_idx)
         self.assertEqual(result, {})
 
     def test_inline_discovery_handles_none_api_index(self):
-        from server.handlers.execution import _inline_discovery_docs
+        from server.preflight.helpers import inline_discovery_docs as _inline_discovery_docs
 
         result = _inline_discovery_docs(["SegmentOperations"], None)
         self.assertEqual(result, {})

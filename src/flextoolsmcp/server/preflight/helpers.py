@@ -37,9 +37,9 @@ def inline_entity_forms(name: str) -> Set[str]:
 
 
 def names_covered_by_inline(names: List[str], inline: Dict[str, Any]) -> List[str]:
-    """The subset of ``names`` whose docs ``_inline_discovery_docs`` returned.
+    """The subset of ``names`` whose docs ``inline_discovery_docs`` returned.
 
-    ``_inline_discovery_docs`` keys its result by the name it found in the
+    ``inline_discovery_docs`` keys its result by the name it found in the
     index, which may be the swapped accessor/ops-class form of the requested
     name, so match on both spellings.
     """
@@ -86,7 +86,7 @@ def api_discovery_required_copy(
     with a misleading "No APIs discovered yet" unless we name the auto-grants.
 
     ``inlined_entities`` (issue #340): the entities whose docs were inlined and
-    recorded as discovered by ``_record_inline_discovery``. When present the
+    recorded as discovered by ``session_updates.record_inline_discovery``. When present the
     copy names them and says a resubmit now passes this gate; an
     auto-discovered entity they cover is no longer listed as pending.
     """

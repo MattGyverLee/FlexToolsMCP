@@ -51,6 +51,16 @@ sorted position, not the top). Changes without an issue go under Other.
 - **`flextools_resolve_property` success envelope carries `status` (#480)**: all
   three success returns (kclsid short-circuit, not found, found) now include
   `status: "ok"` as TOOL-CONTRACT 1.0 guarantees.
+- **One shared preflight module; `validate_only` "would auto-fix" notes
+  (#485, #486, #487, #488, #489, #490, #491, #492)**: a read-only
+  `validate_only` pass now says when the real read-only run would auto-fix the
+  code: the casting or `invalid_api_chain` check passes with a `would auto-fix:
+  ...` note in `checks[]` (documented in `docs/TOOL-CONTRACT.md`). Auto-fix
+  applies to read-only runs only: a `write_enabled=true` run is rejected until
+  the source is edited, and the auto-fix note now says so. Internally the gate
+  chain lives in one preflight module (`server/preflight`, ADR-0001) shared by
+  `run_module`, `validate_only` and the evals runner, replacing three
+  hand-kept copies; the old copies and re-exports are removed.
 
 ### Added
 

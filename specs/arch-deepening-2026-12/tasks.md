@@ -753,6 +753,9 @@ agenda items are in CAMPAIGN.md under "Per-candidate scope", lines marked
 Campaign-filed issues the user triaged. Off the write path (test / docs
 only): gates are the mock suite + lex-qc (+ `/code-review` for code), then
 lex-lead approval. No live gate unless a change reaches src write code.
+D0 (grill / design-it-twice / Gate-log row) does NOT apply to T200-T202:
+they are user-triaged ready-for-agent follow-ups of already-gated items
+(precedent: #482 and #492 were dispatched without their own grill).
 
 - [ ] T200 #496 docs(contract): document the two non-ok success statuses in
       docs/TOOL-CONTRACT.md (split from #483). Docs-only, one file: fast-path

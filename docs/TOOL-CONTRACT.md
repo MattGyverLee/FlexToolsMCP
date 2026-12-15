@@ -100,6 +100,24 @@ The nested `error` object contains the same fields as the flat shape under
 a different key (`code` instead of `error_code`). It exists only for
 callers written before the flat shape was introduced.
 
+### MCP result flags (issue #498)
+
+`flextools_run_module`, `flextools_search_by_capability` and
+`flextools_get_object_api` advertise an `outputSchema`. Their results arrive in
+one of two forms; the JSON text body is present and complete in both:
+
+| Result | `isError` | `structuredContent` |
+|---|---|---|
+| Success, including `validate_only` (`status: "validated"` or `"validation_failed"`) | `false` | same object as the text body |
+| Error envelope (rejection or runtime failure) | `true` | absent |
+
+`validation_failed` is a successful answer to "would this go green?", so it is
+not flagged as an error. A success payload that does not match the advertised
+schema is a server bug: it is also sent with `isError: true`, so the client
+keeps the body, and is logged as `[OFF-SCHEMA]`. Read `status` in the body to
+tell whether the call succeeded. Other tools advertise no `outputSchema` and
+return their error envelopes without `isError`.
+
 ---
 
 ## validate_only `checks[]` notes

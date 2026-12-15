@@ -11,7 +11,8 @@ flextools_search_by_capability, flextools_get_object_api):
   FINAL text payload, and the text payload is byte-identical to what the
   handler/call_tool produced (golden comparison, success AND error).
 - Error payloads (status="error" / error_code present) attach NO
-  structuredContent.
+  structuredContent and are flagged is_error, so clients keep the body
+  (issue #498).
 - Client-side conformance: the emitted structuredContent validates
   against the advertised outputSchema the way the mcp 2.x SDK client
   does (ClientSession.validate_tool_result: hard-fail when structured
@@ -93,8 +94,11 @@ def _client_validate(name, output_schema, result):
     (mcp/client/session.py in mcp 2.3.0: a tool with an output schema MUST
     return structured content, and that content is jsonschema-validated
     with a validator built by validator_for + an empty referencing
-    Registry; any mismatch raises and the client hard-fails the call.)
+    Registry; any mismatch raises and the client hard-fails the call.
+    ClientSession.call_tool skips all of this when ``is_error`` is set.)
     """
+    if result.is_error:
+        return
     from jsonschema import exceptions as jsonschema_exceptions
     from jsonschema.validators import validator_for
     from referencing import Registry
@@ -166,6 +170,8 @@ class TestGoldenByteIdentity:
 
         assert result.content[0].text == golden_text
         assert result.structured_content is None
+        # Issue #498: without the flag, the client discards this body.
+        assert result.is_error
 
     def test_noncanonical_text_bytes_preserved_verbatim(self):
         # A payload whose text is NOT json.dumps(indent=2) output: if the
@@ -200,6 +206,7 @@ class TestGoldenByteIdentity:
         content = json_response(payload)
         result = _run_adapter("flextools_list_projects", content)
         assert result.structured_content is None
+        assert not result.is_error
         assert result.content[0].text == content[0].text
 
 
@@ -237,16 +244,13 @@ class TestClientConformance:
 
 
 # ---------------------------------------------------------------------------
-# Cycle-2 QC P0: off-schema SUCCESS payloads must attach NOTHING.
+# Issue #498: every result of an advertising tool must survive the client.
 #
-# run_module's validate_only mode (issue #49) returns status "validated" /
-# "validation_failed" with no error_code -- a success-shaped payload the
-# advertised RunModuleSuccess schema rejects (status is Literal["ok",
-# "error"]). Before the fix, derive_structured_content attached it anyway
-# and a spec-compliant client hard-failed an otherwise successful call.
-# The fix validates the derived dict against the advertised outputSchema
-# inside derive_structured_content and attaches nothing on mismatch; the
-# derivation is also fully exception-safe (it must never fail a call).
+# A client discards the WHOLE body of a non-error result that lacks
+# structuredContent ("has an output schema but did not return structured
+# content"). So each payload either attaches schema-valid structuredContent
+# (success, and validate_only's "validated" / "validation_failed") or is
+# flagged is_error (errors, and any off-schema success payload).
 # ---------------------------------------------------------------------------
 
 
@@ -270,7 +274,16 @@ def _real_validate_only_content(monkeypatch, tmp_path, code):
     return asyncio.run(execution_mod.handle_run_module(args))
 
 
-class TestOffSchemaSuccessPayloadsAttachNothing:
+def _assert_client_sees_body(name, content):
+    """The client accepts the result, and its text is the handler's text."""
+    tools = {t.name: t for t in asyncio.run(_get_srv().list_tools())}
+    result = _run_adapter(name, content)
+    _client_validate(name, tools[name].output_schema, result)
+    assert result.content[0].text == content[0].text
+    return result
+
+
+class TestEveryReturnPathReachesTheClient:
     @pytest.mark.parametrize(
         "code,expected_status",
         [
@@ -280,43 +293,96 @@ class TestOffSchemaSuccessPayloadsAttachNothing:
             ("d = ILexDb(project)\nx = d.EntriesOC\n", "validation_failed"),
         ],
     )
-    def test_real_validate_only_payload_attaches_no_structured_content(
+    def test_real_validate_only_payload_attaches_structured_content(
         self, monkeypatch, tmp_path, code, expected_status
     ):
         content = _real_validate_only_content(monkeypatch, tmp_path, code)
         payload = json.loads(content[0].text)
-        # The fixture really is the P0 shape: a non-error status the
-        # advertised schema does not admit, and no error_code key.
         assert payload["status"] == expected_status
-        assert "error_code" not in payload
 
-        srv = _get_srv()
-        tools = {t.name: t for t in asyncio.run(srv.list_tools())}
-        schema = tools["flextools_run_module"].output_schema
-        # ...and it genuinely fails the advertised schema (the client trap).
-        from jsonschema.validators import validator_for
-        from referencing import Registry
+        result = _assert_client_sees_body("flextools_run_module", content)
+        # A failed validation is a successful answer, not a tool error.
+        assert not result.is_error
+        assert result.structured_content == payload
 
-        validator = validator_for(schema)(schema, registry=Registry())
-        assert list(validator.iter_errors(payload)), (
-            "fixture no longer off-schema -- this test has gone vacuous"
-        )
+    @pytest.mark.parametrize(
+        "code,write_enabled,runner,expected_code",
+        [
+            # The original report: SetDisabled with no modifyAllowed guard.
+            (
+                "for rule in project.PhonRules.GetAll():\n"
+                "    project.PhonRules.SetDisabled(rule, True)\n",
+                True, None, "unprotected_writes",
+            ),
+            ("x = (\n", False, None, "syntax_error"),
+            (
+                "if modifyAllowed:\n"
+                "    for rule in project.PhonRules.GetAll():\n"
+                "        project.PhonRules.SetDisabled(rule, True)\n",
+                True, None, "confirmation_required",
+            ),
+            # Runtime failure: status "error", no error_code on the payload.
+            ("x = 1\n", False,
+             {"success": False, "error": "boom", "messages": []}, None),
+        ],
+    )
+    def test_real_run_module_failures_are_is_error(
+        self, monkeypatch, tmp_path, code, write_enabled, runner, expected_code
+    ):
+        from test_issue49_validate_only import _stub_agreement_env
 
-        result = _run_adapter("flextools_run_module", content)
-        assert result.structured_content is None
-        # Text payload untouched, byte for byte.
-        assert result.content[0].text == content[0].text
+        from flextoolsmcp.server.handlers import execution as execution_mod
 
-    def test_payload_failing_advertised_schema_attaches_nothing(self):
+        _stub_agreement_env(monkeypatch, tmp_path)
+        if runner is not None:
+            async def _fake_run(path, timeout_seconds=None):
+                return {
+                    "stdout": "===FLEXTOOLS_RESULT_JSON===\n" + json.dumps(runner),
+                    "stderr": "", "timeout": False, "returncode": 1,
+                }
+            monkeypatch.setattr(execution_mod, "run_script_async", _fake_run)
+        content = asyncio.run(execution_mod.handle_run_module({
+            "code": code,
+            "project_name": "TestProj",
+            "write_enabled": write_enabled,
+            "skip_api_check": True,
+            "skip_module_check": True,
+        }))
+        payload = json.loads(content[0].text)
+        assert payload["status"] == "error", payload
+        assert payload.get("error_code") == expected_code, payload
+
+        result = _assert_client_sees_body("flextools_run_module", content)
+        assert result.is_error
+
+    @pytest.mark.parametrize("extra", [
+        {"backup": {"created": True, "path": "C:/b/x.fwdata", "skipped_reason": None}},
+        {"executed": False, "discovery_redirect": {"needs_resubmit": True}},
+    ], ids=["first_write_backup", "discovery_redirect"])
+    def test_success_with_extra_blocks_attaches(self, extra):
+        payload = {**_success_payloads()["flextools_run_module"], **extra}
+        result = _assert_client_sees_body(
+            "flextools_run_module", json_response(payload))
+        assert not result.is_error
+        assert result.structured_content == payload
+
+    def test_payload_failing_advertised_schema_is_error_and_logged(self, monkeypatch):
         # A batch-1 success payload mutated off-schema (here: a required
-        # key's value no longer matches the advertised model) must degrade
-        # to text-only, never attach off-schema structuredContent.
+        # key's value no longer matches the advertised model) must never
+        # attach off-schema structuredContent. It is flagged is_error so the
+        # body still reaches the client, and the drift is logged.
         payload = dict(_success_payloads()["flextools_get_object_api"])
         payload["found"] = "not-a-bool"
-        content = json_response(payload)
-        result = _run_adapter("flextools_get_object_api", content)
+        warnings = []
+        monkeypatch.setattr(
+            _get_srv(), "get_operations_logger",
+            lambda: SimpleNamespace(warning=warnings.append))
+        result = _assert_client_sees_body(
+            "flextools_get_object_api", json_response(payload))
+        assert result.is_error
         assert result.structured_content is None
-        assert result.content[0].text == content[0].text
+        assert len(warnings) == 1 and "[OFF-SCHEMA]" in warnings[0]
+        assert "found" in warnings[0]
 
     def test_derive_never_raises_on_malformed_content(self):
         # Cycle-2 QC P2: content[0] was indexed before any type check, so

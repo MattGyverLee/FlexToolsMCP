@@ -17,7 +17,7 @@ batch-1 tools -- `flextools_run_module`, `flextools_search_by_capability`,
 `flextools_get_object_api` -- and the adapter derives `structuredContent` from
 the final text payload, validating it against the advertised schema before
 attaching it (a payload that does not validate, including every error
-payload, is returned text-only). Text payload bytes are unchanged, guarded by
+payload, is returned text-only and flagged `isError`, #498). Text payload bytes are unchanged, guarded by
 golden-compare tests; `tests/test_structured_output.py` asserts the three
 tools advertise a schema and that real responses validate against it.
 

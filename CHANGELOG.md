@@ -61,6 +61,13 @@ sorted position, not the top). Changes without an issue go under Other.
   chain lives in one preflight module (`server/preflight`, ADR-0001) shared by
   `run_module`, `validate_only` and the evals runner, replacing three
   hand-kept copies; the old copies and re-exports are removed.
+- **Errors no longer masked by "has an output schema but did not return
+  structured content" (#498)**: error results from `flextools_run_module`,
+  `flextools_search_by_capability` and `flextools_get_object_api` are now
+  flagged `isError`, so clients show the real rejection or exception instead
+  of discarding the body. `validate_only` results (`validated` /
+  `validation_failed`) are now part of the advertised `outputSchema` and
+  return `structuredContent`. The text payloads are unchanged.
 
 ### Added
 

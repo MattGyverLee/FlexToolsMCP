@@ -100,9 +100,15 @@ class BaseEnvelope(BaseModel):
 # ---------------------------------------------------------------------------
 
 class RunModuleSuccess(BaseEnvelope):
-    """Successful run_module response envelope."""
+    """Successful run_module response envelope.
+
+    ``validated`` / ``validation_failed`` are validate_only's verdicts
+    (issue #49). Both are successful answers to "would this go green?", so
+    the advertised outputSchema must admit them (issue #498).
+    """
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
-    status: Literal["ok", "error"] = Field(alias=KEY_STATUS, default="ok")
+    status: Literal["ok", "error", "validated", "validation_failed"] = Field(
+        alias=KEY_STATUS, default="ok")
     # Issue #46: auto-fix fields (None when no auto-fix was applied)
     auto_fixes_applied: Optional[list] = Field(
         alias=KEY_AUTO_FIXES_APPLIED, default=None,

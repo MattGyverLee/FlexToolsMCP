@@ -907,18 +907,18 @@ def derive_structured_content(name: str, content: Any) -> Optional[Dict[str, Any
     non-dict payloads, and error payloads (``status == "error"`` or an
     ``error_code`` key): the advertised Success schemas describe success
     payloads only, and an error payload validated against one is the
-    Phase-2 trap ruling R2 calls out.
+    Phase-2 trap ruling R2 calls out. The call adapter turns a None for a
+    batch-1 tool into ``is_error=True`` (issue #498): clients skip the
+    output-schema check on error results, whereas a non-error result
+    without structuredContent is discarded, body and all.
 
     Cycle-2 QC P0 (#369): the derived dict is validated against the tool's
     advertised outputSchema (the output_model's ``model_json_schema``, the
     same schema ``list_tools`` advertises) before it is attached, using
     the same validator construction a spec-compliant client uses
-    (``ClientSession.validate_tool_result``). A payload that fails --
-    e.g. run_module's validate_only mode, whose status is ``"validated"``
-    / ``"validation_failed"`` rather than the schema's ``"ok"``/``"error"``
-    -- attaches NOTHING: off-schema structuredContent hard-fails an
-    otherwise successful call on such clients, while a text-only result
-    is the pre-Phase-2 wire shape every client already handles.
+    (``ClientSession.validate_tool_result``). A payload that fails attaches
+    NOTHING, and the mismatch is logged at WARNING: it is a model/handler
+    drift bug, not a normal path.
 
     Fully exception-safe: derivation must never fail a tool call, so any
     surprise (malformed content objects, schema/validator errors) returns
@@ -949,7 +949,15 @@ def derive_structured_content(name: str, content: Any) -> Optional[Dict[str, Any
             validator_cls = validator_for(schema)
             validator_cls.check_schema(schema)
             validator = validator_cls(schema, registry=Registry())
-            if next(validator.iter_errors(parsed), None) is not None:
+            mismatch = next(validator.iter_errors(parsed), None)
+            if mismatch is not None:
+                operations_logger = get_operations_logger()
+                if operations_logger:
+                    operations_logger.warning(
+                        f"[OFF-SCHEMA] {name}: success payload does not match "
+                        f"the advertised outputSchema at "
+                        f"{list(mismatch.absolute_path)}: {mismatch.message[:300]}"
+                    )
                 return None
         except Exception:
             return None
@@ -1432,12 +1440,19 @@ def make_call_tool_handler(
         # _session_note rewrite inside call_tool). The content list is
         # passed through untouched -- text bytes are byte-identical to the
         # pre-Phase-2 wire shape. Error payloads attach nothing.
+        # Issue #498: a batch-1 tool advertises outputSchema, so a result
+        # without structuredContent MUST be flagged is_error -- otherwise
+        # clients replace the whole body with "has an output schema but did
+        # not return structured content", hiding the real error. The same
+        # flag is the safety net for an off-schema success payload.
         structured = derive_structured_content(name, content)
         if structured is not None:
             return CallToolResult(
                 content=list(content), structuredContent=structured
             )
-        return CallToolResult(content=list(content))
+        return CallToolResult(
+            content=list(content), is_error=name in STRUCTURED_OUTPUT_TOOLS
+        )
 
     return _on_call_tool
 

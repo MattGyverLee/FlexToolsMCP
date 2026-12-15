@@ -13,6 +13,7 @@ header for why.
 from __future__ import annotations
 
 import os
+import threading
 import time
 from typing import Any, Optional
 
@@ -31,6 +32,46 @@ from .worker_backend import (
 from .worker_protocol import (
     _log,
 )
+
+
+#: How long closing the read-only project may take before the worker exits.
+#: A normal close takes about 3 s, plus any wait for other processes' turns.
+#: This does not limit parsing: the project is closed only once no run is open.
+CLOSE_TIMEOUT_SECONDS = 60.0
+CLOSE_TIMEOUT_EXIT_CODE = 3
+
+
+def _exit_hung_close() -> None:
+    """Watchdog: end a worker whose CloseProject() never returned.
+
+    `LcmCache.Dispose` takes SIL's MACHINE-WIDE writing-system mutex. A close
+    that hangs holding it blocks every other OpenProject/CloseProject on the
+    computer, whatever the project (seen 2026-12-15: 38 minutes, 66 timed-out
+    run_module calls). A blocked .NET call cannot be interrupted from Python,
+    but process exit frees the mutex. Nothing can be lost: this backend only
+    ever opens with writeEnabled=False. The server starts a fresh worker on
+    the next request.
+    """
+    _log(
+        f"CloseProject did not return within {CLOSE_TIMEOUT_SECONDS:g}s; "
+        "exiting so the global writing-system mutex is freed."
+    )
+    os._exit(CLOSE_TIMEOUT_EXIT_CODE)
+
+
+def _clear_stale_ws_mutex() -> None:
+    """Clear a writing-system mutex left by a process that died holding it.
+
+    Same step run_module's runner takes (#302); without it OpenProject fails
+    with AbandonedMutexException. A mutex held by a live process is left alone.
+    """
+    try:
+        from ..handlers.teardown_recovery import clear_stale_ws_mutex
+
+        if clear_stale_ws_mutex().get("cleared"):
+            _log("cleared a stale (abandoned) global writing-system mutex.")
+    except Exception as exc:  # noqa: BLE001
+        _log(f"stale mutex check failed: {type(exc).__name__}: {exc}")
 
 
 def headless_ui_kwargs(flex_project_class: Any) -> dict[str, Any]:
@@ -237,6 +278,7 @@ class _RealBackend(_ParseBackend):
 
         FLExInitialize()
         self._initialized = True
+        _clear_stale_ws_mutex()
 
         project = FLExProject()
         if _openproject_accepts_ui:
@@ -292,10 +334,15 @@ class _RealBackend(_ParseBackend):
         self._occurrence = None
         project, self._project = self._project, None
         if project is not None:
+            watchdog = threading.Timer(CLOSE_TIMEOUT_SECONDS, _exit_hung_close)
+            watchdog.daemon = True
+            watchdog.start()
             try:
                 project.CloseProject()
             except Exception as exc:  # noqa: BLE001
                 _log(f"CloseProject failed: {type(exc).__name__}: {exc}")
+            finally:
+                watchdog.cancel()
         if self._initialized:
             self._initialized = False
             try:

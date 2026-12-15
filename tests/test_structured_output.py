@@ -384,6 +384,19 @@ class TestEveryReturnPathReachesTheClient:
         assert len(warnings) == 1 and "[OFF-SCHEMA]" in warnings[0]
         assert "found" in warnings[0]
 
+    def test_broken_schema_check_is_logged(self, monkeypatch):
+        # e.g. `referencing` not installed: every success would turn is_error.
+        warnings = []
+        monkeypatch.setattr(
+            _get_srv(), "get_operations_logger",
+            lambda: SimpleNamespace(warning=warnings.append))
+        monkeypatch.setitem(sys.modules, "referencing", None)
+        result = _run_adapter(
+            "flextools_run_module",
+            json_response(_success_payloads()["flextools_run_module"]))
+        assert result.is_error
+        assert len(warnings) == 1 and "[SCHEMA-CHECK FAILED]" in warnings[0]
+
     def test_derive_never_raises_on_malformed_content(self):
         # Cycle-2 QC P2: content[0] was indexed before any type check, so
         # dict/int content raised out of the derivation seam. Derivation

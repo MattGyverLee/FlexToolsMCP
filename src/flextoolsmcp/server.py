@@ -959,7 +959,13 @@ def derive_structured_content(name: str, content: Any) -> Optional[Dict[str, Any
                         f"{list(mismatch.absolute_path)}: {mismatch.message[:300]}"
                     )
                 return None
-        except Exception:
+        except Exception as exc:
+            # The adapter flags this result is_error, so never do it silently.
+            operations_logger = get_operations_logger()
+            if operations_logger:
+                operations_logger.warning(
+                    f"[SCHEMA-CHECK FAILED] {name}: {type(exc).__name__}: {exc}"
+                )
             return None
         return parsed
     except Exception:

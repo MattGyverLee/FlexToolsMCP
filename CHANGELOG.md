@@ -68,6 +68,11 @@ sorted position, not the top). Changes without an issue go under Other.
   of discarding the body. `validate_only` results (`validated` /
   `validation_failed`) are now part of the advertised `outputSchema` and
   return `structuredContent`. The text payloads are unchanged.
+- **A hung parse worker no longer blocks every project on the machine**: a
+  read-only parse worker that cannot close its project within 60 seconds now
+  exits, freeing SIL's machine-wide writing-system lock. Previously it held
+  the lock indefinitely and every `flextools_run_module` and parse call timed
+  out. Workers also clear a lock left by a dead process before opening.
 
 ### Added
 

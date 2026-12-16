@@ -115,6 +115,10 @@ class ParseWorker:
         #: Runs already told the active engine changed under them. Reported
         #: once per run: the warning is about the run, not about each word.
         self._engine_change_reported: set[str] = set()
+        #: Runs already told that the project changed after it was opened.
+        self._project_change_reported: set[str] = set()
+        #: Runs whose "unknown" read was already logged (log once per run).
+        self._project_change_unknown_logged: set[str] = set()
         #: The load-error baseline of this worker's most recent grammar load,
         #: and the runs it has been sent to (FR-023). ONE held grammar, so
         #: ONE current baseline: an interleaving word uses the same grammar
@@ -644,6 +648,12 @@ class ParseWorker:
         # for a word carrying `engine_at_submission` (see `_before_parse`).
         self._ensure_project_open()
 
+        # Before the word is parsed and BEFORE its result is emitted: the
+        # server applies a run message at once but a result a tick later, and
+        # drops the run's listener when the run ends. A warning sent after
+        # the result of a one-word run would be lost.
+        self._observe_project_change(word.run_id)
+
         try:
             load_started = self._before_parse(word, meta)
         except Exception as exc:  # noqa: BLE001 -- marshalled, see below
@@ -761,6 +771,31 @@ class ParseWorker:
                 "engine_now": engine_now,
             }
         )
+
+    def _observe_project_change(self, run_id: str) -> None:
+        """Tell a run, once, that the project changed after this worker opened it.
+
+        Checked at every word boundary, reported at most once per run. The
+        read is True / False / None: only True is reported. "Unknown" is
+        logged (once per run) and NEVER reported as unchanged, and nothing
+        here can fail or delay a parse: it never raises.
+        """
+        if run_id in self._project_change_reported:
+            return
+        try:
+            changed = self._backend.project_changed()
+        except Exception as exc:  # noqa: BLE001 -- a report, not a gate
+            _log(f"project-change check failed: {type(exc).__name__}: {exc}")
+            return
+        if changed is None:
+            if run_id not in self._project_change_unknown_logged:
+                self._project_change_unknown_logged.add(run_id)
+                _log("project-change check: unknown (the read failed or was torn).")
+            return
+        if not changed:
+            return
+        self._project_change_reported.add(run_id)
+        self._emit({"type": "project_changed", "run_id": run_id})
 
     def _answer_filing_gate(self, message: dict[str, Any]) -> None:
         """The refuse-to-file gate's inputs (CP4 FR-020..FR-023, FR-039).

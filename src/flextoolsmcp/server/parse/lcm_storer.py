@@ -42,3 +42,92 @@ def storer_type_name(cache: Any) -> Optional[str]:
         return name or None
     except Exception:  # noqa: BLE001 -- unknown, never a guess
         return None
+
+
+# ---------------------------------------------------------------------------
+# The commit log (sharing ON): has the project changed since this peer last saw it?
+# ---------------------------------------------------------------------------
+
+
+class CommitState:
+    """Two generation counters read from the shared commit log."""
+
+    __slots__ = ("current_generation", "own_generation")
+
+    def __init__(self, current_generation: int, own_generation: int) -> None:
+        self.current_generation = current_generation
+        self.own_generation = own_generation
+
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, CommitState)
+            and self.current_generation == other.current_generation
+            and self.own_generation == other.own_generation
+        )
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        return (f"CommitState(current={self.current_generation}, "
+                f"own={self.own_generation})")
+
+
+def _read_commit_state_once(cache: Any) -> CommitState:
+    """One reflection read of the commit-log metadata. Raises on any failure.
+
+    Same reads as `tests/live_support/detach_probe.py::_storer_state`:
+    `m_peerID` and `m_commitLogMetadata` on the storer, then the static
+    `GetMetadata(stream)`; `CurrentGeneration` from the metadata and this
+    peer's own `Generation` from `Peers[m_peerID]`. The read does not take
+    the commit-log mutex, so a concurrent commit can tear it; the caller
+    (`read_commit_state`) only trusts two agreeing reads.
+    """
+    import System  # type: ignore[import-not-found]
+
+    storer = _get_storer(cache)
+    if storer is None:
+        raise RuntimeError("no IDataStorer service")
+    t = storer.GetType()
+    bf = System.Reflection.BindingFlags
+    flags = bf.NonPublic | bf.Instance | bf.Public | bf.Static
+    f_peer = t.GetField("m_peerID", flags)
+    f_meta = t.GetField("m_commitLogMetadata", flags)
+    if f_peer is None or f_meta is None:
+        raise RuntimeError("commit-log fields not found")
+    peer = f_peer.GetValue(storer)
+    mapped = f_meta.GetValue(storer)
+    if mapped is None:
+        raise RuntimeError("commit-log metadata is not mapped")
+    stream = mapped.CreateViewStream()
+    try:
+        md = t.GetMethod("GetMetadata", flags).Invoke(None, [stream])
+        mt = md.GetType()
+        current = int(mt.GetField("CurrentGeneration").GetValue(md))
+        peers = mt.GetField("Peers").GetValue(md)
+        entry = peers[peer]
+        own = int(entry.GetType().GetField("Generation").GetValue(entry))
+    finally:
+        stream.Dispose()
+    return CommitState(current, own)
+
+
+def read_commit_state(cache: Any, attempts: int = 3) -> Optional[CommitState]:
+    """The commit-log generations, or None when they cannot be trusted.
+
+    None means "unknown": a failed read, a torn read (two consecutive reads
+    never agreed within `attempts`), or values that cannot be right (negative,
+    or our own Generation ahead of the log's current one). It is never
+    converted into "unchanged" by any caller.
+    """
+    previous: Optional[CommitState] = None
+    for _ in range(max(2, attempts)):
+        try:
+            state = _read_commit_state_once(cache)
+        except Exception:  # noqa: BLE001 -- unknown, never "unchanged"
+            return None
+        if state.current_generation < 0 or state.own_generation < 0:
+            return None
+        if state.own_generation > state.current_generation:
+            return None
+        if previous is not None and state == previous:
+            return state
+        previous = state
+    return None

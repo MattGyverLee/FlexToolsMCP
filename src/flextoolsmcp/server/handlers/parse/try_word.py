@@ -42,6 +42,7 @@ from .filing import (
     _read_refused_during_filing,
 )
 from .summary import (
+    _add_snapshot_warning,
     _failure_rungs,
     _worker_error_response,
 )
@@ -281,6 +282,7 @@ def _overflow_response(
             _grammar_scan_rung(project_name),
         ],
     }
+    _add_snapshot_warning(result, handle)
     return json_response(build_response_with_context(result))
 
 
@@ -360,6 +362,9 @@ def _inline_response(
             result["restricted_to"] = list(restricted_to)
 
     result.update(_level_guidance(level, result))
+    # #500: the project changed after the worker opened it, so this answer
+    # describes it as it was at the open. Additive: present only when true.
+    _add_snapshot_warning(result, handle)
     return result
 
 

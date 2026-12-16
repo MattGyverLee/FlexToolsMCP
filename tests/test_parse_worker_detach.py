@@ -148,6 +148,7 @@ def fake_flexicon(monkeypatch):
     mod.FLExProject = _FakeProject
     monkeypatch.setitem(sys.modules, "flexicon", mod)
     monkeypatch.setattr(wrb, "_clear_stale_ws_mutex", lambda: None)
+    monkeypatch.setattr(wrb, "stat_fwdata", lambda name: None)
     return mod
 
 
@@ -171,7 +172,9 @@ def test_open_on_a_plain_project_is_unchanged(fake_flexicon, seams):
     assert _FakeProject.opened == [("P", False)]
     assert _FakeProject.closed == []
     assert backend._detached is False
-    assert seams.calls == ["type"]
+    # Only the two backend-type reads (one noted by open(), one by the helper):
+    # no unsaved-changes read, no timer stop, no unlock.
+    assert seams.calls == ["type", "type"]
 
 
 def test_unlock_failure_closes_and_reopens_without_detaching(fake_flexicon, seams):
@@ -189,7 +192,7 @@ def test_unlock_failure_closes_and_reopens_without_detaching(fake_flexicon, seam
 def test_open_with_detach_false_skips_the_helper(fake_flexicon, seams):
     backend = wrb._RealBackend("P")
     backend.open(detach=False)
-    assert seams.calls == []
+    assert seams.calls == ["type"]  # the type is noted for the change check only
     assert backend._detached is False
 
 

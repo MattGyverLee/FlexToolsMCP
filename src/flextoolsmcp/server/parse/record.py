@@ -404,6 +404,10 @@ class RunMeta:
     #: A WARNING, never a refusal (FR-024): the active parser changed while
     #: the run was going.
     engine_changed_midjob: bool = False
+    #: A WARNING, never a refusal (#500): the project changed after the worker
+    #: opened it, so the run's results describe it as it was at the open.
+    #: Applies to every run, single word or batch.
+    project_changed_since_open: bool = False
     #: Captured at this server's own grammar load, keyed to the fingerprint
     #: and stored BESIDE it, never inside it (FR-023, D-3).
     #:

@@ -48,6 +48,7 @@ from .sandbox_checks import (
     _sandbox_role,
 )
 from .summary import (
+    _add_snapshot_warning,
     _batch_block,
     _result_summary,
     _status_next_step,
@@ -293,6 +294,9 @@ async def handle_flextools_parse_status(args: dict) -> List[TextContent]:
     # CP3: a batch's fingerprint, engine, counters and warnings. Empty for a
     # single-word run, so CP2b's response is unchanged.
     result.update(_batch_block(handle))
+    # #500: a single-word run (a try_word that outlived its grace window) reads
+    # its snapshot warning here; a batch already carries it in the block above.
+    _add_snapshot_warning(result, handle)
     if handle.interleaved_by:
         # FR-026: progress that has paused says why, rather than stalling.
         result["progress_note"] = (

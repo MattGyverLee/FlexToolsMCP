@@ -14,7 +14,7 @@ Design: [design.md](design.md). Refs #499. Reports go in `reviews/`.
 - [x] T007 Fix its findings; add the D4 clear rule and the mutex wait
 - [x] T008 Live probe: #500 reproduced; detach confirmed in both modes
 - [x] T009 Domain check of detach and of the D4 clear rule
-- [ ] T083 Mutex and section names from the on-disk `.fwdata` stem (D1); stale comments
+- [ ] T083 On-disk spelling for mutex and section names, and for every opener (D1)
 - [ ] T084 See the section name on a live process; permanent live test (D4)
 - [ ] T085 Live: does a detached reader's close undo another process's writing-system
   edit? (D2)

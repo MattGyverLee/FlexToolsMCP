@@ -57,9 +57,10 @@ of any kind fails (docs/SHARED-MODE.md).
   hold the turn. Writes (run_module, filing) stop with `project_busy`, reason
   `queue_error`, nothing executed. Reads, parse runs included, go ahead with a
   warning: that is what they do today, and a read cannot damage anything.
-- Mutex and section names come from the on-disk `.fwdata` stem, never from the
-  caller's spelling. Windows object names are case-sensitive, so `sena 3` would miss
-  `Sena 3_Mutex`.
+- Mutex and section names use the on-disk spelling of the `.fwdata` stem, and every
+  opener of ours passes that same spelling to `OpenProject`. LCM builds its names from
+  the spelling it is given, and Windows object names are case-sensitive: an open as
+  `sena 3` would succeed but never meet FLEx's `Sena 3_Mutex`.
 - With `max_wait=None`, a waiter behind two frozen tickets is told so (`stalled`, after
   60 s of a free turn). It never skips two. Built with its first caller (T022).
 - `FLEXTOOLSMCP_PROJECT_QUEUE=off` disables it.
@@ -140,10 +141,11 @@ FLEx and other programs alike, and a run still never mixes two grammars. Workers
 close when no run is open (#223); a detached worker must never be kept open idle.
 run_module reads are bounded by `timeout_seconds` and are not watched.
 
-**Snapshot results say so.** The size and time of `.fwdata` are noted just BEFORE the open
-(a false alarm is possible, a miss is not). If they differ later, the result warns that
-the project changed and that the result describes it as it was at the open. This matters
-most for a single word checked during a batch, right after an edit meant to fix it.
+**Snapshot results say so.** If the project changed after the open, the result warns, and
+says it describes the project as it was at the open. Sharing ON: compare the log's
+`CurrentGeneration` with our own peer's `Generation`, because an edit can reach `.fwdata`
+10 s late or more. Sharing OFF: compare the size and time of `.fwdata` with those noted
+just before the open. A failed read means "unknown", never "unchanged". This matters most for a single word checked during a batch, right after an edit meant to fix it.
 
 **Writing systems.** Closing calls `WritingSystemManager.Save()`. Cycle 2 saw no file
 change, but nobody had edited a writing system while the reader was attached, so
@@ -308,7 +310,10 @@ therefore mostly FLEx's. Detached, there is no lock file:
 - a change of active parser during a batch is no longer noticed.
 
 **Not covered:** run_module and scan READS killed at their timeout (CP2, T015); a WRITE
-killed while Master; a log filled during one parse (CP3, T027).
+killed while Master; a log filled during one parse (CP3, T027). Today the read worker's own
+timer keeps the log short, so the last is a new, rare risk. T082 measures log bytes per
+edit and per filed word. If a realistic filing run or import would use more than 10% of
+the log, T027 moves into CP1b.
 
 Branch route: built here as commits that touch no queue file and apply cleanly to
 origin/main. If the user agrees they are cherry-picked to main and this branch merges main;

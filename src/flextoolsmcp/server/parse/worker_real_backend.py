@@ -17,6 +17,7 @@ import threading
 import time
 from typing import Any, Optional
 
+from .lcm_storer import SHARED_STORER_NAME, storer_type_name
 from .worker_analysis import (
     _as_text,
     _clr_list,
@@ -48,9 +49,16 @@ def _exit_hung_close() -> None:
     that hangs holding it blocks every other OpenProject/CloseProject on the
     computer, whatever the project (seen 2026-12-15: 38 minutes, 66 timed-out
     run_module calls). A blocked .NET call cannot be interrupted from Python,
-    but process exit frees the mutex. Nothing can be lost: this backend only
-    ever opens with writeEnabled=False. The server starts a fresh worker on
-    the next request.
+    but process exit frees the mutex. The server starts a fresh worker on the
+    next request.
+
+    WHAT EXITING COSTS. Our own data: nothing, this backend only ever opens
+    with writeEnabled=False. Other processes' edits: nothing is lost ONLY ONCE
+    THE WORKER HAS DETACHED (`detach_from_shared_project`). With project
+    sharing ON and no detach, a worker that opened first is the Master that
+    writes everyone's edits to .fwdata on its idle-save, and a kill before
+    that save loses edits another process already saved (#500). Sharing OFF
+    is not detached, but no other process can have the project open there.
     """
     _log(
         f"CloseProject did not return within {CLOSE_TIMEOUT_SECONDS:g}s; "
@@ -72,6 +80,99 @@ def _clear_stale_ws_mutex() -> None:
             _log("cleared a stale (abandoned) global writing-system mutex.")
     except Exception as exc:  # noqa: BLE001
         _log(f"stale mutex check failed: {type(exc).__name__}: {exc}")
+
+
+#: `detach_from_shared_project` outcomes.
+DETACH_DETACHED = "detached"
+DETACH_NOT_SHARED = "not_shared"
+DETACH_UNKNOWN_BACKEND = "unknown_backend"
+DETACH_UNSAVED_CHANGES = "unsaved_changes"
+DETACH_UNSAVED_UNKNOWN = "unsaved_unknown"
+DETACH_TIMER_FAILED = "stop_timer_failed"
+#: The save timer is stopped but the lock could not be released: the caller
+#: must close and reopen WITHOUT detaching (a stopped timer saves nothing).
+DETACH_UNLOCK_FAILED = "unlock_failed"
+
+
+def _undo_stack_manager(cache: Any) -> Any:
+    """LCM's `IUndoStackManager` service (the owner of the save timer)."""
+    import clr  # type: ignore[import-not-found]
+    from SIL.LCModel import IUndoStackManager  # type: ignore[import-not-found]
+
+    return cache.ServiceLocator.GetService(clr.GetClrType(IUndoStackManager))
+
+
+def _unlock_current_project(cache: Any) -> None:
+    """Release the project lock and Master role held by this process."""
+    from SIL.LCModel.DomainServices import ProjectLockingService  # type: ignore[import-not-found]
+
+    ProjectLockingService.UnlockCurrentProject(cache)
+
+
+def detach_from_shared_project(cache: Any, log: Any = _log) -> str:
+    """Let go of a shared project after a read-only open, keeping the data in memory.
+
+    WHY (#500). With project sharing ON the first process to open becomes the
+    Master: it alone writes everyone's saved edits to .fwdata, on a timer about
+    every 10 s. A read-only worker that is Master and is killed (the 5 s and
+    60 s close limits) before that save loses edits another process already
+    saved, and can break a live peer's next save. Live-proved in cycle 2
+    (T008): StopSaveTimer() then UnlockCurrentProject(cache) clears the Master
+    role, removes .fwdata.lock, and the cache keeps reading from memory; a
+    later kill loses nothing.
+
+    ONLY when the backend in use is `SharedXMLBackendProvider`. For any other
+    backend, or one that cannot be read, nothing is touched: sharing OFF
+    behaves exactly as before. Order, each step guarded:
+
+      1. unsaved changes in this cache -> do not detach (a read-only open
+         should have none; if it does, they still need the timer);
+      2. StopSaveTimer(); 3. UnlockCurrentProject(cache).
+
+    If step 3 fails AFTER step 2 the timer is stopped and the cache still
+    holds the lock, so the outcome is `DETACH_UNLOCK_FAILED` and the caller
+    must close and reopen without detaching. This function never retries.
+
+    `log` is a callable taking one string, so a runner other than the parse
+    worker can reuse the helper with its own sink. Returns one of the
+    `DETACH_*` outcome strings; never raises.
+    """
+    kind = storer_type_name(cache)
+    if kind is None:
+        log("detach skipped: the project's backend type could not be read; "
+            "leaving the project attached.")
+        return DETACH_UNKNOWN_BACKEND
+    if kind != SHARED_STORER_NAME:
+        return DETACH_NOT_SHARED
+
+    try:
+        manager = _undo_stack_manager(cache)
+        unsaved = bool(manager.HasUnsavedChanges)
+    except Exception as exc:  # noqa: BLE001
+        log(f"detach skipped: unsaved changes could not be read "
+            f"({type(exc).__name__}: {exc}); leaving the project attached.")
+        return DETACH_UNSAVED_UNKNOWN
+    if unsaved:
+        log("detach skipped: this cache has unsaved changes; "
+            "leaving the project attached so they can be saved.")
+        return DETACH_UNSAVED_CHANGES
+
+    try:
+        manager.StopSaveTimer()
+    except Exception as exc:  # noqa: BLE001
+        log(f"detach skipped: StopSaveTimer failed ({type(exc).__name__}: {exc}); "
+            "leaving the project attached.")
+        return DETACH_TIMER_FAILED
+
+    try:
+        _unlock_current_project(cache)
+    except Exception as exc:  # noqa: BLE001
+        log(f"detach failed after the save timer was stopped "
+            f"({type(exc).__name__}: {exc}); the project will be closed and "
+            "reopened without detaching.")
+        return DETACH_UNLOCK_FAILED
+    log("detached from the shared project: save timer stopped, lock released.")
+    return DETACH_DETACHED
 
 
 def headless_ui_kwargs(flex_project_class: Any) -> dict[str, Any]:
@@ -210,6 +311,8 @@ class _RealBackend(_ParseBackend):
         self._initialized = False
         self._grammar_loaded = False
         self._availability_checked = False
+        #: Set by `open()`: did this open end detached (#500)?
+        self._detached = False
 
     # -- lifetime ---------------------------------------------------------
 
@@ -217,7 +320,7 @@ class _RealBackend(_ParseBackend):
         """Is the project currently open (#223)?"""
         return self._project is not None
 
-    def open(self) -> None:
+    def open(self, *, detach: bool = True) -> None:
         """Open the project read-only.
 
         Called at worker startup, AND -- since #223 -- again whenever
@@ -241,6 +344,12 @@ class _RealBackend(_ParseBackend):
         scan seam uses (`handlers/execution.py`), reused rather than
         reinvented -- a generated runner has no WinForms message pump, so a
         dialog with no owner hangs forever (issue #96, flexicon #238).
+
+        DETACH (#500). Right after the open, and only when the project is open
+        through the shared backend, the worker lets go of it
+        (`detach_from_shared_project`) so that killing it can never lose another
+        process's saved edits. `detach=False` skips that; it is used once, by
+        the fallback below, and never by a caller that wants the old behaviour.
         """
         from flexicon import FLExInitialize, FLExProject
 
@@ -300,6 +409,32 @@ class _RealBackend(_ParseBackend):
                 undoable=False,
             )
         self._project = project
+        self._detached = False
+        if not detach:
+            return
+        outcome = detach_from_shared_project(project.project, _log)
+        if outcome == DETACH_UNLOCK_FAILED:
+            # One retry, never a loop: `detach=False` cannot reach this branch.
+            self._close_project()
+            _RealBackend.open(self, detach=False)
+            return
+        self._detached = outcome == DETACH_DETACHED
+
+    def _close_project(self) -> None:
+        """Close the open project under the hung-close watchdog. Never raises."""
+        project, self._project = self._project, None
+        self._detached = False
+        if project is None:
+            return
+        watchdog = threading.Timer(CLOSE_TIMEOUT_SECONDS, _exit_hung_close)
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            project.CloseProject()
+        except Exception as exc:  # noqa: BLE001
+            _log(f"CloseProject failed: {type(exc).__name__}: {exc}")
+        finally:
+            watchdog.cancel()
 
     def release(self) -> None:
         """Close the project and drop the grammar. Safe to call twice.
@@ -332,17 +467,7 @@ class _RealBackend(_ParseBackend):
         self._grammar_loaded = False
         self._wordforms_by_ws = None
         self._occurrence = None
-        project, self._project = self._project, None
-        if project is not None:
-            watchdog = threading.Timer(CLOSE_TIMEOUT_SECONDS, _exit_hung_close)
-            watchdog.daemon = True
-            watchdog.start()
-            try:
-                project.CloseProject()
-            except Exception as exc:  # noqa: BLE001
-                _log(f"CloseProject failed: {type(exc).__name__}: {exc}")
-            finally:
-                watchdog.cancel()
+        self._close_project()
         if self._initialized:
             self._initialized = False
             try:

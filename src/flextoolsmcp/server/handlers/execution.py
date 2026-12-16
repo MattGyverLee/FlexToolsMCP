@@ -237,12 +237,17 @@ def build_effect_check_payload(
     *,
     write_enabled: bool,
     is_mutating_script: bool,
+    uncounted_writes: Sequence[Any] = (),
 ) -> Optional[Dict[str, Any]]:
     """Issue #143: surface silent no-op writes on mutating runs.
 
     When preflight already classified the script as mutating but LCM recorded
     zero undoable actions, attach an advisory ``effect_check`` block so callers
     can distinguish success-with-no-exception from success-with-no-mutation.
+
+    ``uncounted_writes`` are the script's exclusive-only matches (writing-system
+    and custom-field definition changes). LCM keeps those outside the undo
+    stack, so for them a zero count is not evidence of a no-op (issue #502).
     """
     if not write_enabled or not execution_result.get("success"):
         return None
@@ -256,6 +261,25 @@ def build_effect_check_payload(
 
     write_cert = execution_result.get("write_certification") or {}
     performs_writes = write_cert.get("performs_writes")
+
+    if is_mutating_script and count_int == 0 and uncounted_writes:
+        calls = ", ".join(dict.fromkeys(
+            f"{m.call} (line {m.line})" if m.line is not None else m.call
+            for m in uncounted_writes
+        ))
+        return {
+            "signal": "lcm_undoable_action_count",
+            "lcm_undoable_action_count": 0,
+            "verdict": "effect_unconfirmed",
+            "note": (
+                "The effect of this run could not be confirmed. LCM does not "
+                "reliably count writing-system or custom-field definition "
+                f"changes as undoable actions, so a count of zero does not mean "
+                f"nothing happened: {calls}. Read the changed values back before "
+                "re-running. LCM recorded no other change, so check any other "
+                "write in the script too."
+            ),
+        }
 
     if is_mutating_script and count_int == 0:
         return {
@@ -5005,6 +5029,7 @@ MODULE_CODE = {code}
                 execution_result,
                 write_enabled=write_enabled,
                 is_mutating_script=is_mutating_script,
+                uncounted_writes=_exclusive_matches,
             )
             if _effect_check is not None:
                 execution_result["effect_check"] = _effect_check

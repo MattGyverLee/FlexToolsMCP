@@ -3,14 +3,8 @@
   "status": "in_progress",
   "last_cycle": 2,
   "spurts_completed": 0,
-  "tasks_done": [
-    "T001",
-    "T002",
-    "T003",
-    "T004",
-    "T005"
-  ],
-  "next_checkpoint": "CP1 approved, D2 confirmed or on its fallback",
-  "next_entry": "Cycle 2 planned: T008 live probe, T006 QC, T009 domain, then T007 fixes; synthesize their reports.",
+  "tasks_done": ["T001", "T002", "T003", "T004", "T005", "T006", "T007", "T008", "T009"],
+  "next_checkpoint": "CP1 approved; CP1b (#500) approved and proven to apply to origin/main",
+  "next_entry": "Cycle 3 planned: T080, T087, T083 (programmer); then T082, T084, T085 live, T086 and CP1b QC, domain. T081 is the user's decision on main and blocks nothing here.",
   "updated": "2026-12-15"
 }

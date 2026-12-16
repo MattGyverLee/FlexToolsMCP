@@ -1,7 +1,7 @@
 # project-access-queue: design
 
 Issue #499. Branch `project-access-queue`. Written 2026-12-15 (cycle 1), revised
-after cycle 1: D2, D3, D4, D6, question 3.
+after cycle 1 (D2, D3, D4, D6, question 3) and cycle 2 (D1-D6, #500).
 Line numbers are from c74a89a and will drift.
 
 ## Problem
@@ -50,9 +50,18 @@ of any kind fails (docs/SHARED-MODE.md).
   first ticket has not taken a FREE turn for 10 s (frozen process), the next may.
 - Windows uses ctypes. POSIX (smoke tests only) uses `fcntl.flock`.
 - Polling runs off the event loop.
-- If the queue itself fails (directory not writable, API error), the run goes
-  ahead without it, with a warning. The existing in-process write lock stays as
+- If the queue cannot be joined at all (directory not writable, API error), the run
+  goes ahead without it, with a warning. The existing in-process write lock stays as
   the inner lock for writes.
+- If it fails AFTER joining, it retries, then raises `QueueError`: somebody else may
+  hold the turn. Writes (run_module, filing) stop with `project_busy`, reason
+  `queue_error`, nothing executed. Reads, parse runs included, go ahead with a
+  warning: that is what they do today, and a read cannot damage anything.
+- Mutex and section names come from the on-disk `.fwdata` stem, never from the
+  caller's spelling. Windows object names are case-sensitive, so `sena 3` would miss
+  `Sena 3_Mutex`.
+- With `max_wait=None`, a waiter behind two frozen tickets is told so (`stalled`, after
+  60 s of a free turn). It never skips two. Built with its first caller (T022).
 - `FLEXTOOLSMCP_PROJECT_QUEUE=off` disables it.
 
 **Crash release (writes).** The server takes the turn and the runner INHERITS the
@@ -69,10 +78,15 @@ holds it for the whole run.** The same in both sharing modes.
 
 **Detach** means, right after a read-only open:
 
-1. `IUndoStackManager.StopSaveTimer()`
-2. `ProjectLockingService.UnlockCurrentProject(cache)`
+1. Check `IUndoStackManager.HasUnsavedChanges`. If true, do not detach: step 3 would
+   save those changes. Log it.
+2. `IUndoStackManager.StopSaveTimer()`
+3. `ProjectLockingService.UnlockCurrentProject(cache)`
 
-Both are public LCM API that FieldWorks itself calls. LCM has read the whole
+If step 3 fails, the process may still be Master with no save timer, and LCM has no
+public way to restart it. So close the project and open it again without detaching.
+
+All are public LCM API; FieldWorks itself calls 2 and 3. LCM has read the whole
 project into memory by then, so the read carries on from that snapshot.
 
 - Sharing OFF: `.fwdata.lock` is released, so others can open the project.
@@ -81,11 +95,10 @@ project into memory by then, so the read carries on from that snapshot.
   `Commit`, which takes an empty Master slot even with nothing to save
   (`UnitOfWorkService.cs:174-263`, `SharedXMLBackendProvider.cs:419-434`).
 
-**From source only. The cycle 2 live probe (T008) must pass before anything is built
-on it.** Fallback if it fails: sharing ON, reads hold the turn to open and close;
-sharing OFF, open to close, and a parse batch yields between words (the cycle 1
-design, commit 9378085). If detach fails at run time, the same fallback applies,
-without the yields.
+**Confirmed live in cycle 2**, both modes, with a stand-in reader on disposable copies
+(reviews/cycle2-lex-verification.md). Not yet tested: our real worker detaching, real
+FLEx, larger projects. If detach is skipped or fails at run time, a read holds the turn
+to open and close (sharing ON) or open to close (OFF).
 
 | Opener | Holder | Turn held |
 |---|---|---|
@@ -114,7 +127,28 @@ may last hours. Others get `project_busy` AT ONCE, naming the filing run.
 - Overlapping reads each load the whole project: more CPU and memory.
 - Reads wait for a whole write run, not just its open and close. Writes must be
   serialised with each other anyway, and a read during a write could miss its edits.
-- On shared projects an attached reader pins the commit log (default 400 MB).
+- On shared projects a detached reader pins the commit log (409,600,000 bytes). See
+  below.
+
+**Commit log (sharing ON).** While a detached reader is attached, LCM cannot discard
+other processes' changes from the log. When it is full, other processes' saves fail.
+The risk grows with the amount changed, not with time, so there is **no time limit and
+no re-open part-way**. The reader checks `LogLength` at word boundaries. At 50% of the
+log it ends the run early, keeps the results so far, says the project changed too much
+and that the run should be started again, and closes. That covers our own large writes,
+FLEx and other programs alike, and a run still never mixes two grammars. Workers already
+close when no run is open (#223); a detached worker must never be kept open idle.
+run_module reads are bounded by `timeout_seconds` and are not watched.
+
+**Snapshot results say so.** The size and time of `.fwdata` are noted just BEFORE the open
+(a false alarm is possible, a miss is not). If they differ later, the result warns that
+the project changed and that the result describes it as it was at the open. This matters
+most for a single word checked during a batch, right after an edit meant to fix it.
+
+**Writing systems.** Closing calls `WritingSystemManager.Save()`. Cycle 2 saw no file
+change, but nobody had edited a writing system while the reader was attached, so
+lex-domain's concern is untested. Test that live first (T085). Add `AcceptChanges()` only
+if it fails.
 
 **What is serialised, and how it is proven**
 
@@ -153,21 +187,28 @@ FLEx and older servers. Instead the turn holder, before launching or opening,
 checks both mutexes (zero-wait, every 500 ms) until free. Only turn holders
 poll, so at most one poller per project. This wait counts as queue time.
 
-- **Abandoned `<ProjectName>_Mutex` (O1 settled).** Clear it, for reads and writes
-  alike, only when no FieldWorks process is running, any lock holder is dead, and
-  `.fwdata` exists. Otherwise do not open: keep checking until the queue limit, then
-  `project_busy` with reason `lcm_mutex`. A missing `.fwdata` beside a `.bak` is
-  reported as such.
-  - Why reads too: every open may rebuild and save the shared metadata
-    (`SharedXMLBackendProvider.cs:71-118`). With FLEx attached but not Master, that
-    would drop FLEx's peer entry and break its next save.
-  - A detached reader is alive but holds no lock, so it does not stop the clearing.
-    It never commits, and its close only removes its own peer entry, so a metadata
-    reset should not harm it. T009 checks this.
+- **Abandoned `<ProjectName>_Mutex`.** Clear it, for reads and writes alike, only when the
+  shared section `<ProjectName>_CommitLogMetadata` does not exist (no LCM process is
+  attached), any lock holder is dead, and `.fwdata` exists. Otherwise do not open: keep
+  checking until the queue limit, then `project_busy` with reason `lcm_mutex`. A missing
+  `.fwdata` beside a `.bak` is reported as such.
+  - The section check replaces "no FieldWorks process is running", which missed FLExTools
+    and other hosts. **It must be seen working on a live process (T084) before anything
+    uses it.** A wrong name would read as "nobody attached". If T084 fails, our code never
+    clears this mutex.
+  - Why at all: if the dead process left the metadata unreadable, the next open rebuilds
+    it and drops every attached process, whose next save then fails.
+  - **Our own detached readers also block clearing, for now.** The section says that
+    somebody is attached, not who. `project_busy` names our reader, so the user can cancel
+    it. Today such an open fails outright, so this is no worse. CP3 makes parse runs
+    detach for hours, so it adds the exception (T026): clear when the metadata is readable
+    and every attached pid is a registered detached reader of ours, from any session.
 - The machine-wide writing-system mutex is still cleared as today (#302).
 - Checking without permission to clear takes ownership of an abandoned mutex for a
   moment, then Windows marks it abandoned again. Accepted: a waiter gets the same
   "abandoned" answer it would have got anyway.
+- It runs right after the turn is taken, before the access probe and the backup. So a
+  timeout there can never be reported as "changes may have been saved".
 - The check is advisory. Another process can take the mutex between the check
   and the open, and that wait still counts against `timeout_seconds`. With one
   opener per project this is normally seconds.
@@ -182,8 +223,8 @@ poll, so at most one poller per project. This wait counts as queue time.
   write runs, range 0-3600; 0 = do not wait. Writes wait less because an abandoned
   request still runs later (below), and a resubmit would then write twice. Separate from `timeout_seconds`, which starts only at launch.
 - At the limit: `project_busy` (new, 50th code), retryable, nothing executed. It
-  carries the holder, waited seconds, number ahead, reason (`project_turn` or
-  `lcm_mutex`) and next steps.
+  carries the holder, waited seconds, number ahead, reason (`project_turn`,
+  `lcm_mutex` or `queue_error`) and next steps.
 - A result that waited carries `queue: {waited_seconds, ahead_at_start, reason}`,
   timeouts included. One that did not wait is unchanged.
 - While waiting, progress notifications say so, if the client sent a token.
@@ -218,6 +259,8 @@ held while waiting for a turn.**
 7. Filing's confirmed gate takes a short server-held turn for its probe and backup
    only. It releases it before the gate re-check, which needs the read worker. That
    re-check must use a fresh open, not an old snapshot.
+8. A detached worker holds no `.fwdata.lock`, so "our own worker is busy" can no longer
+   be read from that file. Anything that still needs to know must ask the runner.
 
 Order for run_module writes: turn outside, `get_project_write_lock` inside.
 
@@ -239,21 +282,40 @@ queuing outside of Flex." Reads therefore do not hold the turn for the whole run
 
 ## #500: edits that a killed read-only worker could lose
 
-Sharing ON. The mechanism holds in source: a commit by a non-Master reaches only the
-shared log, and the log vanishes with its last handle. One part of the issue is
-wrong. It says a read-only worker writes the log out only at close. The idle-save
-timer should do it about every 10 s, so the exposure should be about the last 10 s
-of other processes' edits, or longer if the timer is starved. T008 measures it.
+**Reproduced in cycle 2**: sharing ON, our reader opened first, another process's edit was
+lost in 6 of 9 early kills, and a third process's next save failed in 2 of 3. The window is
+about 10 s before the kill. Not seen through the real `aclose()` in 3 tries.
 
-- Fix: detach. A process that is never Master has nothing of anyone's to lose.
-- Not covered: a WRITE runner killed at `timeout_seconds` while it is Master.
-- If it reproduces, the fix goes to main as its own small change, once the user
-  approves; this branch then picks it up. It does not depend on the queue.
+**Change for main, independent of the queue (CP1b):**
+- `parse/worker_real_backend.py`: the read worker (parse and measurement) detaches after
+  opening, **sharing ON only**, decided from the backend type in use. One helper, reused
+  by CP2. The c74a89a docstring is corrected.
+- `parse/worker_loop.py`, `parse/runner.py`: the "project changed" warning above. Without
+  it, a word checked after a fix could silently show the old grammar.
+- Tests and one CHANGELOG entry.
+- Kill limits (5 s, 60 s) stay. Once detached, a kill loses nothing. The kill was never the
+  root cause; being Master was.
+- Sharing OFF is left for CP3: no other process can have the project open there today, so
+  nothing can be lost, and detaching changes FR-061 and filing.
+
+**Visible side effects.** Today, when our worker is Master, its lock file reads as
+`held_by_other`, so run_module writes are refused while a parse runs. The edits at risk are
+therefore mostly FLEx's. Detached, there is no lock file:
+- run_module writes get in during a parse (FR-061's promise);
+- confirmed filing is no longer refused during a batch. The filing worker re-checks on its
+  own fresh load; T082 must confirm that is enough;
+- a change of active parser during a batch is no longer noticed.
+
+**Not covered:** run_module and scan READS killed at their timeout (CP2, T015); a WRITE
+killed while Master; a log filled during one parse (CP3, T027).
+
+Branch route: built here as commits that touch no queue file and apply cleanly to
+origin/main. If the user agrees they are cherry-picked to main and this branch merges main;
+if not, they ship with this branch. Nothing else in the plan changes.
 
 ## Settled questions
 
-- **O1**: see D4. lex-domain's "safe for a read" covered only the case with nobody
-  attached.
+- **O1**: see D4.
 - **O2**: the bare name `<.fwdata stem>_Mutex`, session-local, no escaping. A process
   in another Windows session is not seen.
 

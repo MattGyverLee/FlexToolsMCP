@@ -30,6 +30,7 @@ Roles (spawned by the orchestrator; each prints "T=<epoch> message" lines):
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import os
@@ -43,6 +44,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO / "src"))
+sys.path.insert(0, str(REPO / "src" / "flextoolsmcp"))  # the legacy bare `server.*` imports
 sys.path.insert(0, str(HERE.parent))
 
 from make_disposable import (  # noqa: E402
@@ -110,6 +112,11 @@ def _storer_state(cache) -> dict:
                 out[prop] = int(mt.GetField(prop).GetValue(md))
             peers = mt.GetField("Peers").GetValue(md)
             out["peer_count"] = int(peers.Count)
+            ints = {}
+            for fld in mt.GetFields():
+                if str(fld.FieldType.Name) in ("Int32", "Int64", "UInt32", "UInt64"):
+                    ints[str(fld.Name)] = int(fld.GetValue(md))
+            out["ints"] = ints
         finally:
             stream.Dispose()
     except Exception as exc:  # noqa: BLE001
@@ -168,11 +175,41 @@ def child_reader(a) -> None:
             log(f"DETACH unlock FAILED {type(exc).__name__}: {str(exc)[:200]}")
         _state_line(cache, fw, "after_detach")
     work = Path(a.work)
+    if a.real_detach:
+        from flextoolsmcp.server.parse import lcm_storer
+        from flextoolsmcp.server.parse import project_change as pc
+        from flextoolsmcp.server.parse import worker_real_backend as wrb
+        kind = lcm_storer.storer_type_name(cache)
+        log(f"REAL storer_type={kind}")
+        log(f"REAL detach_outcome={wrb.detach_from_shared_project(cache, log)}")
+        _state_line(cache, fw, "after_real_detach")
+        chg_stamp = pc.stat_fwdata(a.open_as or a.project)
     log("READY")
     last_state = time.time()
+    last_chg = 0.0
     busy_n = 0
     parse_words = None
     while not (work / a.stop_name).exists():
+        if (work / "state").exists():
+            try:
+                (work / "state").unlink()
+            except OSError:
+                pass
+            _state_line(cache, fw, "on_demand")
+        if (work / "timing").exists() and a.real_detach:
+            (work / "timing").unlink()
+            ts = []
+            for _ in range(400):
+                t0 = time.perf_counter()
+                lcm_storer.read_commit_state(cache)
+                ts.append((time.perf_counter() - t0) * 1000)
+            ts.sort()
+            log(f"TIMING n=400 median_ms={ts[200]:.3f} p95_ms={ts[380]:.3f} max_ms={ts[-1]:.3f} min_ms={ts[0]:.3f}")
+        if a.real_detach and time.time() - last_chg >= 0.2:
+            last_chg = time.time()
+            st = lcm_storer.read_commit_state(cache)
+            val = pc.project_changed_since_open(cache, kind, a.open_as or a.project, chg_stamp)
+            log(f"CHG val={val} state={st!r}")
         pf = work / a.probe_name
         if pf.exists():
             guid, marker = pf.read_text().split(",")
@@ -572,8 +609,11 @@ class Scenario:
         SPAWNED.clear()
         drop_copy(self.name)
 
-    def reader(self, label="R", detach=False, mode="idle", parse=False, open_as=None):
+    def reader(self, label="R", detach=False, mode="idle", parse=False, open_as=None,
+               real_detach=False):
         extra = ["--mode", mode]
+        if real_detach:
+            extra.append("--real-detach")
         if open_as:
             extra += ["--open-as", open_as]
         if detach:
@@ -1221,9 +1261,814 @@ def run_t85():
                 str(REPEATS))
 
 
+# =========================================================================
+# Cycle 3 (T082): the REAL ParseWorkerClient with the fixed worker, sharing ON
+# =========================================================================
+
+CW: dict = {}
+
+
+def seed_hc(name: str) -> None:
+    from lcm_writer import run_lcm
+    run_lcm(name, "lp.MorphologicalDataOA.ActiveParser = 'HC'\nout['x'] = 1", write=True)
+    chk = run_lcm(name, "out['ap'] = str(lp.MorphologicalDataOA.ActiveParser)")
+    if chk.get("ap") != "HC":
+        raise RuntimeError(f"setup: HC not active: {chk}")
+
+
+def project_words(name: str, n: int = 150) -> list:
+    if "words" not in CW:
+        from lcm_writer import run_lcm
+        r = run_lcm(name, (
+            "ws=[]\nfor w in project.Wordforms.GetAll():\n"
+            "    f = project.Wordforms.GetForm(w)\n    if f: ws.append(f)\n"
+            "out['words'] = ws[:300]"))
+        CW["words"] = r["words"]
+    return CW["words"][:n]
+
+
+def _cmdline(pid: int) -> str:
+    out = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+        capture_output=True, text=True).stdout
+    return out.strip()
+
+
+def owns(pid: int | None, scratch: str) -> bool:
+    """True only if the pid's command line names OUR scratch copy."""
+    return bool(pid) and scratch in _cmdline(pid)
+
+
+def kill_client(c, scratch: str) -> dict:
+    """Hard-kill OUR worker (pid verified by command line beforehand)."""
+    rp, lp = c.worker_pid, c.pid
+    t = time.time()
+    try:
+        os.kill(rp, 9)
+    except OSError:
+        pass
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(lp)], capture_output=True, text=True)
+    for _ in range(50):
+        if not any(pid_alive(x) for x in (rp, lp) if x):
+            break
+        time.sleep(0.2)
+    return {"worker_pid": rp, "launcher_pid": lp,
+            "gone": not any(pid_alive(x) for x in (rp, lp) if x),
+            "took_ms": round((time.time() - t) * 1000)}
+
+
+class CClient:
+    """A real ParseWorkerClient on a scenario copy, with its stderr and warnings kept."""
+
+    def __init__(self, s, module_path=None):
+        import logging
+        from flextoolsmcp.server.parse.worker_client import ParseWorkerClient
+        self.s = s
+        self.stderr: list = []
+        self.warns: list = []
+        t00 = self.t00 = time.time()
+        outer = self
+
+        class _H(logging.Handler):
+            def emit(self, rec):
+                outer.warns.append(rec.getMessage()[:120])
+        self._h = _H()
+        logging.getLogger("flextoolsmcp.server.parse.worker_client").addHandler(self._h)
+        kw = {"module_path": module_path} if module_path else {}
+        self.c = ParseWorkerClient(
+            s.name, stderr_sink=lambda ln: self.stderr.append(f"+{time.time() - t00:.1f}s {ln[:140]}"), **kw)
+
+    async def start(self):
+        await self.c.start()
+        self.t_open = time.time()
+        return self
+
+    async def parse(self, word, rid):
+        return await self.c.parse_word(request_id=rid, run_id="run1", wordform=word)
+
+    def flood(self, words, n):
+        return [asyncio.create_task(self.c.parse_word(request_id=f"f{k}", run_id="run1",
+                                                       wordform=words[k % len(words)]))
+                for k in range(n)]
+
+    @property
+    def detach_line(self):
+        return any("detached from the shared project" in ln for ln in self.stderr)
+
+    @property
+    def reopen_line(self):
+        return [ln for ln in self.stderr if "detach" in ln.lower()]
+
+
+
+
+def _run_async(coro):
+    return asyncio.run(coro)
+
+
+async def c_state_core(shared: bool, tag: str):
+    """C1 (ON) / C8 (OFF): lock file and Master, after open and during a parse."""
+    with Scenario(shared, tag) as s:
+        seed_hc(s.name)
+        words = project_words(s.name)
+        cl = await CClient(s).start()
+        c = cl.c
+        res = {"shared": shared, "detach_line": cl.detach_line, "stderr_tail": cl.stderr[-3:]}
+        res["lock_after_open_before_any_parse"] = project_files(s.name)["lock"].exists()
+        first = await cl.parse("kubvuna", "p0")
+        res["first_parse"] = first.get("parse")
+        res["lock_idle_after_parse"] = project_files(s.name)["lock"].exists()
+        loop = asyncio.get_running_loop()
+
+        def probe_state(label):
+            if shared:
+                pr = s.reader(label, detach=False)
+                st = [x.split("STATE ", 1)[1] for x in pr.lines("STATE after_open")]
+                pr.signal("stop")
+                pr.wait_exit(120)
+                try:
+                    d = json.loads(st[0].split(" ", 1)[1])
+                except Exception:  # noqa: BLE001
+                    d = {}
+                return {"probe_i_am_master": d.get("i_am_master"), "probe_peer_count": d.get("peer_count"),
+                        "probe_master": d.get("master")}
+            o = s.opener(label)
+            return {"second_open_ok": bool(o.lines("OPEN done")),
+                    "second_open_err": [x[-120:] for x in o.lines("OPEN FAILED")]}
+        res["attached_idle_before_probe"] = section_readings(s.name, s.name)["production_present"] if shared else None
+        res["idle"] = await loop.run_in_executor(None, probe_state, "PR1")
+        tasks = cl.flood(words, 60)
+        await asyncio.sleep(2.0)
+        res["parses_done_when_probing"] = sum(t.done() for t in tasks)
+        res["lock_during_parse"] = project_files(s.name)["lock"].exists()
+        res["during_parse"] = await loop.run_in_executor(None, probe_state, "PR2")
+        res["parses_done_after_probe"] = sum(t.done() for t in tasks)
+        res["we_are_master"] = (None if not shared else (res["idle"]["probe_i_am_master"] is False
+                                                        or res["during_parse"]["probe_i_am_master"] is False))
+        # The worker is Master iff a later undetached opener is NOT.
+        for t in tasks:
+            t.cancel()
+        await c.aclose()
+        return res
+
+
+def run_c1():
+    out = [_run_async(c_state_core(True, "C1")) for _ in range(REPEATS)]
+    add("C1 ON: after open and during a parse: no .fwdata.lock; worker is not Master "
+        "(a later undetached probe opens as Master)",
+        "lock False idle+parsing; detach line in worker stderr; probe_i_am_master True both times; "
+        "parses in flight when probed", json.dumps(out, default=str),
+        all(o["detach_line"] and not o["lock_after_open_before_any_parse"] and not o["lock_idle_after_parse"]
+            and not o["lock_during_parse"] and o["idle"]["probe_i_am_master"] is True
+            and o["during_parse"]["probe_i_am_master"] is True
+            and o["parses_done_when_probing"] < 60 for o in out), str(REPEATS))
+
+
+def run_c8():
+    out = [_run_async(c_state_core(False, "C8")) for _ in range(REPEATS)]
+    add("C8 OFF: worker keeps its lock as before (lock file present idle and parsing; "
+        "a second open fails; no detach line)",
+        "lock True; second open fails FP_FileLockedError; no detach line", json.dumps(out, default=str),
+        all((not o["detach_line"]) and o["lock_after_open_before_any_parse"] and o["lock_idle_after_parse"]
+            and o["lock_during_parse"] and not o["idle"]["second_open_ok"]
+            and not o["during_parse"]["second_open_ok"] for o in out), str(REPEATS))
+
+
+async def c_kill_core(mode: str, parsing: bool, with_p: bool, pre: float, tag: str):
+    """Another process edits and exits; the worker is killed 0.3 s later (or aclose())."""
+    with Scenario(True, tag) as s:
+        seed_hc(s.name)
+        words = project_words(s.name)
+        cl = await CClient(s).start()
+        c = cl.c
+        loop = asyncio.get_running_loop()
+        res = {"mode": mode, "parsing": parsing, "with_p": with_p, "detach_line": cl.detach_line}
+        await cl.parse("kubvuna", "p0")
+        res["owned_pids"] = (owns(c.worker_pid, s.name), owns(c.pid, s.name))
+        if not all(res["owned_pids"]):
+            raise RuntimeError(f"refusing to kill: pids not ours: {res['owned_pids']}")
+        tasks = cl.flood(words, 120) if parsing else []
+        p3 = None
+        if with_p:
+            p3 = s.writer("P", hold=True)
+            if not await loop.run_in_executor(None, p3.wait_for, "READY"):
+                raise RuntimeError("P never ready " + p3.text()[-400:])
+        await asyncio.sleep(1.0 + pre)
+        res["attached_before_w"] = section_readings(s.name, s.name)["production_present"]
+        w, guid, ok, t_exit = await loop.run_in_executor(None, s.run_writer, "W")
+        res.update(w_ok=ok, marker_at_w_exit=has_marker(s.name, w.marker),
+                   lock_after_w=project_files(s.name)["lock"].exists())
+        if mode == "kill":
+            wait = 0.3 - (time.time() - t_exit)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            res["attached_at_kill"] = section_readings(s.name, s.name)["production_present"]
+            res["parses_done_at_kill"] = sum(t.done() for t in tasks)
+            res["parses_total"] = len(tasks)
+            res["kill_s_after_w_exit"] = round(time.time() - t_exit, 2)
+            res["kill"] = kill_client(c, s.name)
+            res["worker_age_at_kill_s"] = round(time.time() - cl.t_open, 1)
+        else:
+            res["parses_done_at_aclose"] = sum(t.done() for t in tasks)
+            res["parses_total"] = len(tasks)
+            t0 = time.time()
+            await c.aclose()
+            res["aclose_s"] = round(time.time() - t0, 2)
+            res["kill_fired"] = any("did not exit" in x for x in cl.warns)
+            res["worker_gone"] = not pid_alive(c.worker_pid) if c.worker_pid else None
+        for t in tasks:
+            t.cancel()
+        if p3 is not None:
+            p3.signal("go")
+            await loop.run_in_executor(None, p3.wait_for, "EDIT", 60)
+            res["p_edit"] = (p3.lines("EDIT")[0].split("EDIT ", 1)[1][:160] if p3.lines("EDIT") else None)
+            p3.signal("stop")
+            await loop.run_in_executor(None, p3.wait_exit, 120)
+            res["p_marker_in_fwdata"] = has_marker(s.name, p3.marker)
+            res["p_close_ok"] = bool(p3.lines("CLOSE done"))
+            res["p_close_fail"] = [x[-200:] for x in p3.lines("CLOSE FAILED")]
+        res["marker_in_fwdata"] = has_marker(s.name, w.marker)
+        inmem, _err = await loop.run_in_executor(None, s.fresh_has_marker, guid, w.marker)
+        res["fresh_open_has_marker"] = inmem
+        if mode == "kill":
+            try:
+                await c.aclose()
+            except Exception:  # noqa: BLE001
+                pass
+        return res
+
+
+def _surv(o):
+    return bool(o["w_ok"] and o["marker_in_fwdata"] and o["fresh_open_has_marker"]
+                and (not o["with_p"] or (o.get("p_close_ok") and o.get("p_marker_in_fwdata"))))
+
+
+def run_c2():
+    pres = (0.0, 4.0, 7.0)
+    idle = [_run_async(c_kill_core("kill", False, False, pres[i % 3], "C2")) for i in range(REPEATS)]
+    add("C2a ON, detached worker IDLE: other process edits+exits, worker killed 0.3 s later",
+        "edit survives .fwdata + fresh open", json.dumps(idle, default=str),
+        all(_surv(o) for o in idle), str(REPEATS))
+    par = [_run_async(c_kill_core("kill", True, False, pres[i % 3], "C2")) for i in range(REPEATS)]
+    add("C2b ON, worker PARSING (parses in flight at kill): same", "edit survives",
+        json.dumps(par, default=str),
+        all(_surv(o) and o["parses_done_at_kill"] < o["parses_total"] for o in par), str(REPEATS))
+    thr = [_run_async(c_kill_core("kill", True, True, pres[i % 3], "C2")) for i in range(REPEATS)]
+    add("C2c ON, worker parsing + third process P attached (Master): P's next save works",
+        "W's and P's markers survive, P closes OK", json.dumps(thr, default=str),
+        all(_surv(o) for o in thr), str(REPEATS))
+
+
+def run_c3():
+    pres = (0.0, 4.0, 7.0)
+    out = [_run_async(c_kill_core("aclose", True, False, pres[i % 3], "C3")) for i in range(REPEATS)]
+    add("C3 ON, aclose() during a parse after another process's edit", "edit survives",
+        json.dumps(out, default=str), all(_surv(o) for o in out), str(REPEATS))
+
+
+def run_c2ctl():
+    """Positive control (undetached probe reader, A2 timings): does the loss still reproduce today?"""
+    run_a2()
+
+
+async def c4_parse_set(shared: bool, words: list):
+    with Scenario(shared, "C4") as s:
+        seed_hc(s.name)
+        cl = await CClient(s).start()
+        out = {}
+        for i, w in enumerate(words):
+            r = await cl.parse(w, f"w{i}")
+            out[w] = (r.get("parse") or {})
+        det = cl.detach_line
+        await cl.c.aclose()
+        return out, det
+
+
+def run_c4():
+    """Parse results of the detached worker (ON) vs the same worker undetached (OFF), same data."""
+    s0 = Scenario(False, "C4w")
+    try:
+        words = project_words(s0.name, 40)
+    finally:
+        s0.__exit__(None, None, None)
+    sel = words[:25]
+    on, det_on = _run_async(c4_parse_set(True, sel))
+    off, det_off = _run_async(c4_parse_set(False, sel))
+    diff = {w: (on[w], off[w]) for w in sel if on[w] != off[w]}
+    parsed_on = sum(1 for w in sel if on[w].get("parsed"))
+    add("C4 parse results: detached worker (ON) vs undetached worker (OFF) on the same 25 words",
+        "identical (parsed, analysis_count) per word; ON detached, OFF not",
+        json.dumps({"words": len(sel), "parsed_in_on": parsed_on, "differences": diff,
+                    "on_detached": det_on, "off_detached": det_off, "sample": {w: on[w] for w in sel[:6]}},
+                   default=str),
+        (not diff) and det_on and (not det_off) and parsed_on > 0, "1")
+
+
+# ---- handler-level (in-process runner), like cp4_scenarios.Live --------------
+
+class Live2:
+    def __init__(self, shared=True, tag="C5"):
+        self.shared, self.tag = shared, tag
+
+    async def __aenter__(self):
+        from flextoolsmcp.server import project_discovery
+        from flextoolsmcp.server.filing import claims
+        from flextoolsmcp.server.handlers import parse as ph
+        from flextoolsmcp.server.parse.runner import ParseRunner
+        from flextoolsmcp.server import kernel
+        kernel.init_operations_logger()
+        self.sc = Scenario(self.shared, self.tag)
+        self.name = self.sc.name
+        for key in list(project_discovery._cache):
+            project_discovery._cache[key] = 0.0 if key == "expires_at" else None
+        claims.clear()
+        seed_hc(self.name)
+        self.ph = ph
+        ph.session_state.write_enabled = True
+        ph.session_state.filing_plans = {}
+        ph.session_state.filing_backed_up_projects = set()
+        self.record_dir = Path(tempfile.mkdtemp(prefix="c3-runs-"))
+        self.runner = ParseRunner(record_dir=self.record_dir)
+        ph.set_runner(self.runner)
+        return self
+
+    async def __aexit__(self, *exc):
+        import contextlib
+        import shutil
+        with contextlib.suppress(Exception):
+            self.ph.set_runner(None)
+            await self.runner.aclose()
+        cleanup_all()
+        SPAWNED.clear()
+        self.sc.__exit__(None, None, None)
+        shutil.rmtree(Path.home() / ".flextoolsmcp" / "backups" / self.name, ignore_errors=True)
+        shutil.rmtree(self.record_dir, ignore_errors=True)
+        return False
+
+    def scope(self, words):
+        return {"project_name": self.name, "scope_kind": "words", "scope_value": list(words)}
+
+    @staticmethod
+    def _j(resp):
+        return json.loads(resp[0].text)
+
+    async def parse_text(self, **a):
+        return self._j(await self.ph.handle_flextools_parse_text(dict(a)))
+
+    async def status(self, run_id):
+        return self._j(await self.ph.handle_flextools_parse_status({"run_id": run_id}))
+
+    async def try_word(self, word):
+        return self._j(await self.ph.handle_flextools_try_word(
+            {"project_name": self.name, "word": word, "level": "plain"}))
+
+    async def log(self, run_id, section="summary"):
+        return self._j(await self.ph.handle_flextools_parse_log({"run_id": run_id, "section": section}))
+
+    async def wait(self, run_id, timeout=1800):
+        await asyncio.wait_for(self.runner.get(run_id).done.wait(), timeout=timeout)
+
+    async def until_words(self, run_id, n, timeout=600):
+        h = self.runner.get(run_id)
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and not h.is_terminal and h.words_completed < n:
+            await asyncio.sleep(0.1)
+        return h.words_completed
+
+
+_RUN_MODULE_EDIT = (
+    "if modifyAllowed:\n"
+    "    e = next(iter(project.LexEntry.GetAll()))\n"
+    "    project.LexEntry.SetBibliography(e, {marker!r})\n"
+    "    print('edited', str(e.Guid))\n"
+)
+
+
+def _warned(obj) -> bool:
+    from flextoolsmcp.server.parse.project_change import PROJECT_CHANGED_WARNING as W
+    txt = json.dumps(obj, default=str)
+    return W in txt or '"project_changed_since_open": true' in txt
+
+
+async def c5_core(variant: str):
+    """variant: 'control' (no edit), 'early' (edit as soon as a word is done), 'late' (after 15 s)."""
+    from flextoolsmcp.server.handlers import execution
+    async with Live2(True, "C5") as L:
+        words = project_words(L.name, 40 if variant == "control" else 300)
+        res = {"variant": variant, "batch_words": len(words)}
+        t_batch = time.time()
+        started = await L.parse_text(**L.scope(words))
+        run_id = started["run_id"]
+        res["batch_started"] = {k: started.get(k) for k in ("status", "run_id", "error_code")}
+        if variant != "early":   # 'early': the edit starts at once, so it lands inside the worker's first ~10 s
+            await L.until_words(run_id, 1)
+        res["worker_age_at_first_word_s"] = round(time.time() - t_batch, 1)
+        marker = f"CP4MARK-{uuid.uuid4().hex[:10]}"
+        if variant == "late":
+            await asyncio.sleep(15)
+        h = L.runner.get(run_id)
+        res["flag_before_edit"] = bool(h.project_changed_since_open)
+        res["lock_before_edit"] = project_files(L.name)["lock"].exists()
+        if variant != "control":
+            t_edit0 = time.time()
+            rm = L._j(await execution.handle_run_module({
+                "project_name": L.name, "write_enabled": True, "confirmed": True, "skip_api_check": True,
+                "code": _RUN_MODULE_EDIT.format(marker=marker),
+                "user_intent": "cycle3 verification edit during a batch"}))
+            res["run_module"] = {k: rm.get(k) for k in ("status", "error_code", "message") if k in rm}
+            res["run_module_s"] = round(time.time() - t_edit0, 1)
+            t_edit = time.time()
+            res["words_done_at_edit_return"] = h.words_completed
+            res["batch_still_running"] = not h.is_terminal
+            got = wait_marker_in_fwdata(L.name, marker, 30)
+            res["marker_in_fwdata_after_s"] = None if got is None else round(got, 1)
+            flagged_after = None
+            for _ in range(240):
+                if h.project_changed_since_open:
+                    flagged_after = round(time.time() - t_edit, 1)
+                    break
+                if h.is_terminal:
+                    break
+                await asyncio.sleep(0.25)
+            res["flag_set_s_after_edit_return"] = flagged_after
+            res["edit_return_s_after_worker_start"] = round(t_edit - t_batch, 1)
+            tw = await L.try_word(words[0])
+            res["try_word_status"] = tw.get("status")
+            res["try_word_warned"] = _warned(tw)
+        st = await L.status(run_id)
+        res["status_warned_mid_or_end"] = _warned(st)
+        await L.wait(run_id)
+        st2 = await L.status(run_id)
+        summ = await L.log(run_id)
+        res["status_warned_final"] = _warned(st2)
+        res["summary_warned"] = _warned(summ)
+        res["warnings_in_status"] = st2.get("warnings")
+        res["words_completed"] = L.runner.get(run_id).words_completed
+        return res
+
+
+def run_c5():
+    outs = {}
+    for v in os.environ.get("C5_VARIANTS", "control,early,late").split(","):
+        outs[v] = [_run_async(c5_core(v)) for _ in range(1 if v == "control" else int(os.environ.get("C5_REPEATS", REPEATS)))]
+    ok_ctl = all(not (o["flag_before_edit"] or o["status_warned_final"] or o["summary_warned"])
+                 for o in outs.get("control", []))
+    if "control" in outs:
+      add("C5a control: batch with NO edit carries no 'project changed' warning (no false alarm)",
+        "no warning", json.dumps(outs["control"], default=str), ok_ctl, "1")
+    for v in [x for x in ("early", "late") if x in outs]:
+        ok = all(o["run_module"].get("status") in ("success", "ok") and o["marker_in_fwdata_after_s"] is not None
+                 and o["batch_still_running"] and o["status_warned_final"] and o["summary_warned"]
+                 and o["try_word_warned"] for o in outs[v])
+        add(f"C5b {v}: run_module write during a batch; batch + try_word carry the warning",
+            "write succeeds, reaches .fwdata; batch and try_word warned", json.dumps(outs[v], default=str),
+            ok, str(REPEATS))
+
+
+def run_c5s():
+    """The direct, real-LCM check of lcm_storer / project_changed_since_open (own peer's Generation)."""
+    outs = []
+    for _ in range(REPEATS):
+        with Scenario(True, "C5S") as s:
+            r = s.reader("R", detach=False, real_detach=True)
+            time.sleep(4)
+            w, guid, ok, t_exit = s.run_writer("W")
+            time.sleep(10)
+            allv = [(float(x.split()[0][2:]), x.split("val=")[1].split()[0]) for x in r.lines("CHG val=")]
+            w_edit_t = w.epoch("EDIT done")
+            pre = [v for t, v in allv if w_edit_t and t < w_edit_t]
+            post = [(round(t - w_edit_t, 2), v) for t, v in allv if w_edit_t and t >= w_edit_t]
+            first_true = next((dt for dt, v in post if v == "True"), None)
+            outs.append({"samples": len(allv), "before_edit_values": sorted(set(pre)),
+                         "after_edit_values": sorted(set(v for _, v in post)),
+                         "first_true_s_after_edit_logged": first_true,
+                         "none_ever": any(v == "None" for _, v in allv),
+                         "detach_outcome": r.lines("REAL detach_outcome"),
+                         "w_ok": ok})
+            r.signal("stop")
+            r.wait_exit(120)
+    add("C5c lcm_storer own-peer Generation on real LCM: False before the edit, True after, never None",
+        "before {False}; after ends True; no None", json.dumps(outs, default=str),
+        all(o["w_ok"] and o["before_edit_values"] == ["False"] and "True" in o["after_edit_values"]
+            and not o["none_ever"] for o in outs), str(REPEATS))
+
+
+# ---- C6: filing during a batch ------------------------------------------------
+
+_BREAK_PARSED = r'''
+import json
+from SIL.LCModel import ILexEntryRepository
+from SIL.LCModel.Core.Text import TsStringUtils
+vern = cache.DefaultVernWs
+targets = [t.lower() for t in __TARGETS__]
+changed = []
+for e in service(ILexEntryRepository).AllInstances():
+    lf = e.LexemeFormOA
+    if lf is None or lf.ClassName != "MoStemAllomorph" or e.SensesOS.Count == 0:
+        continue
+    t = lf.Form.VernacularDefaultWritingSystem.Text
+    if not t:
+        continue
+    t = str(t)
+    if len(t) >= 3 and any(t.lower() in w for w in targets):
+        lf.Form.set_String(vern, TsStringUtils.MakeString(t + "9", vern))
+        changed.append(t)
+    if len(changed) >= 40:
+        break
+out["changed"] = changed
+'''
+
+_ANALYSES_OF = r'''
+from SIL.LCModel import IWfiWordformRepository
+words = set(__WORDS__)
+counts = {}
+for wf in service(IWfiWordformRepository).AllInstances():
+    t = wf.Form.VernacularDefaultWritingSystem.Text
+    if t and str(t) in words:
+        counts[str(t)] = int(wf.AnalysesOC.Count)
+out["counts"] = counts
+'''
+
+
+async def c6_core(change="break"):
+    from lcm_writer import run_lcm
+    async with Live2(True, "C6") as L:
+        words = project_words(L.name, 40)
+        res = {}
+        # 1. which words parse (also the baseline read-only run the gate needs)
+        base = await L.parse_text(**L.scope(words))
+        await L.wait(base["run_id"])
+        parsed = []
+        try:
+            lg = await L.log(base["run_id"], "words")
+            res["words_log_keys"] = list(lg)[:8]
+        except Exception as exc:  # noqa: BLE001
+            res["words_log_err"] = str(exc)[:100]
+        cl = await CClient(L.sc).start()
+        for i, w in enumerate(words):
+            r = await cl.parse(w, f"w{i}")
+            if (r.get("parse") or {}).get("parsed"):
+                parsed.append(w)
+        await cl.c.aclose()
+        res["parsed_words"] = parsed
+        if not parsed:
+            res["error"] = "no word parses; cannot run C6"
+            return res
+        before = run_lcm(L.name, _ANALYSES_OF.replace("__WORDS__", json.dumps(parsed)))
+        res["analyses_before"] = before.get("counts")
+        # 2. the batch, and a grammar change in the middle of it
+        batch = await L.parse_text(**L.scope(words))
+        brun = batch["run_id"]
+        await L.until_words(brun, 2)
+        if change == "parser":
+            brk = run_lcm(L.name, "lp.MorphologicalDataOA.ActiveParser = 'XAmple'\nout['changed'] = ['ActiveParser->XAmple']", write=True)
+        else:
+            brk = run_lcm(L.name, _BREAK_PARSED.replace("__TARGETS__", json.dumps(parsed)), write=True)
+        res["grammar_change"] = {"stems_changed": len(brk.get("changed") or []),
+                                 "sample": (brk.get("changed") or [])[:6]}
+        res["words_done_at_change"] = L.runner.get(brun).words_completed
+        res["batch_running_at_change"] = not L.runner.get(brun).is_terminal
+        # 3. preview, then confirm
+        preview = await L.parse_text(**L.scope(parsed), apply=True)
+        res["preview"] = {k: preview.get(k) for k in ("status", "error_code", "plan_id", "message")}
+        res["preview_gate"] = (preview.get("gate") or {}).get("status") if isinstance(preview.get("gate"), dict) else None
+        confirm = None
+        if preview.get("plan_id"):
+            confirm = await L.parse_text(**L.scope(parsed), apply=True, confirmed=True, plan_id=preview["plan_id"])
+            res["confirm"] = {k: confirm.get(k) for k in ("status", "error_code", "run_id", "message")}
+            if confirm.get("run_id"):
+                try:
+                    await L.wait(confirm["run_id"], timeout=900)
+                except Exception as exc:  # noqa: BLE001
+                    res["confirm_wait_err"] = str(exc)[:100]
+                lg = await L.log(confirm["run_id"])
+                fil = (lg.get("content") or {}).get("filing") or {}
+                res["filing"] = {k: fil.get(k) for k in ("state", "persisted", "counts", "error", "refusal")}
+                res["filed_words_n"] = len(fil.get("filed_words") or [])
+        await L.wait(brun, timeout=900)
+        after = run_lcm(L.name, _ANALYSES_OF.replace("__WORDS__", json.dumps(parsed)))
+        res["analyses_after"] = after.get("counts")
+        b, a = res["analyses_before"] or {}, res["analyses_after"] or {}
+        res["words_with_new_analyses"] = sorted(w for w in a if a.get(w, 0) > b.get(w, 0))
+        return res
+
+
+def run_c6():
+    out = [_run_async(c6_core("break")), _run_async(c6_core("parser"))]
+    o = out[0]
+    add("C6b active parser switched to XAmple mid-batch, then preview + confirmed filing: outcome",
+        "info (is filing refused or does it go ahead?)", json.dumps(out[1], default=str), None, "1")
+    refused = (o.get("preview", {}).get("status") == "error" or o.get("preview", {}).get("error_code")
+               not in (None, "confirmation_required")
+               or (o.get("confirm") or {}).get("error_code") not in (None,)
+               or (o.get("filing") or {}).get("state") in ("refused", "refused_midrun", "failed"))
+    ok = (not o.get("error")) and (refused or not o.get("words_with_new_analyses"))
+    add("C6 grammar changed mid-batch, then preview + confirmed filing: refused, or filed from the CHANGED "
+        "grammar; nothing filed from the old one",
+        "refused, or zero analyses filed for words whose stems were broken", json.dumps(out, default=str),
+        ok, "1")
+
+
+# ---- C7: forced unlock failure (injected) --------------------------------------
+
+async def c7_core():
+    with Scenario(True, "C7") as s:
+        seed_hc(s.name)
+        words = project_words(s.name, 10)
+        cl = await CClient(s, module_path="unlock_fail_worker").start()
+        res = {"detach_line": cl.detach_line,
+               "stderr_detach_lines": [x for x in cl.stderr if "detach" in x.lower()][:5]}
+        r = await cl.parse(words[0] if words else "kubvuna", "p0")
+        r2 = await cl.parse("kubvuna", "p1")
+        res["parse_types"] = [r.get("type"), r2.get("type")]
+        res["parse_kubvuna"] = r2.get("parse")
+        res["lock_after_fallback"] = project_files(s.name)["lock"].exists()
+        loop = asyncio.get_running_loop()
+
+        def probe():
+            pr = s.reader("PR", detach=False)
+            st = [x.split("STATE ", 1)[1] for x in pr.lines("STATE after_open")]
+            pr.signal("stop")
+            pr.wait_exit(120)
+            return st
+        tasks = cl.flood(words, 20)
+        await asyncio.sleep(1.5)
+        res["probe_state_while_parsing"] = await loop.run_in_executor(None, probe)
+        for t in tasks:
+            t.cancel()
+        await cl.c.aclose()
+        return res
+
+
+def run_c7():
+    out = [_run_async(c7_core()) for _ in range(REPEATS)]
+    ok = all(any("reopen" in x.lower() for x in o["stderr_detach_lines"]) and o["parse_types"] == ["result", "result"]
+             and o["parse_kubvuna"] and o["parse_kubvuna"].get("parsed") for o in out)
+    add("C7 (INJECTED unlock failure): worker reopens undetached and still parses",
+        "stderr says reopen; parse returns results; (undetached worker = Master or lock present)",
+        json.dumps(out, default=str), ok, str(REPEATS))
+
+
+# =========================================================================
+# Cycle 3 (D): the commit log, bytes per small edit and per filed word
+# =========================================================================
+
+def run_d3():
+    """LogLength with a detached reader attached; does it fall after the reader closes and someone saves?"""
+    out = []
+    for _ in range(REPEATS):
+        with Scenario(True, "D3") as s:
+            r = s.reader("R", detach=True)
+
+            def st(tag, r=r):
+                r.signal("state")
+                time.sleep(1.0)
+                ls = r.lines("STATE on_demand")
+                return json.loads(ls[-1].split("STATE on_demand ", 1)[1]) if ls else None
+            res = {"start": st("a")}
+            w, guid, ok, _ = s.run_writer("W")        # one small edit (one unit of work)
+            res["after_one_edit"] = st("b")
+            w2, _g2, ok2, _ = s.run_writer("W2")      # a second, same edit
+            res["after_second_edit"] = st("c")
+            r.signal("stop")
+            r.wait_exit(120)
+            w3, _g3, ok3, _ = s.run_writer("W3")      # reader gone; somebody saves
+            res["w3_ok"] = ok3
+            o = s.reader("R2", detach=True)
+            o.signal("state")
+            time.sleep(1.0)
+            ls = o.lines("STATE on_demand")
+            res["after_reader_closed_and_save"] = json.loads(ls[-1].split("STATE on_demand ", 1)[1]) if ls else None
+            o.signal("stop")
+            o.wait_exit(120)
+            out.append(res)
+
+    def ll(x):
+        return (x or {}).get("ints", {}).get("LogLength")
+    add("D3 commit log: LogLength with a detached reader attached; bytes per small edit; falls after close + save?",
+        "info", json.dumps(out, default=str), None, str(REPEATS))
+    return out
+
+
+async def d4_core():
+    """Filing run with a detached reader attached: commit-log bytes per filed word."""
+    async with Live2(True, "D4") as L:
+        words = project_words(L.name, 40)
+        res = {}
+        base = await L.parse_text(**L.scope(words))
+        await L.wait(base["run_id"])
+        r = L.sc.reader("R", detach=True)
+
+        def st():
+            r.signal("state")
+            time.sleep(1.2)
+            ls = r.lines("STATE on_demand")
+            return json.loads(ls[-1].split("STATE on_demand ", 1)[1]) if ls else None
+        loop = asyncio.get_running_loop()
+        res["before"] = await loop.run_in_executor(None, st)
+        preview = await L.parse_text(**L.scope(words), apply=True)
+        res["preview"] = {k: preview.get(k) for k in ("status", "error_code", "plan_id")}
+        if not preview.get("plan_id"):
+            res["preview_full"] = preview
+            return res
+        confirm = await L.parse_text(**L.scope(words), apply=True, confirmed=True, plan_id=preview["plan_id"])
+        res["confirm"] = {k: confirm.get(k) for k in ("status", "error_code", "run_id")}
+        if confirm.get("run_id"):
+            await L.wait(confirm["run_id"], timeout=900)
+            lg = await L.log(confirm["run_id"])
+            fil = (lg.get("content") or {}).get("filing") or {}
+            res["filing"] = {k: fil.get(k) for k in ("state", "persisted", "counts", "error", "refusal")}
+            res["filed_words_n"] = len(fil.get("filed_words") or [])
+        res["after"] = await loop.run_in_executor(None, st)
+        r.signal("stop")
+        await loop.run_in_executor(None, r.wait_exit, 120)
+        b = ((res.get("before") or {}).get("ints") or {}).get("LogLength")
+        a = ((res.get("after") or {}).get("ints") or {}).get("LogLength")
+        res["log_bytes_added"] = None if a is None or b is None else a - b
+        n = res.get("filed_words_n") or 0
+        if res["log_bytes_added"] is not None and n:
+            res["bytes_per_filed_word"] = round(res["log_bytes_added"] / n, 1)
+            res["share_of_409600000_for_5000_words"] = round(5000 * res["bytes_per_filed_word"] / 409600000, 4)
+        return res
+
+
+def run_d4():
+    out = [_run_async(d4_core())]
+    add("D4 commit log with a detached reader attached: bytes per filed word; share of 409,600,000 for 5,000 words",
+        "info", json.dumps(out, default=str), None, "1")
+
+
+
+_WS_SCRIPT = ("if modifyAllowed:\n"
+              "    project.WritingSystem.Ensure({tag!r}, 'CP4 gate ws', is_vernacular=True)\n"
+              "    print('ws ok')\n")
+_CF_SCRIPT = ("if modifyAllowed:\n"
+              "    project.CustomField.CreateField('LexEntry', {name!r}, 'String')\n"
+              "    print('cf ok')\n")
+
+
+async def c5g_core(undetached: bool):
+    from flextoolsmcp.server.handlers import execution
+    from flextoolsmcp.server.parse import worker_client as wc
+    orig = wc.ParseWorkerClient.__init__
+    if undetached:
+        def patched(self, *a, **k):
+            k["module_path"] = "unlock_fail_worker"
+            orig(self, *a, **k)
+        wc.ParseWorkerClient.__init__ = patched
+    wstag = "qaa-x-cp4g" + uuid.uuid4().hex[:5]
+    g_before = _global_ws_sig()
+    res = {"undetached_injected": undetached}
+    try:
+        async with Live2(True, "C5G") as L:
+            words = project_words(L.name, 300)
+            started = await L.parse_text(**L.scope(words))
+            await L.until_words(started["run_id"], 1)
+            res["lock_during_batch"] = project_files(L.name)["lock"].exists()
+            res["detach_line_seen"] = None
+            for key, code in (("ws", _WS_SCRIPT.format(tag=wstag)),
+                              ("custom_field", _CF_SCRIPT.format(name="CP4Gate" + wstag[-5:]))):
+                rm = L._j(await execution.handle_run_module({
+                    "project_name": L.name, "write_enabled": True, "confirmed": True, "skip_api_check": True, "code": code,
+                    "user_intent": "cycle3 gate check"}))
+                res[key] = {k: (str(v)[:300]) for k, v in rm.items() if k in ("status", "error_code", "message", "error", "hint", "detail", "reason", "holder")}
+                res[key + "_keys"] = sorted(rm)[:15]
+            res["batch_running_after"] = not L.runner.get(started["run_id"]).is_terminal
+            res["ldml_in_project"] = _ldml(L.name, wstag)
+            res["custom_field_in_fwdata"] = ("CP4Gate" + wstag[-5:]).encode() in project_files(L.name)["fwdata"].read_bytes()
+            await L.runner.cancel(started["run_id"]) if hasattr(L.runner, "cancel") else None
+            f = _wsproc(L.sc, "F", "read", wstag)
+            f.wait_exit(180)
+            res["fresh_open_ok"] = bool(f.lines("OPEN done")) and bool(f.lines("WS size read"))
+            res["fresh_open_err"] = [x[-160:] for x in f.lines("OPEN FAILED") + f.lines("WS op FAILED")]
+    finally:
+        wc.ParseWorkerClient.__init__ = orig
+        res["global_ws_removed"] = _clean_global_ws(wstag)
+    return res
+
+
+def run_c5g():
+    out = {"detached": [_run_async(c5g_core(False))], "undetached_injected": [_run_async(c5g_core(True))]}
+    add("C5g run_module adds a writing system / custom field during a batch: detached vs undetached worker",
+        "info: outcome of each recorded", json.dumps(out, default=str), None, "1 each")
+
+
+def run_e1():
+    """Time read_commit_state (the per-word change check) on real LCM."""
+    with Scenario(True, "E1") as s:
+        r = s.reader("R", detach=False, real_detach=True, mode="timing")
+        r.signal("timing")
+        r.wait_for("TIMING", 120)
+        ls = r.lines("TIMING")
+        r.signal("stop")
+        r.wait_exit(120)
+        add("E1 read_commit_state timing on real LCM", "info", ls[0] if ls else r.text()[-400:], None, "1")
+
+
 TESTS = {"sanity": t_sanity, "A1": run_a1, "A2": run_a2, "A3": run_a3, "A4": run_a4,
          "A5": run_a5, "A6": run_a6, "B1": run_b1, "B2": run_b2, "B3": run_b3,
-         "B4": run_b4, "T84": run_t84, "T85": run_t85, "C": run_c, "C2P": run_c2_parse, "D": run_d}
+         "B4": run_b4, "T84": run_t84, "T85": run_t85, "C1": run_c1, "C2": run_c2, "C2ctl": run_c2ctl, "C3": run_c3, "C4": run_c4, "C5": run_c5, "C5S": run_c5s, "C6": run_c6, "C7": run_c7, "C8": run_c8, "D3": run_d3, "D4": run_d4, "C5G": run_c5g, "E1": run_e1, "C": run_c, "C2P": run_c2_parse, "D": run_d}
 
 
 def main() -> int:
@@ -1241,6 +2086,7 @@ def main() -> int:
     ap.add_argument("--marker", default="")
     ap.add_argument("--guid", default="")
     ap.add_argument("--open-as", default="")
+    ap.add_argument("--real-detach", action="store_true")
     ap.add_argument("--ws-op", default="")
     ap.add_argument("--ws-tag", default="")
     ap.add_argument("--ws-size", default="")
@@ -1258,6 +2104,8 @@ def main() -> int:
         print("[FAIL] set FLEXLIBS_REQUIRE_LIVE=1")
         return 2
     os.environ.update({k: ENV[k] for k in ("PYTHONPATH", "FLEXLIBS_REQUIRE_LIVE", "FLEXTOOLSMCP_QUEUE_DIR")})
+    os.environ.setdefault("FLEXTOOLSMCP_LOG_DIR", str(WORK / "logs"))
+    os.environ.setdefault("FLEXTOOLSMCP_NO_UPDATE_CHECK", "1")
     chosen = a.tests or list(TESTS)
     try:
         for name in chosen:

@@ -434,7 +434,7 @@ async def test_a_queued_interval_is_given_back_to_the_timeout():
     client._on_turn({"type": "turn", "state": "acquired"})
     with pytest.raises(asyncio.TimeoutError):
         await asyncio.wait_for(waiter, 2.0)
-    assert client.queued_seconds() >= 0.8
+    assert client.queued_seconds() >= 0.7  # sleep(0.8) can return a few ms early
 
 
 async def test_turn_messages_reach_the_client_and_every_runs_listener():
@@ -782,3 +782,139 @@ async def test_try_word_restricted_reads_failed_to_open_project(open_error_runne
     finally:
         await open_error_runner.pool.aclose()
     assert "Failed to open project 'Unopenable499'" in response[0].text
+
+
+# ---------------------------------------------------------------------------
+# Cycle 6 review findings (B-P1, B-P2a, B-P2b)
+# ---------------------------------------------------------------------------
+
+
+def _wait_for(predicate, timeout=15.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_an_only_if_indexed_resolve_is_answered_at_once_and_never_opens_or_waits():
+    """B-P1: a courtesy proposal never waits behind another server, and never opens."""
+    project = _name("unindexed")
+    sink = _Sink()
+    worker, backend = _in_process_worker(project, sink)
+    _, release = _holder_thread(project)  # another server holds the turn
+    thread = threading.Thread(target=worker.run, daemon=True)
+    try:
+        worker.handle_message({"type": "resolve", "request_id": "q1", "run_id": "r1",
+                               "morphs": [], "only_if_indexed": True})
+        thread.start()
+        assert _wait_for(lambda: "q1" in sink.answers(), 3.0), "answered while the turn is held"
+        answer = sink.answers()["q1"]
+        assert answer["type"] == "resolved" and answer["index_ready"] is False
+        assert backend.open_count == 0 and not backend.is_open(), "it never opened the project"
+        assert [m for m in sink.messages if m.get("type") == "turn"] == [], "never queued"
+        assert pq.queue_status(project)["waiting"] == 0
+    finally:
+        release()
+        worker.handle_message({"type": "shutdown"})
+        thread.join(20)
+
+
+def test_an_only_if_indexed_resolve_is_answered_while_a_word_waits_for_the_turn():
+    project = _name("unindexed-wait")
+    sink = _Sink()
+    worker, backend = _in_process_worker(project, sink)
+    _, release = _holder_thread(project)
+    thread = threading.Thread(target=worker.run, daemon=True)
+    try:
+        worker.handle_message({"type": "parse", "request_id": "w1", "run_id": "run1",
+                               "wordform": "kata", "level": "plain", "restricted_to": None,
+                               "priority": int(Priority.TRY_A_WORD), "index_in_run": 0})
+        thread.start()
+        assert _wait_for(lambda: any(m.get("state") == "queued" for m in sink.messages))
+        worker.handle_message({"type": "resolve", "request_id": "q1", "run_id": "r1",
+                               "morphs": [], "only_if_indexed": True})
+        assert _wait_for(lambda: "q1" in sink.answers(), 3.0), "answered mid-wait"
+        assert sink.answers()["q1"]["index_ready"] is False
+        assert "w1" not in sink.answers(), "the word still waits"
+        release()
+        assert _wait_for(lambda: "w1" in sink.answers())
+    finally:
+        release()
+        worker.handle_message({"type": "shutdown"})
+        thread.join(20)
+    assert sink.answers()["w1"]["type"] == "result"
+
+
+def _turn_states(sink):
+    return [m["state"] for m in sink.messages if m.get("type") == "turn"]
+
+
+def test_a_queue_error_after_queued_still_says_released(monkeypatch):
+    """B-P2a: the client that heard `queued` must hear the end of it."""
+    def _broken(project, *, on_wait=None, **kwargs):
+        on_wait({"ahead": 1, "waited_seconds": 0.0, "reason": "project_turn"})
+        raise pq.QueueError("the queue failed while waiting")
+
+    monkeypatch.setattr(pq, "acquire_turn_sync", _broken)
+    sink = _Sink()
+    worker, backend = _in_process_worker(_name("qerror2"), sink)
+    worker.handle_message({"type": "parse", "request_id": "w1", "run_id": "run1",
+                           "wordform": "kata", "level": "plain", "restricted_to": None,
+                           "priority": int(Priority.TRY_A_WORD), "index_in_run": 0})
+    worker.handle_message({"type": "shutdown"})
+    worker.run()
+    assert sink.answers()["w1"]["type"] == "result", "the read went ahead"
+    assert _turn_states(sink) == ["queued", "released"]
+
+
+def test_a_failed_holder_write_after_queued_still_says_released(monkeypatch):
+    class _Handle:
+        warning = None
+        degraded = False
+        ahead_at_start = 0
+
+        def write_holder(self, *args, **kwargs):
+            raise OSError("disk full")
+
+        def release(self):
+            pass
+
+    def _acquire(project, *, on_wait=None, **kwargs):
+        on_wait({"ahead": 1, "waited_seconds": 0.0, "reason": "project_turn"})
+        return _Handle()
+
+    monkeypatch.setattr(pq, "acquire_turn_sync", _acquire)
+    sink = _Sink()
+    worker, backend = _in_process_worker(_name("holderfail"), sink)
+    worker.handle_message({"type": "parse", "request_id": "w1", "run_id": "run1",
+                           "wordform": "kata", "level": "plain", "restricted_to": None,
+                           "priority": int(Priority.TRY_A_WORD), "index_in_run": 0})
+    worker.handle_message({"type": "shutdown"})
+    worker.run()
+    assert sink.answers()["w1"]["type"] == "error"
+    assert _turn_states(sink) == ["queued", "released"]
+
+
+def test_a_request_answered_during_the_wait_is_not_answered_again_when_the_open_fails():
+    """B-P2b: exactly one answer each."""
+    project = _name("once")
+    sink = _Sink()
+    backend = _StubBackend(start_closed=True, open_error="no such project")
+    turn = WorkerTurn(project, emit=sink, control_wait_limit=0.5)
+    worker = ParseWorker(project, backend=backend, idle_timeout=600, emit=sink, turn=turn)
+    _, release = _holder_thread(project)
+    in_hand = (("c1", "r1", False), ("c2", "r1", True))  # c1 times out, c2 waits like a run
+    thread = threading.Thread(target=lambda: worker._open_or_fail(in_hand), daemon=True)
+    try:
+        thread.start()
+        assert _wait_for(lambda: "c1" in sink.answers(), 10), "c1 gets project_busy"
+        assert sink.answers()["c1"]["error_code"] == "project_busy"
+        release()
+        thread.join(20)
+    finally:
+        release()
+    answers = [m for m in sink.messages if m.get("request_id") in ("c1", "c2")]
+    assert sorted(m["request_id"] for m in answers) == ["c1", "c2"], answers
+    assert next(m for m in answers if m["request_id"] == "c2")["open_failed"] is True

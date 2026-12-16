@@ -1378,8 +1378,8 @@ def _attached_blockers(
 ):
     """``(attached_pids, blocking_pids)`` for a present section.
 
-    ``attached_pids`` is None when the metadata could not be read in full (then
-    nothing is known and the caller blocks). ``blocking_pids`` are the attached
+    ``attached_pids`` is None when the metadata could not be read in full, or
+    lists no peer at all (then nothing is known and the caller blocks). ``blocking_pids`` are the attached
     pids that are alive (or unknown, or 0) and not registered readers.
     """
     try:
@@ -1390,6 +1390,12 @@ def _attached_blockers(
         if meta is None:
             return None, []
         pids = [int(p.pid) for p in meta.peers]
+        if not pids:
+            # A section that exists but lists nobody: some process still holds
+            # it (mid-open, not yet in Peers, or mid-close). The section goes
+            # with its last handle, so LCM leaves nothing behind after a clean
+            # exit and this cannot be a permanent block. Nothing is known: block.
+            return None, []
         alive_fn = pid_alive or _default_pid_alive
         try:
             registered = set(

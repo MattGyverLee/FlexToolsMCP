@@ -37,8 +37,12 @@ _IS_WIN = sys.platform == "win32"
 
 #: Largest section we are willing to copy (LCM's is one page).
 _MAX_SECTION_BYTES = 1 << 20
-#: Reads that must agree before the bytes are trusted (LCM does not stop writing).
-_READ_ATTEMPTS = 4
+#: Reads that must agree, one after another, before the bytes are trusted (LCM
+#: does not stop writing). Three, not two: a write torn in the middle can leave
+#: the same bytes for two reads in a row.
+_AGREEING_READS = 3
+#: Most reads taken to get there.
+_READ_ATTEMPTS = 6
 
 _WT_VARINT, _WT_FIXED64, _WT_LEN, _WT_FIXED32 = 0, 1, 2, 5
 
@@ -272,18 +276,21 @@ def read_commit_log_metadata(
     """The decoded metadata of ``section_name``, or None. Never raises, never writes.
 
     LCM writes the section under a mutex we do not take, so a read can be torn:
-    the answer is trusted only when two successive reads give the same bytes
-    (up to ``_READ_ATTEMPTS`` tries), and then only if every byte decodes.
+    the answer is trusted only when ``_AGREEING_READS`` successive reads give the
+    same bytes (up to ``_READ_ATTEMPTS`` tries), and then only if every byte
+    decodes.
     ``byte_reader(name)`` is injectable for tests.
     """
     try:
         read = byte_reader or read_section_bytes
         previous: Optional[bytes] = None
+        agreeing = 0
         for _ in range(_READ_ATTEMPTS):
             current = read(section_name)
             if current is None:
                 return None
-            if previous is not None and current == previous:
+            agreeing = agreeing + 1 if current == previous else 1
+            if agreeing >= _AGREEING_READS:
                 return decode_commit_log_metadata(current)
             previous = current
         return None

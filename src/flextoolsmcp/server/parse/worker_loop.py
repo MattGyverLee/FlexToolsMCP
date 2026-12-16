@@ -430,9 +430,50 @@ class ParseWorker:
         if self._queue.pending_count() > 0:
             return True
         with self._resolve_lock:
-            return bool(self._resolve_pending) or any(
+            # A resolve that only asks "is the index ready?" never opens the
+            # project and never waits for it (see `_answer_unindexed_resolves`).
+            return any(not m.get("only_if_indexed") for m in self._resolve_pending) or any(
                 m.get("type") in self._OPENING_CONTROLS for m in self._control_pending
             )
+
+    def _is_unindexed_resolve(self, message: dict[str, Any]) -> bool:
+        """An `only_if_indexed` resolve whose answer is already known: not ready.
+
+        The index is dropped at every open (HVOs are renumbered), so a closed
+        project, or one whose index was never built, cannot have it.
+        """
+        return bool(message.get("only_if_indexed")) and (
+            not self._backend.is_open() or self._index is None
+        )
+
+    def _answer_not_indexed(self, messages: list[dict[str, Any]]) -> None:
+        for message in messages:
+            self._emit(
+                {
+                    "type": "resolved",
+                    "request_id": message.get("request_id"),
+                    "run_id": message.get("run_id"),
+                    "resolutions": [],
+                    "index_ready": False,
+                    "index_entries": 0,
+                }
+            )
+
+    def _answer_unindexed_resolves(self) -> None:
+        """Answer parked `only_if_indexed` resolves that cannot succeed, at once.
+
+        Never opens the project and never waits for a turn: a courtesy
+        proposal must not block its caller behind another server's run (#499).
+        Called from the main loop and, while it waits for a turn, from the
+        wait's probe. Other resolves stay parked.
+        """
+        with self._resolve_lock:
+            taken = [m for m in self._resolve_pending if self._is_unindexed_resolve(m)]
+            if taken:
+                self._resolve_pending = [
+                    m for m in self._resolve_pending if not self._is_unindexed_resolve(m)
+                ]
+        self._answer_not_indexed(taken)
 
     def _open_if_wanted(self) -> None:
         """Open the project now if it is closed and something is waiting for it.
@@ -463,7 +504,8 @@ class ParseWorker:
         except TurnWaitEnded:
             return None  # nothing wants the project; the probe answered everything
         except WorkerStopping as stop:
-            self._answer_everything_pending(str(stop), in_hand)
+            self._answer_everything_pending(
+                str(stop), in_hand, answered=getattr(stop, "answered_request_ids", None))
             return None
         except Exception as exc:  # noqa: BLE001 -- answered below
             self._project_open_failed(exc, in_hand)
@@ -479,7 +521,9 @@ class ParseWorker:
             self._backend.release()
         except Exception as release_exc:  # noqa: BLE001
             _log(f"release after a failed open failed: {release_exc}")
-        self._answer_everything_pending(message, in_hand, open_failed=True)
+        self._answer_everything_pending(
+            message, in_hand, open_failed=True,
+            answered=getattr(exc, "answered_request_ids", None))
 
     def _answer_everything_pending(
         self,
@@ -489,16 +533,22 @@ class ParseWorker:
         open_failed: bool = False,
         error_code: Optional[str] = None,
         detail: Optional[dict[str, Any]] = None,
+        answered: Optional[set] = None,
     ) -> None:
         """Answer every request waiting for the project with one error.
+
+        `answered` holds request ids the wait for the turn already answered
+        (a cancelled word, a control that waited too long): not answered twice.
 
         `fatal` tells the server the error is about the worker, not about the
         word: a batch ends at once instead of recording one bad word per word
         (an error with no code counts as a single bad word).
         """
 
+        done = answered or set()
+
         def _error(request_id: Any, run_id: Any) -> None:
-            if request_id is None:
+            if request_id is None or request_id in done:
                 return
             self._emit(
                 {
@@ -575,6 +625,9 @@ class ParseWorker:
         """
         with self._resolve_lock:
             pending, self._resolve_pending = self._resolve_pending, []
+        # Before any open: these are answered now, whatever else is waiting.
+        self._answer_not_indexed([m for m in pending if self._is_unindexed_resolve(m)])
+        pending = [m for m in pending if not self._is_unindexed_resolve(m)]
         if not pending:
             return
         answered = self._open_or_fail(_in_hand(pending))

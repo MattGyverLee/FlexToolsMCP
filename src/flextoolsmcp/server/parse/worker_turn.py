@@ -192,6 +192,8 @@ class _Probe:
                     e.answered = True
                     self.answered.add(e.request_id)
                     self.turn._answer_busy(e.request_id, e.run_id, limit)
+        # A resolve that only asks "is the index ready?" is never made to wait.
+        w._answer_unindexed_resolves()
         # A cancelled run's other words (the reader thread marked them).
         w._drain_cancellations()
         # Controls and resolves parked for the main loop.
@@ -272,23 +274,51 @@ class WorkerTurn:
                 raise
             self._after_open(handle, probe, facts)
             return probe.answered
+        except BaseException as exc:
+            # The caller must not answer these again (exactly one answer each).
+            try:
+                exc.answered_request_ids = set(probe.answered)  # type: ignore[attr-defined]
+            except Exception:  # noqa: BLE001 -- an exception that takes no attributes
+                pass
+            raise
         finally:
             self._probe = None
 
     def _take(self, probe: _Probe) -> Optional[pq.TurnHandle]:
+        """Take the turn. If "queued" was announced, "acquired" or "released" follows.
+
+        However the wait ends (a cancel, a queue error, a failed holder write),
+        the client that heard `queued` hears `released` too. Without it the
+        client's `turn_queued` stays True for ever and its timeouts stay off.
+        """
         start = self._clock()
         announced = [False]
+        acquired = [False]
 
         def _on_wait(info: dict) -> None:
             self._last = dict(info)
             announced[0] = True
             self._send("queued", probe, info=info)
 
+        reason = "turn_failed"
+        try:
+            handle = self._take_inner(probe, start, _on_wait, acquired)
+        except (TurnWaitEnded, WorkerStopping):
+            reason = probe.stop_reason or "cancelled"
+            raise
+        finally:
+            if announced[0] and not acquired[0]:
+                self._waited = round(self._clock() - start, 3)
+                self._send("released", probe, reason=reason)
+        return handle
+
+    def _take_inner(self, probe: _Probe, start: float, on_wait: Callable[[dict], None],
+                    acquired: list) -> Optional[pq.TurnHandle]:
         try:
             handle = pq.acquire_turn_sync(
-                self.project_name, max_wait=None, on_wait=_on_wait, cancel_event=probe)
+                self.project_name, max_wait=None, on_wait=on_wait, cancel_event=probe)
         except pq.QueueCancelled:
-            self._stopped(probe, announced[0], start)
+            self._stopped(probe, start)
         except pq.QueueError as exc:
             # A read cannot damage anything: go ahead without the turn.
             _log(f"project queue failed ({exc}); this open goes ahead without its turn")
@@ -299,15 +329,16 @@ class WorkerTurn:
             return None
         try:
             handle.write_holder("parse", probe.first_run_id(), runner_pid=os.getpid())
-            self._wait_for_mutexes(probe, _on_wait)
+            self._wait_for_mutexes(probe, on_wait)
         except pq.QueueCancelled:
             handle.release()
-            self._stopped(probe, announced[0], start)
+            self._stopped(probe, start)
         except BaseException:
             handle.release()
             raise
         self._waited = round(self._clock() - start, 3)
         self._send("acquired", probe, handle=handle)
+        acquired[0] = True
         return handle
 
     def _wait_for_mutexes(self, probe: _Probe, on_wait: Callable[[dict], None]) -> None:
@@ -325,11 +356,9 @@ class WorkerTurn:
         for warning in result.get("warnings") or []:
             _log(f"LCM mutex check: {warning}")
 
-    def _stopped(self, probe: _Probe, announced: bool, start: float) -> None:
-        """The wait was cancelled: say so, and raise why."""
+    def _stopped(self, probe: _Probe, start: float) -> None:
+        """The wait was cancelled: raise why (`_take` balances a `queued` already sent)."""
         self._waited = round(self._clock() - start, 3)
-        if announced:  # balance the `queued` the client already heard
-            self._send("released", probe, reason=probe.stop_reason or "cancelled")
         if probe.stop_reason in ("shutdown", "stdin_closed"):
             raise WorkerStopping(probe.stop_reason)
         raise TurnWaitEnded(probe.stop_reason or "cancelled")

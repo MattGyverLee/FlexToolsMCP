@@ -161,8 +161,11 @@ def test_never_raises_on_arbitrary_input():
         clr.decode_commit_log_metadata(bytes(mutated))
 
 
-def test_read_needs_two_agreeing_reads():
-    seq = [section(message(cur=1, peers=[(G1, 1, 0)])), section(HAND), section(HAND)]
+def test_read_needs_three_agreeing_reads():
+    # two equal reads after a torn one are still not enough (C-P2a)
+    flip = iter([section(HAND), section(HAND), section(message(cur=9))] * 3)
+    assert clr.read_commit_log_metadata("x", byte_reader=lambda n: next(flip)) is None
+    seq = [section(message(cur=1, peers=[(G1, 1, 0)])), section(HAND), section(HAND), section(HAND)]
     got = clr.read_commit_log_metadata("x", byte_reader=lambda n: seq.pop(0))
     assert got.current_generation == 3  # the torn first read was not trusted
     flip = iter([section(HAND), section(message(cur=9))] * 5)
@@ -234,8 +237,8 @@ def test_registered_and_dead_attached_pids_do_not_block(tmp_path):
     assert r["attached_pids"] == [100, 200] and r["blocking_pids"] == []
     # dead pids alone
     assert _decide(tmp_path, [(G1, 100, 0)], alive=[])["may_clear"] is True
-    # nobody attached at all
-    assert _decide(tmp_path, [])["may_clear"] is True
+    # nobody listed is not "nobody attached" (C-P2b): see the test below
+    assert _decide(tmp_path, [])["may_clear"] is False
 
 
 def test_a_live_unregistered_pid_blocks_and_is_named(tmp_path):
@@ -268,17 +271,24 @@ def test_a_pid_whose_state_is_unknown_or_zero_counts_as_alive(tmp_path):
     assert r["blocking_pids"] == [0]
 
 
+def test_a_present_section_that_lists_no_peer_blocks(tmp_path):
+    """C-P2b: a process mid-open is not in Peers yet; nobody listed is not "nobody attached"."""
+    r = _decide(tmp_path, [], registered=[], alive=[])
+    assert r["may_clear"] is False
+    assert r["blockers"] == [pq.BLOCKER_SECTION_PRESENT] and r["attached_pids"] is None
+
+
 def test_the_other_blockers_still_apply(tmp_path):
     r = _decide(tmp_path, [(G1, 100, 0)], registered=[100], alive=[100], lock="alive")
     assert r["blockers"] == [pq.BLOCKER_LOCK_HOLDER_ALIVE]
-    r = _decide(tmp_path, [], lock="unknown")
+    r = _decide(tmp_path, [(G1, 100, 0)], registered=[100], alive=[100], lock="unknown")
     assert r["blockers"] == [pq.BLOCKER_LOCK_HOLDER_UNKNOWN]
     (tmp_path / "proj" / "P.fwdata").unlink()
     r = pq.project_mutex_clear_decision(
         "P", fwdata_path=tmp_path / "proj" / "P.fwdata", open_name="P",
         section_check=lambda n: True, lock_holder_state=lambda p: "none",
         metadata_reader=lambda n: clr.read_commit_log_metadata(
-            n, byte_reader=lambda m: section(message(cur=1))),
+            n, byte_reader=lambda m: section(message(cur=1, peers=[(G1, 100, 0)]))),
         reader_pids=lambda: [], pid_alive=lambda p: False)
     assert r["blockers"] == [pq.BLOCKER_FWDATA_MISSING]
     # an unknown section still blocks without ever reading metadata

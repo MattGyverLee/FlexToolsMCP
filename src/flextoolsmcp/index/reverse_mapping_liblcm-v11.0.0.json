@@ -184,7 +184,7 @@
     },
     "CheckOperations": {
       "category": "system",
-      "method_count": 25,
+      "method_count": 26,
       "methods": {},
       "wraps_interfaces": [
         "ICmPossibility",
@@ -495,7 +495,7 @@
     },
     "InflectionFeatureOperations": {
       "category": "grammar",
-      "method_count": 35,
+      "method_count": 36,
       "methods": {},
       "wraps_interfaces": [
         "ICmPossibility",
@@ -526,6 +526,12 @@
       "wraps_interfaces": [
         "ICmObject"
       ]
+    },
+    "LcmInterfaces": {
+      "category": "general",
+      "method_count": 1,
+      "methods": {},
+      "wraps_interfaces": []
     },
     "LexEntryOperations": {
       "category": "lexicon",
@@ -667,14 +673,23 @@
         "ITsString"
       ]
     },
+    "Members": {
+      "category": "general",
+      "method_count": 9,
+      "methods": {},
+      "wraps_interfaces": []
+    },
     "MorphRuleOperations": {
       "category": "grammar",
-      "method_count": 24,
+      "method_count": 25,
       "methods": {},
       "wraps_interfaces": [
+        "IMoAdhocProhibGrFactory",
+        "IMoAlloAdhocProhibFactory",
         "IMoEndoCompoundFactory",
         "IMoExoCompoundFactory",
         "IMoInflAffixTemplateFactory",
+        "IMoMorphAdhocProhibFactory",
         "IPartOfSpeech",
         "ITsString"
       ]
@@ -845,11 +860,7 @@
       "category": "system",
       "method_count": 6,
       "methods": {},
-      "wraps_interfaces": [
-        "IPhBdryMarker",
-        "IPhNaturalClass",
-        "IPhPhoneme"
-      ]
+      "wraps_interfaces": []
     },
     "PhonologicalRule": {
       "category": "grammar",
@@ -1159,14 +1170,16 @@
     },
     "VariantOperations": {
       "category": "lexicon",
-      "method_count": 20,
+      "method_count": 23,
       "methods": {},
       "wraps_interfaces": [
         "ILexEntry",
+        "ILexEntryInflType",
         "ILexEntryRef",
         "ILexEntryRefFactory",
         "ILexEntryType",
         "ILexEntryTypeRepository",
+        "IMoInflAffixSlot",
         "ITsString",
         "IVariantComponentLexeme"
       ]
@@ -1269,6 +1282,22 @@
       "method_count": 1,
       "methods": {},
       "wraps_interfaces": []
+    },
+    "_ProjectObjects": {
+      "category": "general",
+      "method_count": 2,
+      "methods": {},
+      "wraps_interfaces": [
+        "IFsClosedFeature",
+        "IFsClosedValue",
+        "IFsClosedValueFactory",
+        "IFsComplexValue",
+        "IFsComplexValueFactory",
+        "IFsFeatDefn",
+        "IFsFeatStruc",
+        "IFsFeatStrucFactory",
+        "ITsString"
+      ]
     },
     "wrap_enumerable": {
       "category": "general",
@@ -2641,6 +2670,10 @@
           "methods": []
         },
         {
+          "class": "_ProjectObjects",
+          "methods": []
+        },
+        {
           "class": "wrap_enumerable",
           "methods": []
         }
@@ -2691,6 +2724,10 @@
           "methods": []
         },
         {
+          "class": "_ProjectObjects",
+          "methods": []
+        },
+        {
           "class": "wrap_enumerable",
           "methods": []
         }
@@ -2725,6 +2762,10 @@
         },
         {
           "class": "PhonemeOperations",
+          "methods": []
+        },
+        {
+          "class": "_ProjectObjects",
           "methods": []
         },
         {
@@ -2763,6 +2804,10 @@
           "methods": []
         },
         {
+          "class": "_ProjectObjects",
+          "methods": []
+        },
+        {
           "class": "wrap_enumerable",
           "methods": []
         }
@@ -2781,6 +2826,10 @@
         },
         {
           "class": "OperationsMethod",
+          "methods": []
+        },
+        {
+          "class": "_ProjectObjects",
           "methods": []
         },
         {
@@ -2810,6 +2859,10 @@
         },
         {
           "class": "PhonFeatureOperations",
+          "methods": []
+        },
+        {
+          "class": "_ProjectObjects",
           "methods": []
         },
         {
@@ -2850,6 +2903,10 @@
           "methods": []
         },
         {
+          "class": "_ProjectObjects",
+          "methods": []
+        },
+        {
           "class": "wrap_enumerable",
           "methods": []
         }
@@ -2884,6 +2941,10 @@
         },
         {
           "class": "PhonemeOperations",
+          "methods": []
+        },
+        {
+          "class": "_ProjectObjects",
           "methods": []
         },
         {
@@ -3184,6 +3245,13 @@
     "ILexEntryFactory": {
       "flexlibs_2": {
         "class": "LexEntryOperations",
+        "methods": []
+      },
+      "flexlibs_stable": null
+    },
+    "ILexEntryInflType": {
+      "flexlibs_2": {
+        "class": "VariantOperations",
         "methods": []
       },
       "flexlibs_stable": null
@@ -3682,6 +3750,13 @@
       },
       "flexlibs_stable": null
     },
+    "IMoAdhocProhibGrFactory": {
+      "flexlibs_2": {
+        "class": "MorphRuleOperations",
+        "methods": []
+      },
+      "flexlibs_stable": null
+    },
     "IMoAffixAllomorph": {
       "flexlibs_2": {
         "class": "AllomorphOperations",
@@ -3705,6 +3780,13 @@
     "IMoAffixForm": {
       "flexlibs_2": {
         "class": "AllomorphOperations",
+        "methods": []
+      },
+      "flexlibs_stable": null
+    },
+    "IMoAlloAdhocProhibFactory": {
+      "flexlibs_2": {
+        "class": "MorphRuleOperations",
         "methods": []
       },
       "flexlibs_stable": null
@@ -3769,10 +3851,16 @@
       "flexlibs_stable": null
     },
     "IMoInflAffixSlot": {
-      "flexlibs_2": {
-        "class": "POSOperations",
-        "methods": []
-      },
+      "flexlibs_2": [
+        {
+          "class": "POSOperations",
+          "methods": []
+        },
+        {
+          "class": "VariantOperations",
+          "methods": []
+        }
+      ],
       "flexlibs_stable": null
     },
     "IMoInflAffixSlotFactory": {
@@ -3805,6 +3893,13 @@
     "IMoInflClassFactory": {
       "flexlibs_2": {
         "class": "InflectionFeatureOperations",
+        "methods": []
+      },
+      "flexlibs_stable": null
+    },
+    "IMoMorphAdhocProhibFactory": {
+      "flexlibs_2": {
+        "class": "MorphRuleOperations",
         "methods": []
       },
       "flexlibs_stable": null
@@ -4170,13 +4265,6 @@
       },
       "flexlibs_stable": null
     },
-    "IPhBdryMarker": {
-      "flexlibs_2": {
-        "class": "PhonologicalContext",
-        "methods": []
-      },
-      "flexlibs_stable": null
-    },
     "IPhCode": {
       "flexlibs_2": {
         "class": "PhonemeOperations",
@@ -4261,16 +4349,10 @@
       "flexlibs_stable": null
     },
     "IPhNaturalClass": {
-      "flexlibs_2": [
-        {
-          "class": "NaturalClassOperations",
-          "methods": []
-        },
-        {
-          "class": "PhonologicalContext",
-          "methods": []
-        }
-      ],
+      "flexlibs_2": {
+        "class": "NaturalClassOperations",
+        "methods": []
+      },
       "flexlibs_stable": null
     },
     "IPhPhoneme": {
@@ -4281,10 +4363,6 @@
         },
         {
           "class": "PhonemeOperations",
-          "methods": []
-        },
-        {
-          "class": "PhonologicalContext",
           "methods": []
         }
       ],
@@ -5516,6 +5594,10 @@
         },
         {
           "class": "_LCMNativeCatalogImportMixin",
+          "methods": []
+        },
+        {
+          "class": "_ProjectObjects",
           "methods": []
         },
         {

@@ -1121,3 +1121,87 @@ def test_generated_scan_runner_detaches_and_a_hung_close_keeps_the_findings(
     proc2, log2, marker2 = run_generated(script.replace(
         "CLOSE_TIMEOUT_SECONDS_RUNNER = 1.0", "CLOSE_TIMEOUT_SECONDS_RUNNER = 60.0"), tmp_path)
     assert proc2.returncode == 0 and log2[-1] == "close" and marker2 == "detached"
+
+
+# ---------------------------------------------------------------------------
+# T097: a detached read says when the project changed after it opened
+# ---------------------------------------------------------------------------
+
+def _state(ns, current, own):
+    return ns["CommitState"](current, own)
+
+
+def _opened_ns(monkeypatch, tmp_path, state):
+    ns, _calls, _marker = detach_ns(monkeypatch, tmp_path)
+    proj = FakeProject(fake_cache())
+    ns["_rd_detach_after_open"](proj, lambda: 1 / 0)
+    ns["read_commit_state"] = lambda cache, attempts=3: state(ns) if callable(state) else state
+    return ns, proj
+
+
+def test_changed_project_is_noted_with_the_open_time(monkeypatch, tmp_path):
+    ns, proj = _opened_ns(monkeypatch, tmp_path, lambda ns: _state(ns, 7, 5))
+    result = {"success": False, "error": "boom"}
+    assert ns["_rd_note_project_change"](result, proj) is True
+    assert result["project_changed_since_open"] is True
+    expected = time.strftime("%H:%M:%S", time.localtime(ns["_RD_OPENED_AT"][0]))
+    assert "read at {}".format(expected) in result["project_changed_warning"]
+    assert "not included" in result["project_changed_warning"]
+    assert result["success"] is False  # never changes success
+
+
+@pytest.mark.parametrize("state", [lambda ns: _state(ns, 5, 5), lambda ns: None])
+def test_unchanged_or_unknown_adds_no_field_and_no_warning(monkeypatch, tmp_path, state):
+    ns, proj = _opened_ns(monkeypatch, tmp_path, state)
+    result = {"success": True}
+    assert ns["_rd_note_project_change"](result, proj) is False
+    assert result == {"success": True}
+
+
+def test_the_check_never_raises_and_skips_a_read_that_did_not_detach(monkeypatch, tmp_path):
+    ns, proj = _opened_ns(monkeypatch, tmp_path, lambda ns: 1 / 0)
+    result = {"success": True}
+    assert ns["_rd_note_project_change"](result, proj) is False and result == {"success": True}
+    ns2, _c, _m = detach_ns(monkeypatch, tmp_path)  # never opened/detached
+    ns2["read_commit_state"] = lambda cache, attempts=3: _state(ns2, 9, 1)
+    assert ns2["_rd_note_project_change"](result, proj) is False and result == {"success": True}
+
+
+CHANGED_FIELDS = {
+    "project_changed_since_open": True,
+    "project_changed_warning": "This result comes from a copy of the project read at 14:32:05. "
+                               "The project has changed since then and those changes are "
+                               "not included. Run it again to see them.",
+}
+
+
+def test_run_module_hands_the_change_to_the_caller_as_field_and_warning(
+        qenv, monkeypatch, tmp_path, project):
+    out = "===FLEXTOOLS_RESULT_JSON===" + json.dumps(
+        {"success": True, "messages": [], **CHANGED_FIELDS})
+    setup(monkeypatch, tmp_path, project, runner=Runner(project, stdout=out))
+    payload = call(args_for(project, READ))
+    assert payload["project_changed_since_open"] is True
+    assert any("read at 14:32:05" in w for w in payload["warnings"])
+    assert "project_changed_warning" not in payload and payload["success"] is True
+
+
+def test_run_module_without_the_field_stays_as_it_was(qenv, monkeypatch, tmp_path, project):
+    setup(monkeypatch, tmp_path, project)
+    payload = call(args_for(project, READ))
+    assert "project_changed_since_open" not in payload
+    assert not any("changed since" in str(w) for w in payload.get("warnings") or [])
+
+
+def test_grammar_health_hands_the_change_to_the_caller(qenv, tmp_path, monkeypatch, project):
+    from flextoolsmcp.server.handlers import grammar_health as gh
+    _stub_env(monkeypatch, tmp_path)
+    findings = {"checks_run": [], "checks_skipped": [], "findings": []}
+    out = ("===FLEXTOOLS_USER_RESULT===\n" + json.dumps(findings) + "\n"
+           "===FLEXTOOLS_RESULT_JSON===" + json.dumps(
+               {"success": True, "messages": [], **CHANGED_FIELDS}))
+    monkeypatch.setattr(execution_mod, "run_script_async", Runner(project, stdout=out))
+    data = json.loads(asyncio.run(
+        gh.handle_flextools_grammar_health({"project_name": project}))[0].text)
+    assert data["project_changed_since_open"] is True
+    assert any("read at 14:32:05" in w for w in data["warnings"])

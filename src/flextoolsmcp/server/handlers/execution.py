@@ -4105,6 +4105,9 @@ def run_module():
             _close_started = False
             _undo_count = None
             try:
+                if _rd_detached and not WRITE_ENABLED:
+                    # T097: a detached read says if the project changed after it opened.
+                    _rd_note_project_change(result, project)
                 _maybe_refresh_from_disk(project)
                 # Issue #498: read the count AFTER the refresh (a reconciling
                 # refresh reverts unsaved units, which then leave the count)
@@ -4748,6 +4751,11 @@ MODULE_CODE = {code}
 
         # Add warnings, metadata, and optionally the full module code for learning
         execution_result["warnings"] = warnings
+        # T097: the detached read's "the project changed since it opened" text
+        # becomes a warning (the field itself stays on the result).
+        _changed_text = execution_result.pop("project_changed_warning", None)
+        if _changed_text and _changed_text not in warnings:
+            warnings.append(_changed_text)
         execution_result["exit_code"] = result["returncode"]
         if stderr and not execution_result.get("error"):
             execution_result["stderr"] = stderr
@@ -5606,6 +5614,9 @@ def run_scan():
     finally:
         if project is not None:
             try:
+                if _rd_detached and not WRITE_ENABLED:
+                    # T097: a detached scan says if the project changed after it opened.
+                    _rd_note_project_change(result, project)
                 _maybe_refresh_from_disk(project)
                 if _rd_detached:
                     _rd_close_with_watchdog(project, result, _rd_emit_scan_result)
@@ -5785,12 +5796,25 @@ async def run_scan_module(
             pass
 
     out = _scan_result_from_output(proc_result, function_name, timeout_seconds)
+    _changed_text = out.pop("project_changed_warning", None)
+    if _changed_text and _changed_text not in scan_warnings:
+        scan_warnings.append(_changed_text)
     if scan_warnings:
         out["warnings"] = scan_warnings
     _queue_block = _scan_turn.queue_block() if _scan_turn is not None else None
     if _queue_block is not None:
         out["queue"] = _queue_block
     return out
+
+
+def _scan_change_note(envelope: Dict[str, Any]) -> Dict[str, Any]:
+    """T097: the detached scan's "project changed since it opened" fields, if it set them."""
+    if envelope.get("project_changed_since_open") is True:
+        return {
+            "project_changed_since_open": True,
+            "project_changed_warning": envelope.get("project_changed_warning"),
+        }
+    return {}
 
 
 def _scan_result_from_output(
@@ -5868,6 +5892,7 @@ def _scan_result_from_output(
             "returncode": proc_result["returncode"],
             "messages": envelope.get("messages", []),
             "stderr": stderr,
+            **_scan_change_note(envelope),
         }
 
     if findings is None and findings_raw is None:
@@ -5898,6 +5923,7 @@ def _scan_result_from_output(
         "returncode": proc_result["returncode"],
         "messages": envelope.get("messages", []),
         "stderr": stderr if stderr else None,
+        **_scan_change_note(envelope),
     }
 
 

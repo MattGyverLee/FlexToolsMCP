@@ -16,6 +16,8 @@ standard library and names the block defines (hence the F821 marker above).
 
 Runner flow (sharing ON only detaches; sharing OFF reports ``not_shared``):
 
+0. (T097) ``_rd_note_project_change`` just before the close: a detached read that sees
+   the project change since it opened says so on its result.
 1. ``_rd_detach_after_open`` right after ``OpenProject``: detach, and if the
    outcome is ``unlock_failed`` close and reopen once WITHOUT detaching. Then
    write the "opened" marker: ``detached`` or ``attached``.
@@ -41,6 +43,19 @@ _WORKER_FUNCTIONS = (
     "_unlock_current_project",
     "detach_from_shared_project",
 )
+
+#: T097: names taken from parse/lcm_storer.py (text embedded, never a second copy).
+_STORER_COMMIT_STATE_NAMES = (
+    "CommitState",
+    "_int_member",
+    "_read_commit_state_once",
+    "read_commit_state",
+)
+
+
+def _commit_state_objects(lcm_storer):
+    return [getattr(lcm_storer, n) for n in _STORER_COMMIT_STATE_NAMES]
+
 
 _cached: Optional[str] = None
 
@@ -75,8 +90,46 @@ def _rd_detach_after_open(fp, reopen):
             error = "{}: {}".format(type(exc).__name__, exc)
         outcome = "reopened_attached"
     detached = outcome == DETACH_DETACHED
+    if detached:
+        import time as _time
+
+        _RD_OPENED_AT[:] = [_time.time()]
     write_opened_marker("detached" if detached else "attached")
     return fp, detached, outcome, error
+
+
+def _rd_note_project_change(result, project):
+    """T097: say on ``result`` if the project changed since this detached read opened it.
+
+    Call it just before the close, also when the script failed. A detached read
+    works on a snapshot; the commit log's CurrentGeneration moves on when anyone
+    saves, while this peer's own Generation stays where the open left it. Only a
+    proven change adds anything: ``project_changed_since_open`` (true) and
+    ``project_changed_warning`` (the text the server turns into a warning).
+    Unchanged, unknown (unreadable log) and a read that never detached add
+    nothing. Never raises, never touches ``success``. Returns True if it noted.
+    """
+    try:
+        if not _RD_OPENED_AT or not isinstance(result, dict):
+            return False
+        cache = getattr(project, "project", None)
+        if cache is None:
+            return False
+        state = read_commit_state(cache)
+        if state is None or not state.current_generation > state.own_generation:
+            return False
+        import time as _time
+
+        opened = _time.strftime("%H:%M:%S", _time.localtime(_RD_OPENED_AT[0]))
+        result["project_changed_since_open"] = True
+        result["project_changed_warning"] = (
+            "This result comes from a copy of the project read at {}. The project has "
+            "changed since then and those changes are not included. "
+            "Run it again to see them."
+        ).format(opened)
+        return True
+    except BaseException:  # noqa: BLE001 - the check must never fail the run
+        return False
 
 
 def _rd_close_with_watchdog(fp, result, emit, timeout=None):
@@ -170,6 +223,7 @@ def build_detach_source() -> str:
         "from typing import Any, Optional",
         "",
         "_RD_LOG = []",
+        "_RD_OPENED_AT = []",
         "",
         "",
         "def _log(message):",
@@ -183,10 +237,13 @@ def build_detach_source() -> str:
         inspect.getsource(lcm_storer._get_storer),
         inspect.getsource(lcm_storer.storer_type_name),
     ]
+    # T097: the commit-log reader, one copy (the parse code's own text).
+    blocks.extend(inspect.getsource(obj) for obj in _commit_state_objects(lcm_storer))
     consts_and_funcs = _worker_source_segments()
     blocks.extend(consts_and_funcs)
     blocks.append(inspect.getsource(project_turn.write_opened_marker))
     blocks.append(inspect.getsource(_rd_detach_after_open))
+    blocks.append(inspect.getsource(_rd_note_project_change))
     blocks.append(inspect.getsource(_rd_close_with_watchdog))
     _cached = "\n".join(parts) + "\n\n\n" + "\n\n\n".join(b.rstrip("\n") for b in blocks) + "\n"
     return _cached

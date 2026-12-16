@@ -374,6 +374,8 @@ async def handle_flextools_grammar_health(args: dict) -> List[TextContent]:
         result["queue"] = scan_result["queue"]
     if scan_result.get("warnings"):
         result["warnings"] = list(scan_result["warnings"])
+    if scan_result.get("project_changed_since_open") is True:
+        result["project_changed_since_open"] = True  # T097
 
     result = build_response_with_context(result)
     return json_response(result)
@@ -398,6 +400,10 @@ def _scan_failure_response(
     error_type = scan_result.get("error_type") or "ScanFailed"
     # #499: a scan that waited says so, failures included.
     waited = {"queue": scan_result["queue"]} if scan_result.get("queue") is not None else {}
+    if scan_result.get("project_changed_since_open") is True:  # T097
+        waited["project_changed_since_open"] = True
+        if scan_result.get("warnings"):
+            waited["warnings"] = list(scan_result["warnings"])
 
     diagnosis = diagnose_project_open_error({"error": raw_error}, project_name)
     if diagnosis:

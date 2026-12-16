@@ -210,8 +210,9 @@ def _restore_kernel_api_index_after_test():
     poison canonical_intents (which falls back to ``get_api_index()``)."""
     from flextoolsmcp.server import kernel
 
+    prev_index = kernel.get_api_index()
     yield
-    kernel.api_index = None
+    kernel.api_index = prev_index
 
 
 @pytest.fixture

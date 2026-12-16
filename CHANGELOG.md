@@ -97,6 +97,12 @@ sorted position, not the top). Changes without an issue go under Other.
   exits, freeing SIL's machine-wide writing-system lock. Previously it held
   the lock indefinitely and every `flextools_run_module` and parse call timed
   out. Workers also clear a lock left by a dead process before opening.
+- **`effect_check` no longer calls a writing-system change a no-op (#502)**:
+  LCM does not count writing-system or custom-field definition changes as
+  undoable actions, so a successful one reported `no_observable_effect`. Those
+  runs now get the verdict `effect_unconfirmed`, which asks the caller to read
+  the value back before re-running. Zero actions on any other mutating script
+  still reports `no_observable_effect` (#143).
 
 ### Added
 

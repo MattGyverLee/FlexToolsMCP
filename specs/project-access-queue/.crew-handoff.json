@@ -1,7 +1,7 @@
 {
   "feature": "project-access-queue",
   "status": "in_progress",
-  "last_cycle": 4,
+  "last_cycle": 5,
   "spurts_completed": 0,
   "tasks_done": [
     "T001",
@@ -27,9 +27,22 @@
     "T090",
     "T091",
     "T092",
-    "T093"
+    "T093",
+    "T094",
+    "T095",
+    "T019",
+    "T010",
+    "T011",
+    "T012",
+    "T018",
+    "T013",
+    "T014",
+    "T015",
+    "T016",
+    "T017",
+    "T096"
   ],
-  "next_checkpoint": "CP1 approved (T094, T095); then CP2 approved",
-  "next_entry": "Cycle 5: T094 and the parts of CP2 outside execution.py; QC (T095); run_module wiring; then live gate, QC and domain on CP2. #500 (C:\\tmp\\paq-500-main, 9b10ee5) waits for the user's answer; when it lands, merge main here.",
+  "next_checkpoint": "CP2 closed (T097-T099 reviewed and seen live); CP3 approved",
+  "next_entry": "Cycle 6. First T101 (merge 9b10ee5, must change no file). Then three programmers on separate files: A = CP2 fixes (T097-T099), B1 = workers take the turn (T020, T021), C = clear rule and stalled notice (T026, T022 part). QC and domain. Then B2 alone (findings, T022, T023, T024, T026 wiring, T028, T100). Then live gate and final QC. #500 still waits for the user's answer; nothing in cycle 6 depends on it.",
   "updated": "2026-12-16"
 }

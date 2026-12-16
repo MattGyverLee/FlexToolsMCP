@@ -2,7 +2,7 @@
 
 Issue #499. Branch `project-access-queue`. Written 2026-12-15 (cycle 1), revised
 after cycle 1 (D2, D3, D4, D6, question 3), cycle 2 (D1-D6, #500), cycle 3 (D2, D4, #500)
-and cycle 4 (D1, D2, D3, D4, D5).
+cycle 4 (D1, D2, D3, D4, D5) and cycle 5 (D2-D6).
 Line numbers are from c74a89a and will drift.
 
 ## Problem
@@ -57,7 +57,8 @@ of any kind fails (docs/SHARED-MODE.md).
 - If it fails AFTER joining, it retries, then raises `QueueError`: somebody else may
   hold the turn. Writes (run_module, filing) stop with `project_busy`, reason
   `queue_error`, nothing executed. Reads, parse runs included, go ahead with a
-  warning: that is what they do today, and a read cannot damage anything.
+  warning and without the mutex wait: that is what they do today, and a read cannot damage
+  anything.
 - **The spelling rule: one string, `open_name`.** LCM builds its mutex, section and
   commit-log names from the exact string passed to `OpenProject`, and Windows object names
   are case-sensitive (seen live for mutex and section, T084 and T090).
@@ -111,21 +112,28 @@ project into memory by then, so the read carries on from that snapshot.
   `Commit`, which takes an empty Master slot even with nothing to save
   (`UnitOfWorkService.cs:174-263`, `SharedXMLBackendProvider.cs:419-434`).
 
-**Confirmed live in cycle 2**, both modes, with a stand-in reader on disposable copies
-(reviews/cycle2-lex-verification.md). Not yet tested: our real worker detaching, real
-FLEx, larger projects. If detach is skipped or fails at run time, a run_module or scan read
-keeps the turn until its process exits; a worker keeps it to open and close (sharing ON) or
-open to close (OFF).
+**Confirmed live**: both modes with a stand-in reader (cycle 2); the real worker, run_module
+reads and the grammar scan with sharing ON (cycles 4 and 5). Not tested: real FLEx, larger
+projects. If detach is skipped or fails at run time, a run_module or scan read keeps the turn
+until its process exits. A worker that stays attached gives the turn up after its open with
+sharing ON and closes without it, as it does today; with sharing OFF it keeps it to the close.
 
-**CP2 detaches with sharing ON only; CP3 adds sharing OFF for runners and workers together
-(T023).** The helper is ON-only today and belongs to #500, which may be landing on main.
-Until CP3 a run_module read with sharing OFF therefore keeps the turn until it exits. A second
-read then waits, where today it fails.
+**Sharing OFF: only our parse workers detach (CP3, T023). run_module reads and the grammar scan
+never do** (ruled after cycle 5; this replaces "runners and workers together").
+- A run_module read runs the caller's own code. With sharing ON a late save by that code is
+  safe: LCM takes the lock and merges others' changes first. With sharing OFF a process that has
+  let go of the lock still saves, with no lock (`XMLBackendProvider.WriteCommitWork` checks only
+  the file's time). FLEx, open at that moment, could then no longer save its own work.
+- The parse worker runs only our code, which never saves. Its close cannot remove a later
+  program's lock: `UnlockProject` does nothing once the lock has been given up.
+- Cost: with sharing OFF, two run_module reads run one after the other, and a parse waits for a
+  run_module read before it opens. Neither ever waits for a parse run, which is the user's aim.
 
 | Opener | Holder | Turn held |
 |---|---|---|
 | run_module write (`write_enabled`, see D3) | server, inherited by runner | whole run |
-| run_module read, grammar scan | server, not inherited | until open and detached |
+| run_module read, grammar scan, sharing ON | server, not inherited | until open and detached |
+| run_module read, grammar scan, sharing OFF | server, not inherited | whole run |
 | parse and measurement workers | the worker | until open and detached |
 | filing worker, sharing ON | the worker | open and close |
 | filing worker, sharing OFF | the worker | whole job |
@@ -137,13 +145,21 @@ overlaps a long parse in both modes, and the parse never has to yield.
 **Filing, sharing OFF**, cannot detach: its writable open is bound to the run and
 may last hours. Others get `project_busy` AT ONCE, naming the filing run.
 
+**A restricted word must be parsed on the open that resolved it (T100).** `try_word` at level
+`restricted` first turns the caller's morphs into object numbers, then sends the parse as a
+separate request. LCM renumbers objects on every open, and an idle worker closes between the
+two. Today the gap is milliseconds. Once the worker queues to reopen, a write can run inside the
+gap, and the numbers can then mean other morphs, with no error. The worker names each open; a
+restricted parse says which open its numbers come from, and a mismatch resolves again.
+
 **Costs**
 - A read is a snapshot. It does not see edits made after it opened, and a batch
   never changes grammar part-way. Today a shared read picks up foreign edits about
   every 10 s, from a timer thread, while it is parsing. If `.fwdata` changed during a
   run, the run record says so.
-- A worker kept open across runs (#235) could serve an old snapshot. It must reopen
-  when `.fwdata` changed since its open, before a new run starts.
+- A worker kept open across runs (#235) could serve an old snapshot. At the first word of a new
+  run, with no OTHER run open, it reopens unless the change check says "unchanged". While
+  another run is open it cannot reopen; the result then carries the warning.
 - FLEx can open an unshared project while one of our reads is running. Today it is
   refused. A worker that then needs to reopen cannot until FLEx closes.
 - Overlapping reads each load the whole project: more CPU and memory.
@@ -168,7 +184,11 @@ run_module reads are bounded by `timeout_seconds` and are not watched.
 says it describes the project as it was at the open. Sharing ON: compare the log's
 `CurrentGeneration` with our own peer's `Generation`, because an edit can reach `.fwdata`
 10 s late or more. Sharing OFF: compare the size and time of `.fwdata` with those noted
-just before the open. A failed read means "unknown", never "unchanged". This matters most for a single word checked during a batch, right after an edit meant to fix it.
+just before the open. A failed read means "unknown", never "unchanged". **The same holds for a
+detached run_module or scan read (T097, missed in CP2)**: just before its close the runner
+compares the two generations, and a change adds `project_changed_since_open: true` and a warning
+that gives the time of the open. With sharing OFF those reads keep the lock, so nobody else can
+change the project. This matters most for a single word checked during a batch, right after an edit meant to fix it.
 
 **Writing systems and custom fields.** A writing-system edit made by another process while
 a reader is attached survives the reader's close, in both modes (T085, 3 of 3 each), so no
@@ -184,7 +204,8 @@ reason to refuse either kind of script. FLEx being open still is.
 | Opens by different servers | serialised | serialised |
 | Write runs | serialised for the whole run | serialised for the whole run |
 | Read against write run | read waits for the write; a write waits for the read's open | the same |
-| Two read bodies | overlap | overlap (from CP3; one after the other in CP2) |
+| Two run_module reads | overlap | one after the other |
+| Parse run against any other run, once the parse has opened | overlap | overlap (from CP3) |
 
 Proof: two server processes, each step time-stamped. Serialised pairs must not
 overlap and the second result carries `queue`. Overlapping pairs must overlap. Mock
@@ -245,11 +266,17 @@ poll, so at most one poller per project. This wait counts as queue time.
     spelling still blocks clearing through `.fwdata.lock`.
   - Why at all: if the dead process left the metadata unreadable, the next open rebuilds
     it and drops every attached process, whose next save then fails.
-  - **Our own detached readers also block clearing, for now.** The section says that
-    somebody is attached, not who. `project_busy` names our reader, so the user can cancel
-    it. Today such an open fails outright, so this is no worse. CP3 makes parse runs
-    detach for hours, so it adds the exception (T026): clear when the metadata is readable
-    and every attached pid is a registered detached reader of ours, from any session.
+  - **Our own detached readers also block clearing, until T026.** The section says that
+    somebody is attached, not who. Parse runs stay attached for hours, so one killed script
+    would stop every later one until the parse ends. T026 adds the exception: clear when the
+    metadata can be read in full and every attached pid is either dead or a registered detached
+    parse worker of ours, from any session.
+    - The list of pids is in the section itself: one protobuf message (`CommitLogMetadata.cs`),
+      small enough to decode without LCM. Any byte that does not decode means "do not clear".
+    - A parse worker registers after it has detached, with a file that vanishes with its
+      process, like a ticket. Attached but not yet registered therefore blocks: the safe side.
+    - run_module reads do not register. They last minutes.
+    - Nobody can attach meanwhile: attaching needs the abandoned mutex.
 - The machine-wide writing-system mutex is still cleared as today (#302).
 - Checking without permission to clear takes ownership of an abandoned mutex for a
   moment, then Windows marks it abandoned again. Accepted: a waiter gets the same
@@ -260,7 +287,7 @@ poll, so at most one poller per project. This wait counts as queue time.
   and the open, and that wait still counts against `timeout_seconds`. With one
   opener per project this is normally seconds.
 - **Close watchdog for read runners**: the 60 s limit c74a89a gave workers, but only
-  once the runner has detached (so in CP2, sharing ON only). Without that, ending a read could lose other
+  once the runner has detached (so with sharing ON only). Without that, ending a read could lose other
   processes' edits (#500). Write runners never get one: their close commits.
 
 ## D5. Waiting, fairness and limits (question 2)
@@ -277,13 +304,21 @@ poll, so at most one poller per project. This wait counts as queue time.
   timeouts and refusals included. One that did not wait is unchanged.
 - While waiting, progress notifications say so, if the client sent a token. The progress value
   must not fall when the run's own heartbeat starts.
+- **Words for the user (T099).** Say "being used by a script / a parse run / a grammar check",
+  not "turn", "LCM mutex" or "held by run_module"; the technical names stay in the detail. For
+  reason `lcm_mutex`, name the program when the lock file names a live one: for FieldWorks, close
+  it or work on a copy; for anything else, wait or retry. If it cannot be named, list both. A
+  busy MACHINE-WIDE mutex says nothing about this project: say that some program on this computer
+  is opening or closing a FieldWorks project.
 - `project_busy` is not a fault in the script, so it does not count towards the retry-loop
   detector.
 - Cancelling the tool call drops the ticket. A client that gives up WITHOUT
   cancelling leaves the request queued, and it will still run. This matters for
   confirmed writes; TOOL-CONTRACT.md must say so.
 - Parse runs wait without a limit as stage `queued`, visible in
-  `flextools_parse_status` and cancellable. Control requests and filing use 300 s.
+  `flextools_parse_status` and cancellable. This adds an eighth member to the published stage
+  list. Edges: `starting` -> `queued`; `queued` -> `starting` when the turn is taken, or `failed`
+  or `cancelled`. Only a worker that really waits reports it. Control requests and filing use 300 s.
 
 ## D6. Worker changes (question 4: no deadlock)
 
@@ -295,13 +330,19 @@ held while waiting for a turn.**
    every project and could deadlock a run_module releasing its worker. So workers
    send `ready` first and open on the first request.
 2. An open failure is then answered per request, and must still reach the caller
-   as the startup error does now. `_parse_one` calls `_ensure_project_open`
-   outside its `try`; a failure there kills the worker loop. Fix this too.
+   as the startup error does now. `_parse_one`, `_drain_resolves` and `_drain_controls` all call
+   `_ensure_project_open` outside their `try`; a failure there kills the worker loop. Fix all
+   three. It must also end a batch at once: an error with no code counts as one bad word, so a
+   project that will not open would be recorded once per word.
 3. The worker sends `turn` messages (`queued`, `acquired`). Time spent queued does
    not count against client timeouts (engine/agent 60 s, parameters 30 s, scope
    300 s, `filing_setup` 120 s) or the measurement bound. Otherwise a queued
-   measurement would be killed and reported as too slow.
-4. The wait loop keeps answering cancel, shutdown and stdin-closed.
+   measurement would be killed and reported as too slow. The measurement's first request
+   (`parser_parameters`) is now what opens the project, and its errors are swallowed: it must
+   wait for the open before the clock starts.
+4. The wait loop keeps answering cancel, shutdown and stdin-closed. Shutdown ends the wait at
+   once; it does not drain a queued run. A control request that has waited 300 s gets
+   `project_busy`, even while a run goes on waiting.
 5. A detached worker closes WITHOUT the turn, so nothing is added to the 5 s limit in
    `ParseWorkerClient.aclose`. LCM's own mutexes can still push a close past it; the
    kill is then safe for data, though it can leave a mutex abandoned.
@@ -324,12 +365,13 @@ sessions. Put this in the CHANGELOG.
 
 ## Question 3: can reads run in parallel?
 
-Yes, once detached, in both modes. Opens are still one at a time.
+Yes: parse runs in both modes once detached, run_module reads with sharing ON. Opens are still
+one at a time.
 
 **D-U1, settled by the user's steer (2026-12-15):** "My hope is that queuing will
 only be important for parser things which can take minutes. Hopefully other requests
 like grabbing data will pass quickly enough that we won't have to worry about
-queuing outside of Flex." Reads therefore do not hold the turn for the whole run.
+queuing outside of Flex." So nothing waits for a read-only parse run to finish.
 
 ## #500: edits that a killed read-only worker could lose
 
@@ -389,6 +431,12 @@ exclusive-access gate recognises `project.WritingSystems.Ensure` but not the sin
 `project.WritingSystem.Ensure`, which flexicon also accepts. Such a script passes the gate
 while FLEx has the project open. flexicon's own run-time guard may still stop it; not
 tested. It needs its own issue.
+
+**CP3 edits the same files.** It does not wait for the answer on #500. Every file the five commits
+touch is byte-identical here and at 9b10ee5, so merging 9b10ee5 into this branch changes no file
+and makes it a common ancestor (T101). If main later takes those same commits, unsquashed and not
+re-picked, main merges here without conflicts. If it takes them in another form, conflicts in
+those files are resolved to this branch's side. `detach_from_shared_project` itself is not changed.
 
 Branch route: built here as commits that touch no queue file and apply cleanly to
 origin/main. If the user agrees they are cherry-picked to main and this branch merges main;

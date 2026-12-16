@@ -26,10 +26,9 @@ Design: [design.md](design.md). Refs #499. Reports go in `reviews/`.
 - [x] T094 One required `open_name` for both LCM names (D1): no second lookup inside the wait
   or the clear rule, no `project_mutex` override; a first pass that finds both free is not a
   wait; `.bak` check ignores case; replace the vacuous stray-child test
-- [ ] T095 QC re-review of T094
+- [x] T095 QC re-review of T094: CP1 closes (cycle 5)
 
-**Checkpoint: CP1 is approved when T094 is in and T095 finds no P0 or P1. No new live run: the
-LCM names were seen live in T084 and T090. Nothing in the server uses the queue yet.**
+**Checkpoint: CP1 APPROVED (cycle 5).**
 
 ## CP1b. Fix #500 (cycles 3-4)
 
@@ -59,48 +58,64 @@ Built in two steps: first everything outside execution.py (T010, T013 model, T01
 wiring. Does not edit the files #500 changes (`worker_real_backend.py`, `lcm_storer.py`,
 `project_change.py`).
 
-- [ ] T019 `server/project_turn.py`: turn plus mutex wait under one limit, `project_busy`
+- [x] T019 `server/project_turn.py`: turn plus mutex wait under one limit, `project_busy`
   detail, `queue` block, queue-error rule for reads and writes, "opened" marker, release (D3)
-- [ ] T010 `run_script_async` can hand a turn to the runner, report its pid, and
+- [x] T010 `run_script_async` can hand a turn to the runner, report its pid, and
   watch for the "opened" marker; options by ContextVar, signature unchanged
-- [ ] T011 run_module takes the turn per D3; narrow edits in execution.py
-- [ ] T012 `run_scan_module` takes the turn
-- [ ] T018 Both runners open with `open_name` (D1, D4)
-- [ ] T013 `project_busy`: detail model, golden, TOOL-CONTRACT row (49 -> 50);
+- [x] T011 run_module takes the turn per D3; narrow edits in execution.py
+- [x] T012 `run_scan_module` takes the turn
+- [x] T018 Both runners open with `open_name` (D1, D4)
+- [x] T013 `project_busy`: detail model, golden, TOOL-CONTRACT row (49 -> 50);
   `queue_timeout_seconds`; `queue` result block; `validate_only` queue state
-- [ ] T014 Progress messages while queued
-- [ ] T015 Read runners: detach with T080's helper, sharing ON, "opened" marker, close
+- [x] T014 Progress messages while queued
+- [x] T015 Read runners: detach with T080's helper, sharing ON, "opened" marker, close
   watchdog once detached (D2-D4)
-- [ ] T016 Tests: queue time excluded from `timeout_seconds`; cancel while queued;
+- [x] T016 Tests: queue time excluded from `timeout_seconds`; cancel while queued;
   two server processes through `handle_run_module`, per the D2 proof table; a write that
   times out in the queue or mutex wait reports that nothing was written; `QueueError` for
   a read and for a write; a write-enabled script that certifies read-only keeps the turn
-- [ ] T017 Live on Target and Sena 3: the D2 proof table, two servers at once
-- [ ] T096 QC and domain review of CP2
+- [x] T017 Live on Target and Sena 3: the D2 proof table, two servers at once
+- [x] T096 QC and domain review of CP2
 
-**Checkpoint: CP2 approved, live gate green.**
+- [ ] T097 A detached run_module or scan read says when the project changed after it was opened
+  (D2 promised it; CP2 missed it)
+- [ ] T098 QC P2s: a write refused by `TurnReleasedError` says nothing was launched or written;
+  one serialiser; a test that the embedded detach code is complete
+- [ ] T099 Wording for a linguist; FieldWorks told apart from anything else where the lock file
+  names it (D5)
+
+**Checkpoint: CP2 live gate green, no P0 or P1 (cycle 5). It closes when T097-T099 are in,
+reviewed, and T097 is seen live. CP3 does not wait for that.**
 
 ## CP3. Parse workers (cycle 6)
+
+- [ ] T101 Merge 9b10ee5 here so that a later merge of main is conflict-free (design, #500).
+  Must change no file
 
 - [ ] T020 `ready` before open; open failures answered per request (D6.1, D6.2)
 - [ ] T021 Worker takes the turn until detached; `turn` messages; timeouts and the
   measurement bound exclude queued time; wait loop stays responsive (D6.3, D6.4)
-- [ ] T022 Run stage `queued`, with the `stalled` notice (D1)
-- [ ] T023 Detach with sharing OFF too, runners and workers; reopen a stale snapshot before a
-  new run
-- [ ] T028 #500 follow-ups, after main is merged here: log once per worker when the commit-log
+- [ ] T022 Run stage `queued`, with the `stalled` notice (D1, D5)
+- [ ] T100 A restricted word is parsed on the open that resolved it (D2)
+- [ ] T023 Parse workers detach with sharing OFF too; runners never do (D2). Reopen a stale
+  snapshot before a new run
+- [ ] T028 #500 follow-ups (no longer wait for main): log once per worker when the commit-log
   guard cannot read its values; wording of the CommitLogFilling message and of the warning for
   a single word checked during a batch
-- [ ] T026 Register detached readers; let D4 clear when only they are attached
+- [ ] T026 Read the attached pids from the section; register detached parse workers; let D4 clear
+  when only they, or dead processes, are attached
 - [ ] T024 Amend `test_parse_no_edit_blocking.py` and the #223 tests
-- [ ] T025 Live: during a batch, a read and an edit both get in, on Sena 3 and Target
+- [ ] T025 Live gate: during a batch, a read and an edit both get in, both sharing modes; plus
+  the CP2 gaps: `lcm_mutex` busy, queued read progress, the abandoned-mutex clear, three servers
+- [ ] T102 QC and domain review of CP3
 
 **Checkpoint: CP3 approved, live gate green.**
 
 ## CP4. Filing (cycle 7)
 
 - [ ] T030 Filing worker takes the turn (D2, D6.6)
-- [ ] T031 Confirmed gate's short turn for probe and backup (D6.7)
+- [ ] T031 Confirmed gate's short turn for probe and backup; its re-check on a fresh open, now that
+  a batch can hold an old snapshot in both sharing modes (D6.7)
 - [ ] T034 Repeat the parser check at each filing gate pass (#500 follow-up); make the
   `test_filing_claims.py` refusal test fail without `preflight()`
 - [ ] T032 No-deadlock test: run_module, try_word, parse_text and filing at once on
@@ -117,6 +132,11 @@ wiring. Does not edit the files #500 changes (`worker_real_backend.py`, `lcm_sto
 - [ ] T042 Final live gate with FLEXLIBS_REQUIRE_LIVE=1; lex-qc, lex-domain,
   lex-author
 - [ ] T043 AS-BUILT.md
+- [ ] T044 By hand, by the user: a real FieldWorks window open on a disposable copy while a script
+  and a parse run. No agent starts FieldWorks: it could join the user's running one
+
+Accepted as not tested: projects larger than Sena 3, the 60 s close limit on the grammar-scan
+runner (same code as run_module's), kills at the exact instant of open or close (D3).
 
 ## Own issues, not this feature (the user decides; nobody has filed them)
 

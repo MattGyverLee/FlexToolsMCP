@@ -26,6 +26,8 @@ Run with:
 import ast
 import asyncio
 import sys
+import types
+import uuid
 from pathlib import Path
 
 import pytest
@@ -35,6 +37,7 @@ SRC = REPO_ROOT / "src" / "flextoolsmcp" / "server"
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from flextoolsmcp.server import kernel  # noqa: E402
+from flextoolsmcp.server import project_queue as pq  # noqa: E402
 from flextoolsmcp.server import project_discovery  # noqa: E402
 from flextoolsmcp.server.parse.priority import Priority  # noqa: E402
 from flextoolsmcp.server.parse.runner import ParseRunner  # noqa: E402
@@ -131,6 +134,115 @@ async def test_an_edit_does_not_wait_for_the_batch(running_batch):
     assert not running_batch.is_terminal, "the edits waited for the batch to finish"
     assert running_batch.words_completed < 100
     assert running_batch.words_completed >= completed_before
+
+
+# ---------------------------------------------------------------------------
+# #499 T024: in BOTH sharing modes a running batch holds neither the project's
+# turn nor `.fwdata.lock`, so an edit waits only for the batch's open.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def batch_on_a_worker_with_a_turn(tmp_path, monkeypatch):
+    """Starts a batch on a stub worker that takes the turn as `mode` says."""
+    started = []
+
+    async def start(mode):
+        monkeypatch.setenv("FLEXTOOLSMCP_STUB_TURN", mode)
+        project = f"NoBlock499-{uuid.uuid4().hex[:8]}"
+        runner = ParseRunner(
+            pool=WorkerPool(stub=True, parse_delay=0.05),
+            record_dir=tmp_path / "runs", grace_window=0.1)
+        started.append(runner)
+        handle = await runner.start_run(
+            project_name=project, wordforms=[f"w{n}" for n in range(100)], level="batch",
+            priority=Priority.LOW, scope_fingerprint=FINGERPRINT,
+            engine_at_submission="HC", vernacular_ws="id")
+        for _ in range(600):
+            if handle.words_completed >= 1:
+                break
+            await asyncio.sleep(0.05)
+        assert handle.words_completed >= 1 and not handle.is_terminal, "not mid-run"
+        return project, handle, runner
+
+    return start
+
+
+def _edit_could_take_the_turn(project):
+    """What an edit (a run_module write) needs first: the turn, at once."""
+    status = pq.queue_status(project)
+    if status["held"]:
+        return False
+    handle = pq.acquire_turn_sync(project, max_wait=1.0)
+    try:
+        return not handle.degraded
+    finally:
+        handle.release()
+
+
+@pytest.mark.parametrize("sharing", ["on", "off"])
+async def test_a_running_batch_holds_no_turn_in_either_sharing_mode(
+        batch_on_a_worker_with_a_turn, sharing):
+    """Both modes end DETACHED now (T023), and a detached worker lets the turn go at once."""
+    project, handle, runner = await batch_on_a_worker_with_a_turn("detached")
+    try:
+        assert _edit_could_take_the_turn(project), (
+            f"sharing {sharing}: the worker kept the project's turn while the batch ran")
+        assert not handle.is_terminal, "the batch ended; the overlap was not tested"
+    finally:
+        await runner.cancel_run(handle.run_id)
+        await runner.aclose()
+
+
+async def test_the_check_fails_for_a_worker_that_keeps_its_turn(batch_on_a_worker_with_a_turn):
+    """The check above is sensitive: an attached, unshared worker keeps the turn all run."""
+    project, handle, runner = await batch_on_a_worker_with_a_turn("attached_unshared")
+    try:
+        assert not _edit_could_take_the_turn(project)
+    finally:
+        await runner.cancel_run(handle.run_id)
+        await runner.aclose()
+
+
+@pytest.mark.parametrize("kind", ["SharedXMLBackendProvider", "XMLBackendProvider"])
+def test_the_real_worker_backend_lets_go_of_the_lock_in_both_sharing_modes(kind, monkeypatch):
+    """Sharing ON and OFF both end detached (no `.fwdata.lock`, no turn kept)."""
+    from flextoolsmcp.server.parse import worker_real_backend as wrb
+
+    class _Manager:
+        HasUnsavedChanges = False
+
+        def StopSaveTimer(self):
+            pass
+
+    unlocked = []
+
+    class _Project:
+        opened = 0
+
+        def OpenProject(self, **kwargs):
+            self.project = object()
+
+        def CloseProject(self):
+            pass
+
+    mod = types.ModuleType("flexicon")
+    mod.CAPABILITIES = frozenset()
+    mod.FLExInitialize = lambda: None
+    mod.FLExCleanup = lambda: None
+    mod.FLExProject = _Project
+    monkeypatch.setitem(sys.modules, "flexicon", mod)
+    monkeypatch.setattr(wrb, "_clear_stale_ws_mutex", lambda: None)
+    monkeypatch.setattr(wrb, "stat_fwdata", lambda name: None)
+    monkeypatch.setattr(wrb, "storer_type_name", lambda cache: kind)
+    monkeypatch.setattr(wrb, "_undo_stack_manager", lambda cache: _Manager())
+    monkeypatch.setattr(wrb, "_unlock_current_project", lambda cache: unlocked.append(1))
+    monkeypatch.setattr(wrb, "_startup_version", lambda cache: 5)
+    monkeypatch.setattr(wrb, "_model_version", lambda: 5)
+    backend = wrb._RealBackend("P")
+    backend.open()
+    assert unlocked == [1], "the lock was let go"
+    assert backend.turn_facts()["detached"] is True
 
 
 def _docstring_nodes(tree):

@@ -94,6 +94,13 @@ DETACH_TIMER_FAILED = "stop_timer_failed"
 #: The save timer is stopped but the lock could not be released: the caller
 #: must close and reopen WITHOUT detaching (a stopped timer saves nothing).
 DETACH_UNLOCK_FAILED = "unlock_failed"
+#: Sharing OFF only (`detach_parse_worker`): the backend's startup version
+#: differs from the model version, or one of the two cannot be read. A close
+#: could then write (a pending migration), so the worker stays attached.
+DETACH_VERSION_MISMATCH = "version_mismatch"
+DETACH_VERSION_UNKNOWN = "version_unknown"
+#: `storer_type_name` of the plain, locked backend (sharing OFF).
+PLAIN_STORER_NAME = "XMLBackendProvider"
 
 
 def _undo_stack_manager(cache: Any) -> Any:
@@ -174,6 +181,103 @@ def detach_from_shared_project(cache: Any, log: Any = _log) -> str:
             "reopened without detaching.")
         return DETACH_UNLOCK_FAILED
     log("detached from the shared project: save timer stopped, lock released.")
+    return DETACH_DETACHED
+
+
+def _startup_version(cache: Any) -> int:
+    """`XMLBackendProvider.StartupVersionNumber` (a protected property), by reflection."""
+    import System  # type: ignore[import-not-found]
+
+    from .lcm_storer import _get_storer
+
+    storer = _get_storer(cache)
+    if storer is None:
+        raise RuntimeError("no IDataStorer service")
+    bf = System.Reflection.BindingFlags
+    prop = storer.GetType().GetProperty(
+        "StartupVersionNumber", bf.NonPublic | bf.Public | bf.Instance)
+    if prop is None:
+        raise RuntimeError("StartupVersionNumber not found")
+    return int(prop.GetValue(storer, None))
+
+
+def _model_version() -> int:
+    """The model version this LCM build writes (`LcmCache.ModelVersion`)."""
+    from SIL.LCModel import LcmCache  # type: ignore[import-not-found]
+
+    return int(LcmCache.ModelVersion)
+
+
+def detach_parse_worker(cache: Any, log: Any = _log) -> str:
+    """Detach a PARSE or MEASUREMENT worker after its read-only open (#499 T023).
+
+    Sharing ON (`SharedXMLBackendProvider`): exactly `detach_from_shared_project`.
+
+    Sharing OFF (`XMLBackendProvider`, and only that name): the same three steps
+    in the same order, so the worker no longer holds `.fwdata.lock` while it
+    parses. FLEx can then open the project, and our turn is let go.
+
+      0. The backend's startup version must equal the model version. If not,
+         or if either cannot be read, stay attached: `UnlockCurrentProject`
+         runs Save() and CompleteAllCommits() BEFORE it unlocks, and a
+         read-only worker must cause no write at all (a pending migration
+         would be one). The turn is kept as before.
+      1. `HasUnsavedChanges` -> do not detach.
+      2. `StopSaveTimer()`.
+      3. `UnlockCurrentProject(cache)`; if that fails the caller closes and
+         reopens without detaching (outcome `DETACH_UNLOCK_FAILED`).
+
+    Any other or unreadable backend stays attached. NEVER used by a run_module
+    runner: `runner_detach.py` embeds `detach_from_shared_project` and nothing
+    else, because a runner runs the caller's code, which may still save (D2).
+    Never raises.
+    """
+    kind = storer_type_name(cache)
+    if kind is None:
+        log("detach skipped: the project's backend type could not be read; "
+            "leaving the project attached.")
+        return DETACH_UNKNOWN_BACKEND
+    if kind == SHARED_STORER_NAME:
+        return detach_from_shared_project(cache, log)
+    if kind != PLAIN_STORER_NAME:
+        log(f"detach skipped: backend {kind!r} is not a known one; leaving the project attached.")
+        return DETACH_NOT_SHARED
+
+    try:
+        startup, model = _startup_version(cache), _model_version()
+    except Exception as exc:  # noqa: BLE001
+        log(f"detach skipped: the startup or model version could not be read "
+            f"({type(exc).__name__}: {exc}); leaving the project attached.")
+        return DETACH_VERSION_UNKNOWN
+    if startup != model:
+        log(f"detach skipped: the project was written by model version {startup}, "
+            f"this LCM is {model}; leaving the project attached.")
+        return DETACH_VERSION_MISMATCH
+
+    try:
+        manager = _undo_stack_manager(cache)
+        unsaved = bool(manager.HasUnsavedChanges)
+    except Exception as exc:  # noqa: BLE001
+        log(f"detach skipped: unsaved changes could not be read "
+            f"({type(exc).__name__}: {exc}); leaving the project attached.")
+        return DETACH_UNSAVED_UNKNOWN
+    if unsaved:
+        log("detach skipped: this cache has unsaved changes; leaving the project attached.")
+        return DETACH_UNSAVED_CHANGES
+    try:
+        manager.StopSaveTimer()
+    except Exception as exc:  # noqa: BLE001
+        log(f"detach skipped: StopSaveTimer failed ({type(exc).__name__}: {exc}); "
+            "leaving the project attached.")
+        return DETACH_TIMER_FAILED
+    try:
+        _unlock_current_project(cache)
+    except Exception as exc:  # noqa: BLE001
+        log(f"detach failed after the save timer was stopped "
+            f"({type(exc).__name__}: {exc}); the project will be closed and "
+            "reopened without detaching.")
+        return DETACH_UNLOCK_FAILED
+    log("detached from the unshared project: save timer stopped, lock released.")
     return DETACH_DETACHED
 
 
@@ -425,7 +529,7 @@ class _RealBackend(_ParseBackend):
         self._backend_kind = storer_type_name(project.project)
         if not detach:
             return
-        outcome = detach_from_shared_project(project.project, _log)
+        outcome = detach_parse_worker(project.project, _log)
         if outcome == DETACH_UNLOCK_FAILED:
             # One retry, never a loop: `detach=False` cannot reach this branch.
             self._close_project()

@@ -263,7 +263,11 @@ open and detached; a write keeps it for the whole run.
   project has changed since then and those changes are not included. Run it
   again to see them."). **A missing field is not a promise that nothing
   changed:** it is also absent when the check could not be made, and for a read
-  that did not detach and for writes.
+  that did not detach and for writes. **With project sharing off, the check
+  compares only the size and modification time of the project's `.fwdata`
+  file: an edit that FieldWorks has made but not yet saved to that file reads as
+  "unchanged".** (With sharing on it reads the shared change log, which sees an
+  edit as soon as it is committed.) The same field is set for parse runs.
 - A write refused with `error_type: "TurnReleasedError"` was never launched:
   the error says nothing was launched and nothing was written, and the response
   carries no `writes_committed`.

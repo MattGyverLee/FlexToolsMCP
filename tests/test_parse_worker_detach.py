@@ -41,7 +41,8 @@ class _Manager:
 def seams(monkeypatch):
     """Replace the three .NET seams; return the recorder."""
     state = types.SimpleNamespace(
-        calls=[], kind=SHARED_STORER_NAME, manager=None, unlock_error=None, logs=[]
+        calls=[], kind=SHARED_STORER_NAME, manager=None, unlock_error=None, logs=[],
+        startup=7000072, model=7000072,  # a project written by this LCM's model version
     )
     state.manager = _Manager(calls=state.calls)
 
@@ -54,7 +55,21 @@ def seams(monkeypatch):
         if state.unlock_error:
             raise state.unlock_error
 
+    def startup_version(cache):
+        state.calls.append("startup_version")
+        if isinstance(state.startup, Exception):
+            raise state.startup
+        return state.startup
+
+    def model_version():
+        state.calls.append("model_version")
+        if isinstance(state.model, Exception):
+            raise state.model
+        return state.model
+
     monkeypatch.setattr(wrb, "storer_type_name", kind)
+    monkeypatch.setattr(wrb, "_startup_version", startup_version)
+    monkeypatch.setattr(wrb, "_model_version", model_version)
     monkeypatch.setattr(wrb, "_undo_stack_manager", lambda cache: state.manager)
     monkeypatch.setattr(wrb, "_unlock_current_project", unlock)
     return state
@@ -155,7 +170,7 @@ def fake_flexicon(monkeypatch):
 def test_open_detaches_once_after_the_open(fake_flexicon, monkeypatch):
     seen = []
     monkeypatch.setattr(
-        wrb, "detach_from_shared_project",
+        wrb, "detach_parse_worker",
         lambda cache, log=None: seen.append(len(_FakeProject.opened)) or wrb.DETACH_DETACHED,
     )
     backend = wrb._RealBackend("P")
@@ -165,16 +180,68 @@ def test_open_detaches_once_after_the_open(fake_flexicon, monkeypatch):
     assert backend.is_open()
 
 
-def test_open_on_a_plain_project_is_unchanged(fake_flexicon, seams):
+def test_open_on_a_plain_project_detaches_when_the_versions_match(fake_flexicon, seams):
+    """T023: sharing OFF detaches too, for the plain backend named XMLBackendProvider."""
     seams.kind = "XMLBackendProvider"
     backend = wrb._RealBackend("P")
     backend.open()
     assert _FakeProject.opened == [("P", False)]
     assert _FakeProject.closed == []
+    assert backend._detached is True
+    # the version guard comes BEFORE any step that can write, then the three steps in order
+    assert seams.calls == ["type", "type", "startup_version", "model_version",
+                           "has_unsaved", "stop_timer", "unlock"]
+
+
+@pytest.mark.parametrize("startup,model", [
+    (7000071, 7000072),                       # a pending migration would write
+    (RuntimeError("no such property"), 7000072),
+    (7000072, RuntimeError("no LcmCache")),
+], ids=["mismatch", "startup_unreadable", "model_unreadable"])
+def test_a_plain_project_stays_attached_when_the_versions_differ_or_cannot_be_read(
+        fake_flexicon, seams, startup, model):
+    seams.kind = "XMLBackendProvider"
+    seams.startup, seams.model = startup, model
+    backend = wrb._RealBackend("P")
+    backend.open()
     assert backend._detached is False
-    # Only the two backend-type reads (one noted by open(), one by the helper):
-    # no unsaved-changes read, no timer stop, no unlock.
-    assert seams.calls == ["type", "type"]
+    assert backend.turn_facts() == {"detached": False, "shared": False}  # keeps its turn
+    for call in ("has_unsaved", "stop_timer", "unlock"):
+        assert call not in seams.calls, f"{call} must not run: UnlockCurrentProject saves first"
+    assert _FakeProject.closed == [] and backend.is_open()
+
+
+def test_a_plain_project_with_unsaved_changes_stays_attached(fake_flexicon, seams):
+    seams.kind = "XMLBackendProvider"
+    seams.manager = _Manager(unsaved=True, calls=seams.calls)
+    backend = wrb._RealBackend("P")
+    backend.open()
+    assert backend._detached is False
+    assert "stop_timer" not in seams.calls and "unlock" not in seams.calls
+
+
+def test_an_unknown_or_unreadable_backend_is_still_not_touched_by_a_worker(fake_flexicon, seams):
+    for kind in ("SomethingElse", None):
+        seams.calls.clear()
+        seams.kind = kind
+        backend = wrb._RealBackend("P")
+        backend.open()
+        assert backend._detached is False
+        assert "unlock" not in seams.calls and "startup_version" not in seams.calls
+
+
+def test_the_shared_detach_helper_still_leaves_a_plain_project_alone(seams):
+    """run_module runners embed detach_from_shared_project: sharing OFF never detaches there."""
+    seams.kind = "XMLBackendProvider"
+    assert wrb.detach_from_shared_project(object(), seams.logs.append) == wrb.DETACH_NOT_SHARED
+    assert "unlock" not in seams.calls and "startup_version" not in seams.calls
+
+
+def test_runner_detach_embeds_only_the_shared_helper():
+    from flextoolsmcp.server import runner_detach
+
+    text = open(runner_detach.__file__, encoding="utf-8").read()
+    assert "detach_parse_worker" not in text and "StartupVersionNumber" not in text
 
 
 def test_unlock_failure_closes_and_reopens_without_detaching(fake_flexicon, seams):

@@ -192,7 +192,7 @@ def test_a_follow_up_resolve_request_also_reopens():
             assert backend.is_open() is False
             worker.handle_message({
                 "type": "resolve", "request_id": "r1", "run_id": "first",
-                "morphs": [], "only_if_indexed": True,
+                "morphs": [],
             })
         elif calls["n"] == 2:
             worker.handle_message({"type": "shutdown"})
@@ -203,6 +203,40 @@ def test_a_follow_up_resolve_request_also_reopens():
     assert backend.open_count == 1
     resolved = collector.of_type("resolved")
     assert len(resolved) == 1, "the resolve was answered, not dropped or errored"
+
+
+def test_an_only_if_indexed_resolve_does_not_reopen_the_project():
+    """A resolve that only asks whether the index is ready is answered at once."""
+    backend = _StubBackend()
+    collector = _Collector()
+    worker = ParseWorker("Idle223 Resolve", backend=backend, idle_timeout=600, emit=collector)
+
+    worker.handle_message(_parse_message("first", "kata", Priority.TRY_A_WORD, 0))
+
+    calls = {"n": 0}
+    original = worker._release_if_idle
+
+    def hook():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            assert backend.is_open() is True
+            worker.handle_message({"type": "run_end", "run_id": "first"})
+        original()
+        if calls["n"] == 1:
+            assert backend.is_open() is False
+            worker.handle_message({
+                "type": "resolve", "request_id": "r1", "run_id": "first",
+                "morphs": [], "only_if_indexed": True,
+            })
+        elif calls["n"] == 2:
+            worker.handle_message({"type": "shutdown"})
+
+    worker._release_if_idle = hook
+    worker.run()
+
+    assert backend.open_count == 0, "a courtesy 'is the index ready?' never opens (#499 B-P1)"
+    resolved = collector.of_type("resolved")
+    assert len(resolved) == 1 and resolved[0]["index_ready"] is False
 
 
 # ---------------------------------------------------------------------------

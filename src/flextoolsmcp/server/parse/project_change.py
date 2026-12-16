@@ -15,7 +15,9 @@ Any failed, torn or implausible read is None. None is never turned into
     `Generation` (lcm_storer.read_commit_state). `.fwdata` is the wrong signal
     here: an edit can reach it 10 s late or more.
   * Sharing OFF: `.fwdata` size or modification time differs from the values
-    noted just before the open.
+    noted just before the open. NOTE: this sees only what has been written to
+    `.fwdata`. An edit FieldWorks has made but not yet saved reads as
+    "unchanged" (False). Documented in docs/TOOL-CONTRACT.md.
 """
 
 from __future__ import annotations

@@ -159,6 +159,12 @@ class ParseWorker:
         #: words of the same run and `_release_if_idle` would drop the
         #: project and reload the grammar for every word.
         self._open_runs: set[str] = set()
+        #: #499 T023: runs whose snapshot was settled (kept, or refreshed) at their
+        #: first request, so a run never changes grammar part-way.
+        self._served_runs: set[str] = set()
+        #: True from an open until the next pass of the main loop: a snapshot
+        #: opened for this very request is fresh by definition.
+        self._pass_opened = False
 
     # -- inbound ----------------------------------------------------------
 
@@ -231,6 +237,7 @@ class ParseWorker:
             run_id = message.get("run_id")
             if run_id:
                 self._open_runs.discard(str(run_id))
+                self._served_runs.discard(str(run_id))
         elif kind == "shutdown":
             self._exit_reason = "shutdown"
             self._draining.set()
@@ -337,6 +344,7 @@ class ParseWorker:
         by invalidating this worker's own caches too (see its docstring).
         """
         while True:
+            self._pass_opened = False
             self._drain_cancellations()
             # The one place the project is opened for waiting work (#499 T020):
             # before anything is taken off the queues, so a failure or a long
@@ -416,7 +424,47 @@ class ParseWorker:
             answered = self._turn.open_project(self, in_hand, words)
         self._index = None
         self._load_baseline = None
+        self._pass_opened = True
         return answered
+
+    def _refresh_stale_snapshot(self, run_id: Optional[str]) -> None:
+        """Reopen an old snapshot before a NEW run or a control request (#499 T023).
+
+        A worker that detaches reads the project as it was at its open. Without a
+        run in progress that snapshot is not worth keeping: unless
+        `project_changed()` is exactly False (True and unknown both reopen), the
+        project is closed here and the caller's `_open_or_fail` opens it afresh
+        (waiting its turn). Nothing changes while ANOTHER run is open: a run never
+        changes grammar part-way, and the changed-project warning covers that case.
+        Reopening drops what `_ensure_project_open_for` drops (index, baseline) and
+        the backend's own release drops the grammar and caches.
+
+        Only a worker given a turn does this (the real read worker): a filing
+        worker keeps its project for its whole job. A project opened in this very
+        pass is fresh. At most once per run.
+        """
+        if self._turn is None:
+            return
+        if run_id is not None:
+            if run_id in self._served_runs:
+                return
+            self._served_runs.add(run_id)
+        if self._pass_opened or not self._backend.is_open():
+            return
+        if self._open_runs - ({run_id} if run_id is not None else set()):
+            return  # another run is using this snapshot: it stays
+        try:
+            changed = self._backend.project_changed()
+        except Exception as exc:  # noqa: BLE001 -- unknown means reopen
+            _log(f"project-change check failed before a new run: {type(exc).__name__}: {exc}")
+            changed = None
+        if changed is False:
+            return
+        _log("reopening the project: it may have changed since this worker opened it"
+             if changed is None else "reopening the project: it changed since this worker opened it")
+        self._close_project()
+        self._index = None
+        self._load_baseline = None
 
     #: The control messages that need the project open. `_open_if_wanted` looks
     #: only at these: a subclass's own controls (filing's) decide for themselves.
@@ -630,6 +678,7 @@ class ParseWorker:
         pending = [m for m in pending if not self._is_unindexed_resolve(m)]
         if not pending:
             return
+        self._refresh_stale_snapshot(pending[0].get("run_id"))
         answered = self._open_or_fail(_in_hand(pending))
         if answered is None:
             return
@@ -712,6 +761,8 @@ class ParseWorker:
             pending, self._control_pending = self._control_pending, []
         if not pending:
             return
+        if any(m.get("type") in self._OPENING_CONTROLS for m in pending):
+            self._refresh_stale_snapshot(pending[0].get("run_id"))
         answered = self._open_or_fail(_in_hand(pending))
         if answered is None:
             return
@@ -871,6 +922,7 @@ class ParseWorker:
             return
 
         self._note_interleave(word)
+        self._refresh_stale_snapshot(word.run_id)
         # #223: reopen first if `_release_if_idle` closed the project since
         # the last word -- covers BOTH the gated path (`preflight()` inside
         # `_before_parse`) and the batch path, which skips `preflight()`

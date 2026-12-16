@@ -31,8 +31,10 @@ WHICH TURN IS KEPT. After the open the worker asks its backend two facts
 (`turn_facts()`): is it detached, and is the project shared? A detached
 worker lets the turn go at once. A worker that stayed attached to a SHARED
 project also lets go (its close takes no turn, as today); one attached to an
-UNSHARED project keeps the turn until the project is closed (sharing OFF does
-not detach yet). A crashed worker keeps nothing: the turn handle dies with
+UNSHARED project keeps the turn until the project is closed. Since T023 an
+unshared worker detaches too (`detach_parse_worker`), so that keeping happens
+only when it could not: an unknown backend, a model version that differs from
+the LCM's, unsaved changes, a failed step. A crashed worker keeps nothing: the turn handle dies with
 the process.
 
 `FLEXTOOLSMCP_PROJECT_QUEUE=off` and `FLEXTOOLSMCP_LCM_MUTEX_CHECK=off` are

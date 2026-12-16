@@ -3,7 +3,7 @@
   "_source": {
     "description": "Flexicon - Deep Python wrapper for LibLCM (~90% coverage)",
     "type": "flexicon",
-    "version": "4.13.0"
+    "version": "4.13.1"
   },
   "categories": {
     "discourse": {
@@ -3780,7 +3780,7 @@
         },
         {
           "code": "entry = project.LexEntry.Find(\"run\")\nallomorphs = project.Allomorphs.GetAll(entry)\nverb = project.POS.Find(\"Verb\")\nstrong = project.POS.GetInflectionClasses(verb)[0]\nproject.Allomorphs.AddInflectionClass(allomorphs[0], strong)",
-          "description": "Add an inflection class to a stem allomorph.",
+          "description": "Add an inflection class to an affix allomorph's restriction set.",
           "operation": "create",
           "source": "docstring"
         },
@@ -3799,6 +3799,7 @@
         "ILexEntryRepository",
         "IMoAffixAllomorph",
         "IMoAffixAllomorphFactory",
+        "IMoAffixForm",
         "IMoStemAllomorph",
         "IMoStemAllomorphFactory",
         "IPartOfSpeech",
@@ -3810,7 +3811,7 @@
       ],
       "methods": [
         {
-          "description": "Add an inflection class to a stem allomorph.\n\nWrites ``IMoStemAllomorph.InflectionClassesRC``.\n",
+          "description": "Add an inflection class to an affix allomorph's restriction set.\n\nWrites ``IMoAffixForm.InflectionClassesRC`` (LCM field\n``MoAffixForm.InflectionClasses``), implemented by\n``MoAffixAllomorph`` and ``MoAffixProcess`` (MoAffixProcess is\noffline-tested only; no live fixture contains one).\n",
           "example": "            >>> entry = project.LexEntry.Find(\"run\")\n            >>> allomorphs = project.Allomorphs.GetAll(entry)\n            >>> verb = project.POS.Find(\"Verb\")\n            >>> strong = project.POS.GetInflectionClasses(verb)[0]\n            >>> project.Allomorphs.AddInflectionClass(allomorphs[0], strong)\n",
           "is_classmethod": false,
           "is_mutating": true,
@@ -3830,7 +3831,7 @@
               },
               {
                 "exception": "FP",
-                "when": "_ParameterError: If the allomorph is not a MoStemAllomorph,"
+                "when": "_ParameterError: If the allomorph is a stem allomorph (no"
               }
             ],
             "notes": [
@@ -3843,7 +3844,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "The stem allomorph object or HVO.",
+              "description": "The affix allomorph object or HVO.",
               "name": "allo_or_hvo",
               "type": ""
             },
@@ -3857,13 +3858,15 @@
           "raises": [
             "FP_ReadOnlyError: If the project is not opened with write enabled.",
             "FP_NullParameterError: If allo_or_hvo or infl_class_or_hvo is None.",
-            "FP_ParameterError: If the allomorph is not a MoStemAllomorph,",
-            "or if infl_class_or_hvo is not an IMoInflClass."
+            "FP_ParameterError: If the allomorph is a stem allomorph (no",
+            "inflection-class field; use ``project.MSA.SetInflectionClass``",
+            "on its MSA), is any other class, or if infl_class_or_hvo is",
+            "not an IMoInflClass."
           ],
           "return_type": "None",
           "returns": "",
           "signature": "AddInflectionClass(allo_or_hvo, infl_class_or_hvo)",
-          "summary": "Add an inflection class to a stem allomorph.",
+          "summary": "Add an inflection class to an affix allomorph's restriction set.",
           "usage_hint": "creation"
         },
         {
@@ -4348,7 +4351,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Get the inflection classes of a stem allomorph.\n\nReads ``IMoStemAllomorph.InflectionClassesRC``.\n",
+          "description": "Get the inflection classes an affix allomorph is restricted to.\n\nReads ``IMoAffixForm.InflectionClassesRC`` (LCM field\n``MoAffixForm.InflectionClasses``): the inflection classes to which\nan affix allomorph applies, e.g. Spanish ``-ar`` / ``-er`` / ``-ir``\nverb classes. The field exists on ``MoAffixAllomorph`` and\n``MoAffixProcess`` only (MoAffixProcess handling is offline-tested\nonly; no live fixture contains one).\n",
           "example": "            >>> entry = project.LexEntry.Find(\"run\")\n            >>> allomorphs = project.Allomorphs.GetAll(entry)\n            >>> classes = project.Allomorphs.GetInflectionClasses(allomorphs[0])\n            >>> for ic in classes:\n            ...     print(project.InflectionFeatures.InflectionClassGetName(ic))\n            Strong Verbs\n",
           "is_classmethod": false,
           "is_mutating": false,
@@ -4368,7 +4371,7 @@
             ],
             "notes": [],
             "success": {
-              "description": "list: List of IMoInflClass objects -- [] when the allomorph is not a stem allomorph, or when no inflection classes are set. Never raises on the wrong ClassName (established read idiom in this file).",
+              "description": "list: List of IMoInflClass objects -- [] when the allomorph is not an affix form (e.g. a stem allomorph, which has no such field) or when no inflection classes are set. Never raises on the wrong ClassName (established read idiom in this file).",
               "type": "list"
             }
           },
@@ -4384,9 +4387,9 @@
             "FP_NullParameterError: If allo_or_hvo is None."
           ],
           "return_type": "list",
-          "returns": "list: List of IMoInflClass objects -- [] when the allomorph is not a stem allomorph, or when no inflection classes are set. Never raises on the wrong ClassName (established read idiom in this file). ",
+          "returns": "list: List of IMoInflClass objects -- [] when the allomorph is not an affix form (e.g. a stem allomorph, which has no such field) or when no inflection classes are set. Never raises on the wrong ClassName (established read idiom in this file). ",
           "signature": "GetInflectionClasses(allo_or_hvo)",
-          "summary": "Get the inflection classes of a stem allomorph.",
+          "summary": "Get the inflection classes an affix allomorph is restricted to.",
           "usage_hint": "retrieval"
         },
         {
@@ -4666,7 +4669,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Remove an inflection class from a stem allomorph.\n\nWrites ``IMoStemAllomorph.InflectionClassesRC``.\n",
+          "description": "Remove an inflection class from an affix allomorph's restriction set.\n\nWrites ``IMoAffixForm.InflectionClassesRC`` (LCM field\n``MoAffixForm.InflectionClasses``), implemented by\n``MoAffixAllomorph`` and ``MoAffixProcess`` (MoAffixProcess is\noffline-tested only; no live fixture contains one).\n",
           "example": "            >>> entry = project.LexEntry.Find(\"run\")\n            >>> allomorphs = project.Allomorphs.GetAll(entry)\n            >>> classes = project.Allomorphs.GetInflectionClasses(allomorphs[0])\n            >>> if classes:\n            ...     project.Allomorphs.RemoveInflectionClass(allomorphs[0], classes[0])\n",
           "is_classmethod": false,
           "is_mutating": true,
@@ -4686,7 +4689,7 @@
               },
               {
                 "exception": "FP",
-                "when": "_ParameterError: If the allomorph is not a MoStemAllomorph,"
+                "when": "_ParameterError: If the allomorph is a stem allomorph (no"
               }
             ],
             "notes": [
@@ -4699,7 +4702,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "The stem allomorph object or HVO.",
+              "description": "The affix allomorph object or HVO.",
               "name": "allo_or_hvo",
               "type": ""
             },
@@ -4713,13 +4716,15 @@
           "raises": [
             "FP_ReadOnlyError: If the project is not opened with write enabled.",
             "FP_NullParameterError: If allo_or_hvo or infl_class_or_hvo is None.",
-            "FP_ParameterError: If the allomorph is not a MoStemAllomorph,",
-            "or if infl_class_or_hvo is not an IMoInflClass."
+            "FP_ParameterError: If the allomorph is a stem allomorph (no",
+            "inflection-class field; use ``project.MSA.SetInflectionClass``",
+            "on its MSA), is any other class, or if infl_class_or_hvo is",
+            "not an IMoInflClass."
           ],
           "return_type": "None",
           "returns": "",
           "signature": "RemoveInflectionClass(allo_or_hvo, infl_class_or_hvo)",
-          "summary": "Remove an inflection class from a stem allomorph.",
+          "summary": "Remove an inflection class from an affix allomorph's restriction set.",
           "usage_hint": "deletion"
         },
         {
@@ -12973,8 +12978,8 @@
       ],
       "methods": [
         {
-          "description": "Add a dependent clause to a clause marker.\n\nCreates a hierarchical relationship showing that one clause is dependent\non another in the discourse structure.\n",
-          "example": "            >>> # Create main clause marker\n            >>> main_marker = project.ConstChartClauseMarkers.Create(row, main_wg)\n            >>>\n            >>> # Create dependent clause marker\n            >>> dep_marker = project.ConstChartClauseMarkers.Create(row, dep_wg)\n            >>>\n            >>> # Add as dependent\n            >>> project.ConstChartClauseMarkers.AddDependentClause(\n            ...     main_marker, dep_marker)\n",
+          "description": "Add a dependent clause row to a clause marker's DependentClausesRS.\n\n``DependentClausesRS`` references ``IConstChartRow`` objects (issue\n#832); passing a clause marker raises FP_ParameterError.\n",
+          "example": "            >>> main_marker = project.ConstChartClauseMarkers.Create(row, main_wg)\n            >>> dep_row = project.ConstChartRows.Find(chart, 1)\n            >>> project.ConstChartClauseMarkers.AddDependentClause(\n            ...     main_marker, dep_row)\n\n        Warning:\n            This method writes ONLY ``DependentClausesRS``. FLEx also sets\n            each referenced row's ``ClauseType`` (Dependent, Speech or Song)\n            and the ``StartDependentClauseGroup`` / ``EndDependentClauseGroup``\n            flags on the first and last row of a group. A row left Normal\n            with both flags False is a state FLEx essentially never\n            produces, and a warning is logged for it. Until the FLEx-faithful\n            helper arrives (planned for 4.14.0), set those row fields\n            yourself through raw LCM (``IConstChartRow.ClauseType`` etc.).\n",
           "is_classmethod": false,
           "is_mutating": true,
           "is_property": false,
@@ -12989,11 +12994,11 @@
               },
               {
                 "exception": "FP",
-                "when": "_NullParameterError: If marker_or_hvo or clause_marker is None"
+                "when": "_NullParameterError: If marker_or_hvo or row_or_hvo is None"
               },
               {
                 "exception": "FP",
-                "when": "_ParameterError: If clause_marker is invalid type"
+                "when": "_ParameterError: If row_or_hvo is not a chart row (for example a"
               }
             ],
             "notes": [
@@ -13010,20 +13015,21 @@
             },
             {
               "default": null,
-              "description": "IConstChartClauseMarker object to add as dependent",
-              "name": "clause_marker",
+              "description": "Either an IConstChartRow object or its HVO",
+              "name": "row_or_hvo",
               "type": ""
             }
           ],
           "raises": [
             "FP_ReadOnlyError: If project is not opened with write enabled",
-            "FP_NullParameterError: If marker_or_hvo or clause_marker is None",
-            "FP_ParameterError: If clause_marker is invalid type"
+            "FP_NullParameterError: If marker_or_hvo or row_or_hvo is None",
+            "FP_ParameterError: If row_or_hvo is not a chart row (for example a",
+            "clause marker, or an HVO of another class)"
           ],
           "return_type": "",
           "returns": "",
-          "signature": "AddDependentClause(marker_or_hvo, clause_marker)",
-          "summary": "Add a dependent clause to a clause marker.",
+          "signature": "AddDependentClause(marker_or_hvo, row_or_hvo)",
+          "summary": "Add a dependent clause row to a clause marker's DependentClausesRS.",
           "usage_hint": "creation"
         },
         {
@@ -13225,10 +13231,10 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Get the dependent clauses associated with a clause marker.\n\nDependent clauses show the hierarchical structure of clausal relationships\nin the discourse.\n",
+          "description": "Get the dependent clause rows referenced by a clause marker.\n\n``IConstChartClauseMarker.DependentClausesRS`` is a reference\nsequence of ``IConstChartRow`` (issue #832), not of clause markers.\n",
           "element_source_property": "DependentClausesRS",
           "element_type": "IConstChartRow",
-          "example": "            >>> marker = project.ConstChartClauseMarkers.Find(row, 0)\n            >>> dependents = project.ConstChartClauseMarkers.GetDependentClauses(marker)\n            >>> print(f\"Marker has {len(dependents)} dependent clauses\")\n",
+          "example": "            >>> marker = project.ConstChartClauseMarkers.Find(row, 0)\n            >>> dependents = project.ConstChartClauseMarkers.GetDependentClauses(marker)\n            >>> print(f\"Marker has {len(dependents)} dependent clause rows\")\n",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -13247,8 +13253,8 @@
             ],
             "notes": [],
             "success": {
-              "description": "list: List of dependent clause markers (empty list if none)",
-              "type": "list"
+              "description": "list[IConstChartRow]: The referenced rows (empty list if none)",
+              "type": "list[IConstChartRow]"
             }
           },
           "parameters": [
@@ -13262,10 +13268,10 @@
           "raises": [
             "FP_NullParameterError: If marker_or_hvo is None"
           ],
-          "return_type": "list",
-          "returns": "list: List of dependent clause markers (empty list if none) ",
+          "return_type": "list[IConstChartRow]",
+          "returns": "list[IConstChartRow]: The referenced rows (empty list if none) ",
           "signature": "GetDependentClauses(marker_or_hvo)",
-          "summary": "Get the dependent clauses associated with a clause marker.",
+          "summary": "Get the dependent clause rows referenced by a clause marker.",
           "usage_hint": "retrieval"
         },
         {
@@ -13308,8 +13314,8 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Insert a dependent clause marker at a given index in DependentClausesRS.\n\nMirrors ``SegmentOperations.InsertAnalysis`` for reference-sequence\nordering (issue #230 / #215 pattern).\n",
-          "example": "            >>> deps = project.ConstChartClauseMarkers.GetDependentClauses(main)\n            >>> project.ConstChartClauseMarkers.InsertDependentClause(\n            ...     main, 0, dep_marker)\n\n        See Also:\n            AddDependentClause, RemoveDependentClause, GetDependentClauses",
+          "description": "Insert a dependent clause row at a given index in DependentClausesRS.\n\nMirrors ``SegmentOperations.InsertAnalysis`` for reference-sequence\nordering (issue #230 / #215 pattern). The element type is\n``IConstChartRow`` (issue #832).\n",
+          "example": "            >>> dep_row = project.ConstChartRows.Find(chart, 1)\n            >>> project.ConstChartClauseMarkers.InsertDependentClause(\n            ...     main, 0, dep_row)\n\n        Warning:\n            This method writes ONLY ``DependentClausesRS``. FLEx also sets\n            each referenced row's ``ClauseType`` (Dependent, Speech or Song)\n            and the ``StartDependentClauseGroup`` / ``EndDependentClauseGroup``\n            flags. A row left Normal with both flags False is a state FLEx\n            essentially never produces, and a warning is logged for it. Until\n            the FLEx-faithful helper arrives (planned for 4.14.0), set those\n            row fields yourself through raw LCM (``IConstChartRow.ClauseType``\n            etc.).\n\n        See Also:\n            AddDependentClause, RemoveDependentClause, GetDependentClauses",
           "is_classmethod": false,
           "is_mutating": true,
           "is_property": false,
@@ -13324,11 +13330,11 @@
               },
               {
                 "exception": "FP",
-                "when": "_NullParameterError: If marker_or_hvo or clause_marker is None."
+                "when": "_NullParameterError: If marker_or_hvo or row_or_hvo is None."
               },
               {
                 "exception": "FP",
-                "when": "_ParameterError: If index is out of range or clause_marker is invalid."
+                "when": "_ParameterError: If index is out of range or row_or_hvo is not a"
               }
             ],
             "notes": [],
@@ -13349,24 +13355,25 @@
             },
             {
               "default": null,
-              "description": "IConstChartClauseMarker to insert.",
-              "name": "clause_marker",
+              "description": "Either an IConstChartRow object or its HVO.",
+              "name": "row_or_hvo",
               "type": ""
             }
           ],
           "raises": [
             "FP_ReadOnlyError: If project is not opened with write enabled.",
-            "FP_NullParameterError: If marker_or_hvo or clause_marker is None.",
-            "FP_ParameterError: If index is out of range or clause_marker is invalid."
+            "FP_NullParameterError: If marker_or_hvo or row_or_hvo is None.",
+            "FP_ParameterError: If index is out of range or row_or_hvo is not a",
+            "chart row."
           ],
           "return_type": "",
           "returns": "",
-          "signature": "InsertDependentClause(marker_or_hvo, index, clause_marker)",
-          "summary": "Insert a dependent clause marker at a given index in DependentClausesRS.",
+          "signature": "InsertDependentClause(marker_or_hvo, index, row_or_hvo)",
+          "summary": "Insert a dependent clause row at a given index in DependentClausesRS.",
           "usage_hint": null
         },
         {
-          "description": "Remove the dependent clause marker at a given index from DependentClausesRS.\n",
+          "description": "Remove the dependent clause row at a given index from DependentClausesRS.\n",
           "example": "            >>> project.ConstChartClauseMarkers.RemoveDependentClause(main, 0)\n\n        See Also:\n            InsertDependentClause, AddDependentClause, GetDependentClauses",
           "is_classmethod": false,
           "is_mutating": true,
@@ -13416,7 +13423,7 @@
           "return_type": "",
           "returns": "",
           "signature": "RemoveDependentClause(marker_or_hvo, index)",
-          "summary": "Remove the dependent clause marker at a given index from DependentClausesRS.",
+          "summary": "Remove the dependent clause row at a given index from DependentClausesRS.",
           "usage_hint": "deletion"
         },
         {
@@ -23119,8 +23126,8 @@
       "category": "lexicon",
       "common_patterns": [
         {
-          "code": "exampleOps = ExampleOperations(project)\nentry = project.LexiconAllEntries().__next__()\nsense = entry.SensesOS[0]\nexample = exampleOps.Create(sense, \"The dog barked loudly.\")\n# Add audio recording\nmedia = exampleOps.AddMediaFile(\n    example,\n    \"/path/to/audio.wav\",\n    label=\"Native speaker pronunciation\"\n)\nprint(f\"Added media file\")\n            Added media file\n\n# Verify the media was added\ncount = exampleOps.GetMediaCount(example)\nprint(f\"Example now has {count} media file(s)\")\n            Example now has 1 media file(s)",
-          "description": "Add a media file (typically audio) to an example sentence.",
+          "code": "exampleOps = ExampleOperations(project)\nentry = project.LexiconAllEntries().__next__()\nsense = entry.SensesOS[0]\nexample = exampleOps.Create(sense, \"The dog barked loudly.\")\ntry:\n    exampleOps.AddMediaFile(example, \"/path/to/audio.wav\")\nexcept FP_ParameterError:\n    print(\"Withdrawn: write the audio writing-system alternative instead\")\n            Withdrawn: write the audio writing-system alternative instead",
+          "description": "Withdrawn: always raises FP_ParameterError.",
           "operation": "create",
           "source": "docstring"
         },
@@ -23205,8 +23212,8 @@
           "usage_hint": "creation"
         },
         {
-          "description": "Add a media file (typically audio) to an example sentence.\n\nCopies the file to the project's LinkedFiles directory and creates\na media reference linked to the example.\n",
-          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> example = exampleOps.Create(sense, \"The dog barked loudly.\")\n            >>> # Add audio recording\n            >>> media = exampleOps.AddMediaFile(\n            ...     example,\n            ...     \"/path/to/audio.wav\",\n            ...     label=\"Native speaker pronunciation\"\n            ... )\n            >>> print(f\"Added media file\")\n            Added media file\n\n            >>> # Verify the media was added\n            >>> count = exampleOps.GetMediaCount(example)\n            >>> print(f\"Example now has {count} media file(s)\")\n            Example now has 1 media file(s)\n",
+          "description": "Withdrawn: always raises FP_ParameterError.\n\nThis method is deprecated and is removed in 5.0. It relied on\n``MediaFilesOS``, which ILexExampleSentence does not have, so it could\nnever attach a file. Earlier versions copied the file into\nLinkedFiles and created an ICmFile before failing, leaving an orphan\non every call. It now warns and raises immediately, before any file\ncopy, LCM read, LCM write or transaction.\n",
+          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> example = exampleOps.Create(sense, \"The dog barked loudly.\")\n            >>> try:\n            ...     exampleOps.AddMediaFile(example, \"/path/to/audio.wav\")\n            ... except FP_ParameterError:\n            ...     print(\"Withdrawn: write the audio writing-system alternative instead\")\n            Withdrawn: write the audio writing-system alternative instead\n",
           "is_classmethod": false,
           "is_mutating": true,
           "is_property": false,
@@ -23217,54 +23224,41 @@
             "failure": [
               {
                 "exception": "FP",
-                "when": "_ReadOnlyError: If the project is not opened with write enabled."
-              },
-              {
-                "exception": "FP",
-                "when": "_NullParameterError: If example_or_hvo or file_path is None."
-              },
-              {
-                "exception": "FP",
-                "when": "_ParameterError: If file_path is empty or file doesn't exist."
+                "when": "_ParameterError: Always."
               }
             ],
             "notes": [
               "Creates new object - requires write access"
             ],
-            "success": {
-              "description": "ICmFile: The created media file object with proper path.",
-              "type": "ICmFile"
-            }
+            "success": {}
           },
           "parameters": [
             {
               "default": null,
-              "description": "The ILexExampleSentence object or HVO.",
+              "description": "Ignored.",
               "name": "example_or_hvo",
               "type": ""
             },
             {
               "default": null,
-              "description": "Path to the external media file to import.",
+              "description": "Ignored.",
               "name": "file_path",
               "type": "str"
             },
             {
               "default": null,
-              "description": "Descriptive label for the media file.",
+              "description": "Ignored.",
               "name": "label",
               "type": "str, optional"
             }
           ],
           "raises": [
-            "FP_ReadOnlyError: If the project is not opened with write enabled.",
-            "FP_NullParameterError: If example_or_hvo or file_path is None.",
-            "FP_ParameterError: If file_path is empty or file doesn't exist."
+            "FP_ParameterError: Always."
           ],
-          "return_type": "ICmFile",
-          "returns": "ICmFile: The created media file object with proper path. ",
+          "return_type": "",
+          "returns": "",
           "signature": "AddMediaFile(example_or_hvo, file_path, label=None)",
-          "summary": "Add a media file (typically audio) to an example sentence.",
+          "summary": "Withdrawn: always raises FP_ParameterError.",
           "usage_hint": "creation"
         },
         {
@@ -23809,10 +23803,8 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Get the count of media files associated with an example sentence.\n",
-          "element_source_property": "MediaFilesOS",
-          "element_type": "ICmMedia",
-          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> examples = list(exampleOps.GetAll(sense))\n            >>> if examples:\n            ...     count = exampleOps.GetMediaCount(examples[0])\n            ...     print(f\"This example has {count} media files\")\n            This example has 2 media files\n",
+          "description": "Withdrawn: always returns 0.\n\nThis method is deprecated and is removed in 5.0. ILexExampleSentence\nhas no media collection (no ``MediaFilesOS``), so there is nothing to\ncount. It now warns and returns 0 without touching the project.\n",
+          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> examples = list(exampleOps.GetAll(sense))\n            >>> if examples:\n            ...     count = exampleOps.GetMediaCount(examples[0])  # DeprecationWarning\n            ...     print(f\"This example has {count} media files\")\n            This example has 0 media files\n",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -23831,14 +23823,14 @@
             ],
             "notes": [],
             "success": {
-              "description": "int: The number of media files.",
+              "description": "int: Always 0.",
               "type": "int"
             }
           },
           "parameters": [
             {
               "default": null,
-              "description": "The ILexExampleSentence object or HVO.",
+              "description": "The ILexExampleSentence object or HVO. Only checked for None.",
               "name": "example_or_hvo",
               "type": ""
             }
@@ -23847,16 +23839,14 @@
             "FP_NullParameterError: If example_or_hvo is None."
           ],
           "return_type": "int",
-          "returns": "int: The number of media files. ",
+          "returns": "int: Always 0. ",
           "signature": "GetMediaCount(example_or_hvo)",
-          "summary": "Get the count of media files associated with an example sentence.",
+          "summary": "Withdrawn: always returns 0.",
           "usage_hint": "retrieval"
         },
         {
-          "description": "Get all media files associated with an example sentence.\n",
-          "element_source_property": "MediaFilesOS",
-          "element_type": "ICmMedia",
-          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> examples = list(exampleOps.GetAll(sense))\n            >>> if examples:\n            ...     media = exampleOps.GetMediaFiles(examples[0])\n            ...     print(f\"Media count: {len(media)}\")\n            Media count: 2\n",
+          "description": "Withdrawn: always returns an empty list.\n\nThis method is deprecated and is removed in 5.0. ILexExampleSentence\nhas no media collection (no ``MediaFilesOS``), so there is nothing for\nit to read. In surveyed projects FLEx stores example audio as a bare\nfile name in the audio writing-system alternative of the Example\nfield, which this method never looked at. It now warns and returns ``[]`` without\ntouching the project.\n",
+          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> examples = list(exampleOps.GetAll(sense))\n            >>> if examples:\n            ...     media = exampleOps.GetMediaFiles(examples[0])  # DeprecationWarning\n            ...     print(f\"Media count: {len(media)}\")\n            Media count: 0\n",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -23875,14 +23865,14 @@
             ],
             "notes": [],
             "success": {
-              "description": "list: List of media file objects (empty list if none).",
+              "description": "list: Always an empty list.",
               "type": "list"
             }
           },
           "parameters": [
             {
               "default": null,
-              "description": "The ILexExampleSentence object or HVO.",
+              "description": "The ILexExampleSentence object or HVO. Only checked for None.",
               "name": "example_or_hvo",
               "type": ""
             }
@@ -23891,9 +23881,9 @@
             "FP_NullParameterError: If example_or_hvo is None."
           ],
           "return_type": "list",
-          "returns": "list: List of media file objects (empty list if none). ",
+          "returns": "list: Always an empty list. ",
           "signature": "GetMediaFiles(example_or_hvo)",
-          "summary": "Get all media files associated with an example sentence.",
+          "summary": "Withdrawn: always returns an empty list.",
           "usage_hint": "retrieval"
         },
         {
@@ -24111,8 +24101,8 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Move a media file from one example sentence to another example sentence.\n\nThis is useful when reorganizing examples or moving audio recordings to the\ncorrect example sentence.\n",
-          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> # Get two examples from the sense\n            >>> examples = list(exampleOps.GetAll(sense))\n            >>> if len(examples) >= 2:\n            ...     example1 = examples[0]\n            ...     example2 = examples[1]\n            ...\n            ...     # Get media from first example\n            ...     media_files = exampleOps.GetMediaFiles(example1)\n            ...     if media_files:\n            ...         # Move the first audio file\n            ...         moved = exampleOps.MoveMediaFile(media_files[0], example1, example2)\n            ...         if moved:\n            ...             print(\"Media file moved successfully\")\n            ...\n            ...         # Verify the move\n            ...         count1 = exampleOps.GetMediaCount(example1)\n            ...         count2 = exampleOps.GetMediaCount(example2)\n            ...         print(f\"Example 1 media: {count1}\")\n            ...         print(f\"Example 2 media: {count2}\")\n            Media file moved successfully\n            Example 1 media: 0\n            Example 2 media: 1\n\n            >>> # Can also move between different senses\n            >>> other_sense = entry.SensesOS[1] if entry.SensesOS.Count > 1 else None\n            >>> if other_sense:\n            ...     other_examples = list(exampleOps.GetAll(other_sense))\n            ...     if other_examples:\n            ...         other_example = other_examples[0]\n            ...         media_files = exampleOps.GetMediaFiles(example2)\n            ...         if media_files:\n            ...             exampleOps.MoveMediaFile(media_files[0], example2, other_example)\n",
+          "description": "Withdrawn: always raises FP_ParameterError.\n\nThis method is deprecated and is removed in 5.0. It relied on\n``MediaFilesOS``, which ILexExampleSentence does not have, so there is\nno media collection to move between. It now warns and raises\nimmediately, before any LCM read, write or transaction.\n",
+          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> examples = list(exampleOps.GetAll(sense))\n            >>> if len(examples) >= 2:\n            ...     try:\n            ...         exampleOps.MoveMediaFile(None, examples[0], examples[1])\n            ...     except FP_ParameterError:\n            ...         print(\"Withdrawn\")\n            Withdrawn\n",
           "is_classmethod": false,
           "is_mutating": true,
           "is_property": false,
@@ -24123,52 +24113,39 @@
             "failure": [
               {
                 "exception": "FP",
-                "when": "_ReadOnlyError: If the project is not opened with write enabled."
-              },
-              {
-                "exception": "FP",
-                "when": "_NullParameterError: If any parameter is None."
-              },
-              {
-                "exception": "FP",
-                "when": "_ParameterError: If media not in source example's collection."
+                "when": "_ParameterError: Always."
               }
             ],
             "notes": [],
-            "success": {
-              "description": "bool: True if media was moved, False if source and destination are same.",
-              "type": "bool"
-            }
+            "success": {}
           },
           "parameters": [
             {
               "default": null,
-              "description": "ICmFile object to move.",
+              "description": "Ignored.",
               "name": "media",
               "type": ""
             },
             {
               "default": null,
-              "description": "Source ILexExampleSentence object or HVO.",
+              "description": "Ignored.",
               "name": "from_example_or_hvo",
               "type": ""
             },
             {
               "default": null,
-              "description": "Destination ILexExampleSentence object or HVO.",
+              "description": "Ignored.",
               "name": "to_example_or_hvo",
               "type": ""
             }
           ],
           "raises": [
-            "FP_ReadOnlyError: If the project is not opened with write enabled.",
-            "FP_NullParameterError: If any parameter is None.",
-            "FP_ParameterError: If media not in source example's collection."
+            "FP_ParameterError: Always."
           ],
-          "return_type": "bool",
-          "returns": "bool: True if media was moved, False if source and destination are same. ",
+          "return_type": "",
+          "returns": "",
           "signature": "MoveMediaFile(media, from_example_or_hvo, to_example_or_hvo)",
-          "summary": "Move a media file from one example sentence to another example sentence.",
+          "summary": "Withdrawn: always raises FP_ParameterError.",
           "usage_hint": "manipulation"
         },
         {
@@ -24226,8 +24203,8 @@
           "usage_hint": "deletion"
         },
         {
-          "description": "Remove a media file from an example sentence.\n",
-          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> examples = list(exampleOps.GetAll(sense))\n            >>> if examples:\n            ...     media_files = exampleOps.GetMediaFiles(examples[0])\n            ...     if media_files:\n            ...         exampleOps.RemoveMediaFile(examples[0], media_files[0])\n            ...         print(\"Media file removed\")\n            Media file removed\n",
+          "description": "Withdrawn: always raises FP_ParameterError.\n\nThis method is deprecated and is removed in 5.0. It relied on\n``MediaFilesOS``, which ILexExampleSentence does not have, and used to\ndo nothing silently. It now warns and raises immediately, before any\nLCM read, write or transaction.\n",
+          "example": "            >>> exampleOps = ExampleOperations(project)\n            >>> entry = project.LexiconAllEntries().__next__()\n            >>> sense = entry.SensesOS[0]\n            >>> examples = list(exampleOps.GetAll(sense))\n            >>> if examples:\n            ...     try:\n            ...         exampleOps.RemoveMediaFile(examples[0], 0)\n            ...     except FP_ParameterError:\n            ...         print(\"Withdrawn\")\n            Withdrawn\n",
           "is_classmethod": false,
           "is_mutating": true,
           "is_property": false,
@@ -24238,11 +24215,7 @@
             "failure": [
               {
                 "exception": "FP",
-                "when": "_ReadOnlyError: If the project is not opened with write enabled."
-              },
-              {
-                "exception": "FP",
-                "when": "_NullParameterError: If example_or_hvo or media_or_hvo is None."
+                "when": "_ParameterError: Always."
               }
             ],
             "notes": [
@@ -24253,25 +24226,24 @@
           "parameters": [
             {
               "default": null,
-              "description": "The ILexExampleSentence object or HVO.",
+              "description": "Ignored.",
               "name": "example_or_hvo",
               "type": ""
             },
             {
               "default": null,
-              "description": "The ICmFile object or HVO to remove.",
+              "description": "Ignored.",
               "name": "media_or_hvo",
               "type": ""
             }
           ],
           "raises": [
-            "FP_ReadOnlyError: If the project is not opened with write enabled.",
-            "FP_NullParameterError: If example_or_hvo or media_or_hvo is None."
+            "FP_ParameterError: Always."
           ],
           "return_type": "",
           "returns": "",
           "signature": "RemoveMediaFile(example_or_hvo, media_or_hvo)",
-          "summary": "Remove a media file from an example sentence.",
+          "summary": "Withdrawn: always raises FP_ParameterError.",
           "usage_hint": "deletion"
         },
         {
@@ -31219,7 +31191,7 @@
         },
         {
           "description": "Access to clause marker operations for constituent chart rows.\n",
-          "example": "            >>> project = FLExProject()\n            >>> project.OpenProject(\"MyProject\", writeEnabled=True)\n            >>> # Get a row and word group\n            >>> row = project.ConstChartRows.Find(chart, 0)\n            >>> wg = project.ConstChartWordGroups.Find(row, 0)\n            >>> # Create clause marker\n            >>> marker = project.ConstChartClauseMarkers.Create(row, wg)\n            >>> # Add dependent clause\n            >>> dep_wg = project.ConstChartWordGroups.Find(row, 1)\n            >>> dep_marker = project.ConstChartClauseMarkers.Create(row, dep_wg)\n            >>> project.ConstChartClauseMarkers.AddDependentClause(marker, dep_marker)\n            >>> # Get all markers\n            >>> for marker in project.ConstChartClauseMarkers.GetAll(row):\n            ...     wg = project.ConstChartClauseMarkers.GetWordGroup(marker)\n            ...     print(f\"Clause marker for word group {wg.Hvo}\")",
+          "example": "            >>> project = FLExProject()\n            >>> project.OpenProject(\"MyProject\", writeEnabled=True)\n            >>> # Get a row and word group\n            >>> row = project.ConstChartRows.Find(chart, 0)\n            >>> wg = project.ConstChartWordGroups.Find(row, 0)\n            >>> # Create clause marker\n            >>> marker = project.ConstChartClauseMarkers.Create(row, wg)\n            >>> # Add dependent clause\n            >>> # DependentClausesRS holds chart ROWS (issue #832), not markers\n            >>> dep_row = project.ConstChartRows.Find(chart, 1)\n            >>> project.ConstChartClauseMarkers.AddDependentClause(marker, dep_row)\n            >>> # Get all markers\n            >>> for marker in project.ConstChartClauseMarkers.GetAll(row):\n            ...     wg = project.ConstChartClauseMarkers.GetWordGroup(marker)\n            ...     print(f\"Clause marker for word group {wg.Hvo}\")",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": true,
@@ -35727,7 +35699,7 @@
       "example": "",
       "id": "LexEntryOperations",
       "lcm_dependencies": [
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ILexEntry",
         "ILexEntryFactory",
         "ILexEntryRef",
@@ -67746,7 +67718,7 @@
       "id": "PronunciationOperations",
       "lcm_dependencies": [
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ILexEntry",
         "ILexPronunciation",
         "ILexPronunciationFactory",
@@ -67782,8 +67754,8 @@
               "Creates new object - requires write access"
             ],
             "success": {
-              "description": "ICmFile: The created media file object with proper path.",
-              "type": "ICmFile"
+              "description": "ICmMedia: The created media entry (owned by the pronunciation's MediaFilesOS). ``MediaFileRA`` is the ICmFile copied into the project.",
+              "type": "ICmMedia"
             }
           },
           "parameters": [
@@ -67811,8 +67783,8 @@
             "FP_NullParameterError: If pronunciation_or_hvo or file_path is None.",
             "FP_ParameterError: If file_path is empty or file doesn't exist."
           ],
-          "return_type": "ICmFile",
-          "returns": "ICmFile: The created media file object with proper path. ",
+          "return_type": "ICmMedia",
+          "returns": "ICmMedia: The created media entry (owned by the pronunciation's MediaFilesOS). ``MediaFileRA`` is the ICmFile copied into the project. ",
           "signature": "AddMediaFile(pronunciation_or_hvo, file_path, label=None)",
           "summary": "Add a media file (typically audio) to a pronunciation.",
           "usage_hint": "creation"
@@ -68397,7 +68369,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "ICmFile object to move",
+              "description": "ICmMedia (as returned by GetMediaFiles), its HVO, or the ICmFile it references (matched via MediaFileRA.Hvo)",
               "name": "media",
               "type": ""
             },
@@ -68442,6 +68414,10 @@
               {
                 "exception": "FP",
                 "when": "_NullParameterError: If pronunciation_or_hvo or media_or_hvo is None."
+              },
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If the media is not in the pronunciation, or the"
               }
             ],
             "notes": [
@@ -68458,14 +68434,17 @@
             },
             {
               "default": null,
-              "description": "The ICmFile object or HVO to remove.",
+              "description": "The ICmMedia (as returned by GetMediaFiles), its HVO, or the ICmFile it references.",
               "name": "media_or_hvo",
               "type": ""
             }
           ],
           "raises": [
             "FP_ReadOnlyError: If the project is not opened with write enabled.",
-            "FP_NullParameterError: If pronunciation_or_hvo or media_or_hvo is None."
+            "FP_NullParameterError: If pronunciation_or_hvo or media_or_hvo is None.",
+            "FP_ParameterError: If the media is not in the pronunciation, or the",
+            "pronunciation object has no media collection (\"Pronunciation",
+            "does not support media files\")."
           ],
           "return_type": "",
           "returns": "",
@@ -75405,7 +75384,7 @@
           "usage_hint": "modification"
         },
         {
-          "description": "Split a segment at a character offset measured from the start of the segment.\n\nInserts a sentence terminator ('. ') into IStTxtPara.Contents at the\nabsolute position corresponding to the split, then adds the new ISegment\nto SegmentsOS. AnalysisAdjuster (fired by the Contents setter) shifts\nall subsequent segment offsets right by 2.\n",
+          "description": "Split a segment at a character offset measured from the start of the segment.\n\nInserts a sentence terminator ('. ') into IStTxtPara.Contents at the\nabsolute position corresponding to the split. LCM re-segments the\nparagraph when Contents is assigned, which creates the new ISegment;\nit is returned (no segment is inserted manually). AnalysisAdjuster\nshifts all subsequent segment offsets right by 2.\n",
           "example": "            >>> seg = segments[0]\n            >>> print(project.Segments.GetBaselineText(seg))\n            In the beginning God created the heavens.\n            >>> seg1, seg2 = project.Segments.SplitSegment(seg, 17)\n            >>> print(project.Segments.GetBaselineText(seg1))\n            In the beginning\n            >>> print(project.Segments.GetBaselineText(seg2))\n            God created the heavens.\n\n        See Also:\n            MergeSegments, AppendSentence, ReparseParagraph",
           "is_classmethod": false,
           "is_mutating": true,
@@ -78446,6 +78425,61 @@
           "usage_hint": "retrieval"
         },
         {
+          "description": "Get the source of a text (IText.Source, an IMultiString).\n",
+          "example": "            >>> text = list(project.Texts.GetAll())[0]\n            >>> source = project.Texts.GetSource(text)\n\n        See Also:\n            SetSource",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "GetSource",
+          "output_behavior": {
+            "empty": {
+              "description": "Empty string when field is not set",
+              "value": "\"\""
+            },
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_NullParameterError: If text_or_hvo is None."
+              },
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If the text does not exist or is invalid."
+              }
+            ],
+            "notes": [
+              "Flexicon handles '***' placeholder automatically, returns ''"
+            ],
+            "success": {
+              "description": "str: The source text in that writing system, or \"\" if unset.",
+              "type": "str"
+            }
+          },
+          "parameters": [
+            {
+              "default": null,
+              "description": "Either an IText object or its HVO.",
+              "name": "text_or_hvo",
+              "type": ""
+            },
+            {
+              "default": null,
+              "description": "Writing system handle. Defaults to the default analysis writing system.",
+              "name": "wsHandle",
+              "type": "int, optional"
+            }
+          ],
+          "raises": [
+            "FP_NullParameterError: If text_or_hvo is None.",
+            "FP_ParameterError: If the text does not exist or is invalid."
+          ],
+          "return_type": "str",
+          "returns": "str: The source text in that writing system, or \"\" if unset. ",
+          "signature": "GetSource(text_or_hvo, wsHandle=None)",
+          "summary": "Get the source of a text (IText.",
+          "usage_hint": "retrieval"
+        },
+        {
           "description": "Get all syncable properties of a text.\n",
           "example": "            >>> props = project.Texts.GetSyncableProperties(text)\n            >>> print(props['Description'])\n            {'en': 'First book of the Bible'}\n",
           "is_classmethod": false,
@@ -78702,6 +78736,68 @@
           "returns": "",
           "signature": "SetName(text_or_hvo, name, wsHandle=None)",
           "summary": "Set the name of a text.",
+          "usage_hint": "modification"
+        },
+        {
+          "description": "Set the source of a text (IText.Source, an IMultiString).\n",
+          "example": "            >>> text = list(project.Texts.GetAll())[0]\n            >>> project.Texts.SetSource(text, \"Told by Maria, 2019\")\n\n        See Also:\n            GetSource",
+          "is_classmethod": false,
+          "is_mutating": true,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "SetSource",
+          "output_behavior": {
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_ReadOnlyError: If project was not opened with writeEnabled=True."
+              },
+              {
+                "exception": "FP",
+                "when": "_NullParameterError: If text_or_hvo or source is None."
+              },
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If the text does not exist or is invalid."
+              }
+            ],
+            "notes": [
+              "Modifies existing data - requires write access"
+            ],
+            "success": {
+              "type": "None"
+            }
+          },
+          "parameters": [
+            {
+              "default": null,
+              "description": "Either an IText object or its HVO.",
+              "name": "text_or_hvo",
+              "type": ""
+            },
+            {
+              "default": null,
+              "description": "The source text. An empty string clears it.",
+              "name": "source",
+              "type": "str"
+            },
+            {
+              "default": null,
+              "description": "Writing system handle. Defaults to the default analysis writing system.",
+              "name": "wsHandle",
+              "type": "int, optional"
+            }
+          ],
+          "raises": [
+            "FP_ReadOnlyError: If project was not opened with writeEnabled=True.",
+            "FP_NullParameterError: If text_or_hvo or source is None.",
+            "FP_ParameterError: If the text does not exist or is invalid."
+          ],
+          "return_type": "None",
+          "returns": "",
+          "signature": "SetSource(text_or_hvo, source, wsHandle=None)",
+          "summary": "Set the source of a text (IText.",
           "usage_hint": "modification"
         },
         {
@@ -86707,6 +86803,7 @@
       "ICmFolderFactory",
       "ICmLocation",
       "ICmLocationFactory",
+      "ICmMediaFactory",
       "ICmObject",
       "ICmObjectRepository",
       "ICmOverlay",
@@ -86782,6 +86879,7 @@
       "ILexSenseRepository",
       "IMoAffixAllomorph",
       "IMoAffixAllomorphFactory",
+      "IMoAffixForm",
       "IMoDerivAffMsa",
       "IMoDerivAffMsaFactory",
       "IMoEndoCompoundFactory",
@@ -86914,10 +87012,10 @@
       "YesNoCancel"
     ],
     "mapping_types": {
-      "composite": 103,
-      "convenience": 210,
-      "direct": 602,
-      "pure_python": 745
+      "composite": 104,
+      "convenience": 263,
+      "direct": 546,
+      "pure_python": 749
     },
     "methods_with_return_type": 1067,
     "top_level_exports": [
@@ -87024,7 +87122,7 @@
       "wrap"
     ],
     "total_classes": 125,
-    "total_methods": 1660,
+    "total_methods": 1662,
     "total_properties": 183
   }
 }

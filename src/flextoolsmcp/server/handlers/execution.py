@@ -59,6 +59,20 @@ from .teardown_recovery import (
     RUNNER_HELPER_SOURCE as TEARDOWN_HELPER_SOURCE,
     teardown_next_steps,
 )
+# Issue #498 follow-up: runner output reporting, tolerant stdout parsing and
+# payload normalising. Runner-side parts are embedded in the generated script,
+# so the module is stdlib-only (same pattern as teardown_recovery).
+from .runner_output import (
+    RUNNER_HELPER_SOURCE as OUTPUT_HELPER_SOURCE,
+    apply_write_status,
+    has_result_marker,
+    normalise_execution_result,
+    parse_commit_status,
+    parse_runner_result,
+    parse_user_result,
+    parse_user_result_ex,
+    salvage_execution_result,
+)
 
 # Import kernel dependencies with fallback
 json_response, session_state, get_log_dir, get_api_index = safe_import_kernel_deps()
@@ -3056,6 +3070,15 @@ async def handle_run_module(args: dict) -> list[TextContent]:
     # Issue #28: precompute code size for the retry-loop / size-oscillation
     # detector. Same byte count used at every rejection / runtime-failure site.
     _code_size_bytes = len(code.encode("utf-8", errors="replace")) if code else 0
+    # Issue #498 follow-up: set once the runner subprocess has returned; the
+    # commit status is the runner's own COMMIT_STATUS line (None = unknown).
+    # _runner_may_have_launched is set just before the launch block, so any
+    # failure from then on reports a write status (null until the runner's
+    # commit line is parsed). _execution_result_ref holds the runner's result
+    # from the moment it is parsed so a later server-side failure keeps it.
+    _runner_may_have_launched = False
+    _runner_commit_status = None
+    _execution_result_ref = None
     # Issue #334: fingerprint the submission so a byte-identical resubmit of
     # just-rejected code is called out on its first repeat.
     session_state.begin_submission(
@@ -3447,7 +3470,10 @@ class SimpleReporter:
 
     def _report(self, msg_type, msg, ref=None):
         if msg is not None and not isinstance(msg, str):
-            msg = repr(msg)
+            msg = _ro_safe_repr(msg)
+        # Issue #498: a non-JSON ref is reported as its repr NOW (LCM objects
+        # are dead after CloseProject), so the final dump cannot fail on it.
+        ref = _ro_report_ref(ref)
 
         # Enforce message buffer limit (keep most recent messages)
         if len(self.messages) < self.max_messages:
@@ -3469,18 +3495,19 @@ class SimpleReporter:
         self.messageCounts[msg_type] += 1
 
         # Print to console for immediate feedback (transparent reporting)
+        # (a broken console must never raise into the user's script)
         if msg_type == self.INFO:
-            print("[INFO] {}".format(msg))
+            _ro_safe_print("[INFO] {}".format(msg))
         elif msg_type == self.WARNING:
-            print("[WARN] {}".format(msg))
+            _ro_safe_print("[WARN] {}".format(msg))
         elif msg_type == self.ERROR:
-            print("[ERROR] {}".format(msg))
+            _ro_safe_print("[ERROR] {}".format(msg))
         elif msg_type == self.BLANK:
-            print()
+            _ro_safe_print("")
 
         # Print reference if provided
         if ref:
-            print("       {}".format(ref))
+            _ro_safe_print("       {}".format(ref))
 
     def Info(self, msg, ref=None):
         self._report(self.INFO, msg, ref)
@@ -3497,7 +3524,8 @@ class SimpleReporter:
     def Debug(self, msg, ref=None):
         """Debug messages (only printed if DEBUG env var set)"""
         if msg is not None and not isinstance(msg, str):
-            msg = repr(msg)
+            msg = _ro_safe_repr(msg)
+        ref = _ro_report_ref(ref)
 
         # Enforce message buffer limit for debug messages too
         if len(self.messages) < self.max_messages:
@@ -3518,9 +3546,9 @@ class SimpleReporter:
 
         import os
         if os.getenv("DEBUG"):
-            print("[DEBUG] {}".format(msg))
+            _ro_safe_print("[DEBUG] {}".format(msg))
             if ref:
-                print("        {}".format(ref))
+                _ro_safe_print("        {}".format(ref))
 
     def ProgressStart(self, max_val, msg=None):
         pass
@@ -3542,18 +3570,8 @@ class SimpleReporter:
         envelope under `result_data`. Multiple calls overwrite (last-wins).
         Size cap: 1 MB serialized. Raises ValueError if exceeded.
         """
-        try:
-            payload = json.dumps(data, ensure_ascii=False)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("report.Result: data is not JSON-serializable: {}".format(exc))
-        _MAX_RESULT_BYTES = 1 * 1024 * 1024  # 1 MB
-        if len(payload.encode("utf-8")) > _MAX_RESULT_BYTES:
-            raise ValueError(
-                "report.Result: payload exceeds 1 MB limit ({} bytes). "
-                "Consider writing to a file for very large outputs.".format(len(payload.encode("utf-8")))
-            )
-        print("===FLEXTOOLS_USER_RESULT===")
-        print(payload)
+        payload = _ro_user_result_text(data, 1 * 1024 * 1024)  # 1 MB
+        _ro_emit_user_result(payload)
 
 
 def _maybe_refresh_from_disk(project):
@@ -3584,6 +3602,11 @@ def run_module():
     }
 
     project = None
+    # Issue #498: commit-status inputs. _script_started is set immediately
+    # before exec(MODULE_CODE) (a bare script writes during that exec);
+    # _ui_injected only when HeadlessLcmUI was passed to OpenProject.
+    _script_started = False
+    _ui_injected = False
 
     # Create reporter early: setup steps below (the ui= fallback check) need
     # somewhere visible to report a degraded-but-working state, and the
@@ -3693,6 +3716,7 @@ def run_module():
                 )
             if _openproject_accepts_ui:
                 project.OpenProject(projectName=PROJECT_NAME, writeEnabled=WRITE_ENABLED, undoable=_undoable, ui=_lcm_ui)
+                _ui_injected = _lcm_ui is not None
             else:
                 report.Warning(
                     "this flexicon build's OpenProject() does not accept the "
@@ -3894,14 +3918,25 @@ def run_module():
                 )
 
         # Execute the module code to define Main and FlexToolsModule, or run bare code
-        exec(MODULE_CODE, module_namespace)
+        # Issue #498: sys.exit() / sys.exit(0) is normal completion (SystemExit
+        # is not an Exception, so it used to skip the result block and print
+        # no marker); a nonzero code is a script error that names the code.
+        _script_started = True
+        try:
+            exec(MODULE_CODE, module_namespace)
 
-        # Find and call Main function, or accept bare code
-        if "Main" in module_namespace:
-            module_namespace["Main"](project, report, WRITE_ENABLED)
-        elif "FlexToolsModule" in module_namespace:
-            module_namespace["FlexToolsModule"].Run(project, report, WRITE_ENABLED)
-        # else: bare code already executed at line 978 during exec(MODULE_CODE, module_namespace)
+            # Find and call Main function, or accept bare code
+            if "Main" in module_namespace:
+                module_namespace["Main"](project, report, WRITE_ENABLED)
+            elif "FlexToolsModule" in module_namespace:
+                module_namespace["FlexToolsModule"].Run(project, report, WRITE_ENABLED)
+            # else: bare code already executed during exec(MODULE_CODE, module_namespace)
+        except SystemExit as _exit:
+            if _exit.code is not None and _exit.code != 0:
+                raise RuntimeError(
+                    "Script called sys.exit({!r}); a nonzero exit code is "
+                    "treated as a script error.".format(_exit.code)
+                )
 
         # Issue #16: log LCM UndoableActionCount so callers can verify that
         # bulk-mutation loops committed the expected number of actions. If the
@@ -3978,8 +4013,14 @@ def run_module():
         # either a successful or an already-failed script body.
         if project:
             _close_started = False
+            _undo_count = None
             try:
                 _maybe_refresh_from_disk(project)
+                # Issue #498: read the count AFTER the refresh (a reconciling
+                # refresh reverts unsaved units, which then leave the count)
+                # and immediately before the commit.
+                if WRITE_ENABLED:
+                    _undo_count = _ro_read_undoable_count(project)
                 _close_started = True
                 project.CloseProject()
             except Exception as e:
@@ -3987,7 +4028,12 @@ def run_module():
                 _td = classify_teardown_failure(
                     e, _teardown_tb, write_enabled=WRITE_ENABLED,
                     close_started=_close_started,
+                    script_started=_script_started,
                 )
+                # Issue #498: report the commit status before anything else
+                # can fail (retry, cleanup, final dump).
+                if WRITE_ENABLED:
+                    _ro_emit_commit_status(_td["writes_committed"])
                 # Issue #302: AbandonedMutexException means this thread now
                 # OWNS the writing-system mutex. Release it and retry the
                 # dispose once; always release before exiting so this
@@ -4029,6 +4075,13 @@ def run_module():
                     result["success"] = False
                     result["error_type"] = "TeardownError"
                     result["teardown_error"] = _td_record
+            else:
+                if WRITE_ENABLED:
+                    _ro_emit_commit_status(
+                        _ro_clean_close_status(_script_started, _ui_injected, _undo_count)
+                    )
+        elif WRITE_ENABLED:
+            _ro_emit_commit_status(False)  # the project never opened
         try:
             FLExCleanup()
         except:
@@ -4038,9 +4091,18 @@ def run_module():
 
 
 if __name__ == "__main__":
-    result = run_module()
-    print("===FLEXTOOLS_RESULT_JSON===")
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    # Issue #498: keep a private duplicate of fd 1 for the protocol lines, so a
+    # script that closes or replaces sys.stdout cannot lose the status or result.
+    _ro_init_private_stdout()
+    try:
+        result = run_module()
+    except BaseException as _fatal:
+        result = {
+            "success": False,
+            "error": "Runner failed: {}: {}".format(type(_fatal).__name__, _ro_safe_repr(_fatal)),
+            "error_type": type(_fatal).__name__,
+        }
+    _ro_emit_result(result)
 '''
 
     # Escape the code for embedding in the script
@@ -4059,12 +4121,17 @@ MODULE_CODE = {code}
 {teardown_helpers}
 # --- end teardown recovery helpers ---
 
+# --- issue #498 runner output helpers (runner_output.py) ---
+{output_helpers}
+# --- end runner output helpers ---
+
 {runner_script}
 '''.format(
         project_name=repr(project_name),
         write_enabled=repr(write_enabled),
         code=escaped_code,
         teardown_helpers=TEARDOWN_HELPER_SOURCE,
+        output_helpers=OUTPUT_HELPER_SOURCE,
         runner_script=runner_script
     )
 
@@ -4439,6 +4506,7 @@ MODULE_CODE = {code}
                 live_peer=_live_fw_peer,
                 perform=perform_pre_write_backup,
             )
+        _runner_may_have_launched = True
         if _backup_result is not None:
             _bk_logger = get_operations_logger()
             if _backup_result.get("created"):
@@ -4483,54 +4551,53 @@ MODULE_CODE = {code}
                 assistance_error_code="Timeout",
                 assistance_code_size_bytes=_code_size_bytes,
             )
+            _timeout_payload = {
+                "success": False,
+                "error": err_msg,
+                "error_type": "Timeout",
+                "warnings": warnings,
+                "op_id": op_id,
+            }
+            # The output of a timed-out run is discarded: whether it wrote is unknown.
+            apply_write_status(
+                _timeout_payload, write_enabled, None, next_steps_key=KEY_NEXT_STEPS
+            )
             return _attach_assistance_if_loop(
-                json_response(_finalize_run_module_response({
-                    "success": False,
-                    "error": err_msg,
-                    "error_type": "Timeout",
-                    "warnings": warnings,
-                    "op_id": op_id,
-                })),
+                json_response(_finalize_run_module_response(_timeout_payload)),
                 error_code="Timeout",
                 code_size_bytes=_code_size_bytes,
             )
 
-        # Issue #35: extract user result payload (report.Result) before the main envelope.
-        _user_result_sentinel = "===FLEXTOOLS_USER_RESULT==="
-        _user_result_data = None
-        if _user_result_sentinel in stdout:
-            _ur_start = stdout.index(_user_result_sentinel) + len(_user_result_sentinel)
-            _ur_end = stdout.find("===FLEXTOOLS_RESULT_JSON===", _ur_start)
-            _ur_raw = (stdout[_ur_start:_ur_end] if _ur_end != -1 else stdout[_ur_start:]).strip()
-            try:
-                _user_result_data = json.loads(_ur_raw)
-            except json.JSONDecodeError:
-                _user_result_data = _ur_raw
+        # Issue #498: the commit status is parsed before anything else can fail.
+        _commit_line_found, _runner_commit_status = parse_commit_status(stdout)
 
-        # Parse the JSON result from stdout
-        if "===FLEXTOOLS_RESULT_JSON===" in stdout:
-            json_start = stdout.index("===FLEXTOOLS_RESULT_JSON===") + len("===FLEXTOOLS_RESULT_JSON===")
-            json_str = stdout[json_start:].strip()
-            try:
-                execution_result = json.loads(json_str)
-            except json.JSONDecodeError as e:
+        # Issue #35 + #498: extract the user result payload (report.Result, last
+        # call wins) and the runner's result dict. Markers count only at the
+        # start of a line; text after the JSON is ignored.
+        _user_result_found, _user_result_data = parse_user_result(stdout)
+
+        execution_result = parse_runner_result(stdout)
+        if execution_result is None:
+            if has_result_marker(stdout):
                 execution_result = {
                     "success": False,
-                    "error": "Failed to parse result JSON: {}".format(str(e)),
+                    "error": "Failed to parse result JSON: no valid result block follows the result marker",
                     "error_type": "JSONDecodeError",
                     "raw_output": stdout
                 }
-        else:
-            execution_result = {
-                "success": False,
-                "error": "No result marker found in output",
-                "error_type": "NoResultMarker",
-                "raw_output": stdout,
-                "stderr": stderr
-            }
+            else:
+                execution_result = {
+                    "success": False,
+                    "error": "No result marker found in output",
+                    "error_type": "NoResultMarker",
+                    "raw_output": stdout,
+                    "stderr": stderr
+                }
+        # Hold the runner's result before anything can fail (see the generic except).
+        _execution_result_ref = execution_result
 
         # Issue #35: attach user-returned structured payload if present.
-        if _user_result_data is not None:
+        if _user_result_found and _user_result_data is not None:
             execution_result["result_data"] = _user_result_data
 
         # Add warnings, metadata, and optionally the full module code for learning
@@ -4540,6 +4607,11 @@ MODULE_CODE = {code}
             execution_result["stderr"] = stderr
         if args.get("show_code", True):
             execution_result["code"] = code
+        # Issue #498: cap nesting, NaN/Inf and lone surrogates ONCE, now, so the
+        # diagnosis, logging, pattern tracking and recipe capture below never
+        # see a payload that cannot be serialized or written.
+        execution_result = normalise_execution_result(execution_result)
+        _execution_result_ref = execution_result
         # Issue #55 (Rung 2) + #99: surface backup outcome on every write_enabled
         # execution so a silent skip is visible in the tool response.
         if write_enabled:
@@ -4973,6 +5045,15 @@ MODULE_CODE = {code}
                 execution_result[KEY_NEXT_STEPS] = teardown_next_steps(
                     _td_info, write_enabled=write_enabled
                 )
+            # Issue #498: every failed write run says whether its changes were
+            # saved. A TeardownError already carries that as the first step of
+            # teardown_next_steps (and its own writes_committed), so it gets no
+            # second commit step in front.
+            if execution_result.get("error_type") != "TeardownError":
+                apply_write_status(
+                    execution_result, write_enabled, _runner_commit_status,
+                    next_steps_key=KEY_NEXT_STEPS,
+                )
             return _attach_assistance_if_loop(
                 json_response(
                     _finalize_run_module_response(execution_result),
@@ -5012,25 +5093,77 @@ MODULE_CODE = {code}
         import traceback as _tb
         err_msg = "Subprocess execution error: {}".format(str(e))
         exc_type = type(e).__name__
-        _log_operation_failure(
-            op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,
-            error=err_msg, error_type=exc_type,
-            traceback_text=_tb.format_exc(),
-        log_dir_fn=get_log_dir,
-            assistance_error_code="subprocess_execution_error",
-            assistance_code_size_bytes=code_size_bytes,
-        )
-        return _attach_assistance_if_loop(
-            json_response(_finalize_run_module_response({
+        # Build the response BEFORE logging, and guard every helper: nothing
+        # here may raise out of the handler or lose a saved write's result.
+        _response = None
+        try:
+            _runner_result = _execution_result_ref
+            if isinstance(_runner_result, dict) and _runner_result.get("success") is True:
+                err_msg = (
+                    "The script completed (the runner reported success) but the "
+                    "server failed while processing its result: " + err_msg
+                )
+            _failure_payload = {
                 "success": False,
                 "error": err_msg,
                 "error_type": exc_type,
                 "warnings": warnings,
                 "op_id": op_id,
-            })),
-            error_code="subprocess_execution_error",
-            code_size_bytes=code_size_bytes,
-        )
+            }
+            salvage_execution_result(_runner_result, _failure_payload)
+            try:
+                _salvaged = _failure_payload.get("messages")
+                if isinstance(_salvaged, list):
+                    _capped, _stats = _cap_info_messages(_salvaged, max_info_messages)
+                    _failure_payload["messages"] = _capped
+            except Exception:  # noqa: BLE001 -- the uncapped list stays
+                pass
+            # Issue #498: a server-side failure AFTER the runner may have been
+            # launched must not hide that the write may already be committed.
+            if _runner_may_have_launched:
+                apply_write_status(
+                    _failure_payload, write_enabled, _runner_commit_status,
+                    next_steps_key=KEY_NEXT_STEPS,
+                )
+            try:
+                _failure_payload = normalise_execution_result(_failure_payload)
+            except Exception:  # noqa: BLE001 -- salvaged keys are already clean
+                pass
+            _response = _attach_assistance_if_loop(
+                json_response(_finalize_run_module_response(_failure_payload)),
+                error_code="subprocess_execution_error",
+                code_size_bytes=_code_size_bytes,
+            )
+        except Exception:  # noqa: BLE001
+            try:
+                _minimal = {
+                    KEY_STATUS: "error", "success": False, "error": err_msg,
+                    "error_type": exc_type, "op_id": op_id,
+                }
+                salvage_execution_result(_execution_result_ref, _minimal)
+                if _runner_may_have_launched:
+                    apply_write_status(
+                        _minimal, write_enabled, _runner_commit_status,
+                        next_steps_key=KEY_NEXT_STEPS,
+                    )
+                _response = json_response(_minimal)
+            except Exception:  # noqa: BLE001
+                _response = [TextContent(type="text", text=json.dumps({
+                    KEY_STATUS: "error", "success": False, "error": err_msg,
+                    "error_type": exc_type,
+                }))]
+        try:
+            _log_operation_failure(
+                op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,
+                error=err_msg, error_type=exc_type,
+                traceback_text=_tb.format_exc(),
+            log_dir_fn=get_log_dir,
+                assistance_error_code="subprocess_execution_error",
+                assistance_code_size_bytes=_code_size_bytes,
+            )
+        except Exception:  # noqa: BLE001 -- logging must not lose the response
+            pass
+        return _response
 
     finally:
         # Clean up temporary file
@@ -5452,35 +5585,29 @@ async def run_scan_module(
     # channel. Findings ride the USER_RESULT sentinel; the run envelope
     # (success/error/messages) rides RESULT_JSON, exactly as for a generated
     # module.
-    _user_result_sentinel = "===FLEXTOOLS_USER_RESULT==="
+    # Issue #498: the same tolerant parsing as run_module (markers only at the
+    # start of a line, last valid occurrence wins, trailing text ignored).
     findings = None
     findings_raw = None
-    if _user_result_sentinel in stdout:
-        _ur_start = stdout.index(_user_result_sentinel) + len(_user_result_sentinel)
-        _ur_end = stdout.find("===FLEXTOOLS_RESULT_JSON===", _ur_start)
-        _ur_raw = (stdout[_ur_start:_ur_end] if _ur_end != -1 else stdout[_ur_start:]).strip()
-        try:
-            findings = json.loads(_ur_raw)
-        except json.JSONDecodeError:
-            findings_raw = _ur_raw
+    _ur_found, _ur_value, _ur_is_raw = parse_user_result_ex(stdout)
+    if _ur_found:
+        if _ur_is_raw:
+            findings_raw = _ur_value
+        else:
+            findings = _ur_value
 
-    envelope = None
-    if "===FLEXTOOLS_RESULT_JSON===" in stdout:
-        json_start = stdout.index("===FLEXTOOLS_RESULT_JSON===") + len("===FLEXTOOLS_RESULT_JSON===")
-        json_str = stdout[json_start:].strip()
-        try:
-            envelope = json.loads(json_str)
-        except json.JSONDecodeError as e:
-            return {
-                "ran": False,
-                "success": False,
-                "findings": None,
-                "error": "Failed to parse scan result envelope: {}".format(e),
-                "error_type": "JSONDecodeError",
-                "returncode": proc_result["returncode"],
-                "raw_stdout": stdout,
-                "stderr": stderr,
-            }
+    envelope = parse_runner_result(stdout)
+    if envelope is None and has_result_marker(stdout):
+        return {
+            "ran": False,
+            "success": False,
+            "findings": None,
+            "error": "Failed to parse scan result envelope: no valid result block follows the result marker",
+            "error_type": "JSONDecodeError",
+            "returncode": proc_result["returncode"],
+            "raw_stdout": stdout,
+            "stderr": stderr,
+        }
 
     if envelope is None:
         # "Scan never ran" (or never finished): no RESULT_JSON marker at

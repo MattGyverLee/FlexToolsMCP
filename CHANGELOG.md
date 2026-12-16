@@ -68,6 +68,26 @@ sorted position, not the top). Changes without an issue go under Other.
   of discarding the body. `validate_only` results (`validated` /
   `validation_failed`) are now part of the advertised `outputSchema` and
   return `structuredContent`. The text payloads are unchanged.
+- **`run_module` no longer reports a completed write as a failure (#498
+  follow-up)**: a non-JSON `ref`, output after the result, a message containing
+  the result marker, an over-long integer, very deep nesting, a lone surrogate,
+  a closed `sys.stdout` or `sys.exit()` could turn a saved write into a plain
+  error or lose the response body, inviting a duplicate write.
+  - These runs now return their result. Non-JSON `ref` values are reported as
+    their `repr`; nesting beyond 64 levels becomes JSON text, `NaN`/`Infinity`
+    become `null` and lone surrogates are replaced, with a line in `warnings`.
+    `sys.exit()` and `sys.exit(0)` count as normal completion, and the last
+    `report.Result` call wins.
+  - Every failed write run that may have reached the project carries
+    `writes_committed` and `next_steps`, including timeouts and server-side
+    exceptions. A server-side exception also keeps the script's `messages`,
+    `summary` and `result_data`, with its own error as `raw_error`.
+  - `writes_committed: false` (#302) now means the script never started. A
+    failed save reports `null`, because liblcm can autosave earlier changes
+    while a script runs (observed live). A stray status line in script output
+    does not produce `false`.
+  - The advertised `outputSchema` no longer admits `status: "error"`, which was
+    never sent as `structuredContent`. See `docs/TOOL-CONTRACT.md`.
 - **A parse worker no longer risks other processes' edits on a shared project
   (#500)**: with project sharing ON, a read-only parse or measurement worker
   that opened first became the Master that writes everyone's saved edits to
@@ -115,6 +135,17 @@ sorted position, not the top). Changes without an issue go under Other.
   rises to `>=4.13.0` to match; main's CI had gone red on the floor/index
   agreement tests once 4.13.0 published. LibLCM v11.0.0 and flexlibs 1.2.8
   unchanged; `FLEXICON_VERIFIED_VERSION` follows to 4.13.0.
+- **Reindexed against Flexicon 4.13.1** (bundled index 4.13.0 -> 4.13.1:
+  125 entities unchanged, 1660 -> 1662 methods -- `TextOperations` gains
+  `GetSource` / `SetSource`). The `pyflexicon` floor rises to `>=4.13.1` and
+  `FLEXICON_VERIFIED_VERSION` follows; main's CI had gone red on the
+  floor/index agreement tests once 4.13.1 published. Scripts may notice three
+  changes in Flexicon itself: `Examples.AddMediaFile` and
+  `Examples.MoveMediaFile` now always raise (they could never attach a file),
+  `Pronunciations.AddMediaFile` returns an `ICmMedia` instead of an `ICmFile`,
+  and the clause-marker `AddDependentClause` / `InsertDependentClause` take a
+  chart row instead of a clause marker. No shipped recipe uses any of them.
+  LibLCM v11.0.0 and flexlibs 1.2.8 unchanged.
 
 ## [2.15.0] - 2026-10-04
 

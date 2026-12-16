@@ -3,7 +3,7 @@
   "_source": {
     "description": "Flexicon - Deep Python wrapper for LibLCM (~90% coverage)",
     "type": "flexicon",
-    "version": "4.13.0"
+    "version": "4.13.1"
   },
   "by_method": {
     "AdhocProhibition.__init__": {
@@ -585,9 +585,17 @@
             "arg[0] of _PossibilityItemOperations__ResolveObject()"
           ]
         },
-        "properties_accessed": [],
+        "properties_accessed": [
+          "Hvo"
+        ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -603,7 +611,9 @@
       "methods_called": [
         ".Remove()"
       ],
-      "properties_accessed": [],
+      "properties_accessed": [
+        "Hvo"
+      ],
       "repositories_used": [],
       "utilities_used": []
     },
@@ -1738,7 +1748,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -1753,15 +1763,23 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "InflectionClassesRC (ReferenceCollection)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -1777,12 +1795,13 @@
         "IMoAffixAllomorph",
         "IMoAffixAllomorphFactory"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddInflectionClass",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "InflectionClassesRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -1824,6 +1843,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -1899,6 +1919,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -1968,6 +1989,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2072,6 +2094,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2125,11 +2148,21 @@
         },
         "properties_accessed": [
           "AlternateFormsOS (OwningSequence)",
+          "Hvo",
           "LexemeFormOA",
           "LexemeFormOA (OwningAtomic)"
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Conditional logic for handling special cases",
+            "type": "conditional"
+          },
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -2141,6 +2174,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2163,6 +2197,7 @@
       ],
       "properties_accessed": [
         "AlternateFormsOS (OwningSequence)",
+        "Hvo",
         "LexemeFormOA",
         "LexemeFormOA (OwningAtomic)"
       ],
@@ -2198,6 +2233,7 @@
           "AlternateFormsOS (OwningSequence)",
           "ClassName",
           "Form",
+          "Hvo",
           "LexemeFormOA",
           "LexemeFormOA (OwningAtomic)",
           "MorphTypeRA",
@@ -2237,6 +2273,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2264,6 +2301,7 @@
         "AlternateFormsOS (OwningSequence)",
         "ClassName",
         "Form",
+        "Hvo",
         "LexemeFormOA",
         "LexemeFormOA (OwningAtomic)",
         "MorphTypeRA",
@@ -2309,6 +2347,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2391,6 +2430,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2469,6 +2509,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2530,6 +2571,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2590,6 +2632,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2648,6 +2691,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2705,6 +2749,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2772,6 +2817,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2824,6 +2870,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2878,6 +2925,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2950,6 +2998,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -2986,7 +3035,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -3001,15 +3050,23 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "InflectionClassesRC (ReferenceCollection)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -3025,12 +3082,13 @@
         "IMoAffixAllomorph",
         "IMoAffixAllomorphFactory"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveInflectionClass",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "InflectionClassesRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -3087,6 +3145,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -3125,7 +3184,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -3140,10 +3199,16 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PhoneEnvRC (ReferenceCollection)"
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -3155,6 +3220,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -3170,12 +3236,13 @@
         "IMoAffixAllomorph",
         "IMoAffixAllomorphFactory"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemovePhoneEnv",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PhoneEnvRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -3240,6 +3307,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -3322,6 +3390,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -3388,6 +3457,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -3444,6 +3514,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -3520,6 +3591,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -3576,6 +3648,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -3621,6 +3694,7 @@
       "lcm_deps": [
         "IMoStemAllomorph",
         "IMoAffixAllomorph",
+        "IMoAffixForm",
         "IMoStemAllomorphFactory",
         "IMoAffixAllomorphFactory",
         "ILexEntry",
@@ -4257,11 +4331,11 @@
         "param_usage": {
           "anno_def": [
             "arg[0] of _ValidateParam()",
-            "arg[0] of hasattr()",
-            "arg[0] of Remove()"
+            "arg[0] of hasattr()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "Owner",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
@@ -4286,6 +4360,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "Owner",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
@@ -4320,6 +4395,7 @@
         },
         "properties_accessed": [
           "ClassName",
+          "Hvo",
           "Owner",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
@@ -4344,6 +4420,11 @@
             "description": "Converts to int",
             "pattern": "int",
             "type": "type_conversion"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
+            "type": "type_conversion"
           }
         ],
         "utilities_used": []
@@ -4367,6 +4448,7 @@
       ],
       "properties_accessed": [
         "ClassName",
+        "Hvo",
         "Owner",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
@@ -5835,11 +5917,18 @@
         },
         "properties_accessed": [
           "AnthroListOA (OwningAtomic)",
+          "Hvo",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -5859,6 +5948,7 @@
       ],
       "properties_accessed": [
         "AnthroListOA (OwningAtomic)",
+        "Hvo",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
       ],
@@ -5892,6 +5982,7 @@
           "AnthroListOA (OwningAtomic)",
           "CategoryRA (ReferenceAtomic)",
           "ClassName",
+          "Hvo",
           "Owner",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
@@ -5911,6 +6002,11 @@
           {
             "description": "Converts to int",
             "pattern": "int",
+            "type": "type_conversion"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
             "type": "type_conversion"
           }
         ],
@@ -5938,6 +6034,7 @@
         "AnthroListOA (OwningAtomic)",
         "CategoryRA (ReferenceAtomic)",
         "ClassName",
+        "Hvo",
         "Owner",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
@@ -7613,11 +7710,13 @@
         "param_usage": {
           "item_to_move": [
             "arg[0] of _UnwrapLcm()",
-            "arg[0] of _FindCommonSequence()"
+            "arg[0] of _FindCommonSequence()",
+            "arg[1] of _SameLcmObjectByHvo()"
           ],
           "target_item": [
             "arg[0] of _UnwrapLcm()",
-            "arg[1] of _FindCommonSequence()"
+            "arg[1] of _FindCommonSequence()",
+            "arg[1] of _SameLcmObjectByHvo()"
           ]
         },
         "properties_accessed": [],
@@ -7670,11 +7769,13 @@
         "param_usage": {
           "item_to_move": [
             "arg[0] of _UnwrapLcm()",
-            "arg[0] of _FindCommonSequence()"
+            "arg[0] of _FindCommonSequence()",
+            "arg[1] of _SameLcmObjectByHvo()"
           ],
           "target_item": [
             "arg[0] of _UnwrapLcm()",
-            "arg[1] of _FindCommonSequence()"
+            "arg[1] of _FindCommonSequence()",
+            "arg[1] of _SameLcmObjectByHvo()"
           ]
         },
         "properties_accessed": [],
@@ -7726,7 +7827,8 @@
         ],
         "param_usage": {
           "item": [
-            "arg[0] of _UnwrapLcm()"
+            "arg[0] of _UnwrapLcm()",
+            "arg[1] of _IndexInOwningSequenceByHvo()"
           ],
           "parent_or_hvo": [
             "arg[0] of _GetObject()"
@@ -7802,7 +7904,8 @@
         ],
         "param_usage": {
           "item": [
-            "arg[0] of _UnwrapLcm()"
+            "arg[0] of _UnwrapLcm()",
+            "arg[1] of _IndexInOwningSequenceByHvo()"
           ],
           "new_index": [
             "arg[3] of MoveTo()"
@@ -7866,7 +7969,8 @@
         ],
         "param_usage": {
           "item": [
-            "arg[0] of _UnwrapLcm()"
+            "arg[0] of _UnwrapLcm()",
+            "arg[1] of _IndexInOwningSequenceByHvo()"
           ],
           "parent_or_hvo": [
             "arg[0] of _GetObject()"
@@ -8028,11 +8132,13 @@
         "param_usage": {
           "item1": [
             "arg[0] of _UnwrapLcm()",
-            "arg[0] of _FindCommonSequence()"
+            "arg[0] of _FindCommonSequence()",
+            "arg[1] of _SameLcmObjectByHvo()"
           ],
           "item2": [
             "arg[0] of _UnwrapLcm()",
-            "arg[1] of _FindCommonSequence()"
+            "arg[1] of _FindCommonSequence()",
+            "arg[1] of _SameLcmObjectByHvo()"
           ]
         },
         "properties_accessed": [],
@@ -8414,6 +8520,7 @@
         },
         "properties_accessed": [
           "Guid",
+          "Hvo",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
         ],
@@ -8439,6 +8546,7 @@
       ],
       "properties_accessed": [
         "Guid",
+        "Hvo",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
       ],
@@ -8515,6 +8623,7 @@
         },
         "properties_accessed": [
           "ClassName",
+          "Hvo",
           "Owner",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
@@ -8532,8 +8641,17 @@
             "type": "default_value"
           },
           {
+            "description": "Conditional logic for handling special cases",
+            "type": "conditional"
+          },
+          {
             "description": "Converts to int",
             "pattern": "int",
+            "type": "type_conversion"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
             "type": "type_conversion"
           }
         ],
@@ -8560,6 +8678,7 @@
       ],
       "properties_accessed": [
         "ClassName",
+        "Hvo",
         "Owner",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
@@ -10328,23 +10447,23 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
         "param_usage": {
-          "clause_marker": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of isinstance()",
-            "arg[0] of Add()"
-          ],
           "marker_or_hvo": [
             "arg[0] of _ValidateParam()",
             "arg[0] of __ResolveObject()"
+          ],
+          "row_or_hvo": [
+            "arg[0] of _ValidateParam()",
+            "arg[0] of __ResolveDependentRow()"
           ]
         },
         "properties_accessed": [
-          "DependentClausesRS (ReferenceSequence)"
+          "DependentClausesRS (ReferenceSequence)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [],
@@ -10356,13 +10475,14 @@
         "IConstChartRow",
         "IConstChartWordGroup"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddDependentClause",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
-        "DependentClausesRS (ReferenceSequence)"
+        "DependentClausesRS (ReferenceSequence)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -10559,11 +10679,6 @@
             "description": "Converts to int",
             "pattern": "int",
             "type": "type_conversion"
-          },
-          {
-            "description": "Converts to list",
-            "pattern": "list",
-            "type": "type_conversion"
           }
         ],
         "utilities_used": []
@@ -10636,11 +10751,6 @@
           ".Insert()"
         ],
         "param_usage": {
-          "clause_marker": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of isinstance()",
-            "arg[1] of Insert()"
-          ],
           "index": [
             "arg[0] of Insert()",
             "arg[0] of isinstance()"
@@ -10648,6 +10758,10 @@
           "marker_or_hvo": [
             "arg[0] of _ValidateParam()",
             "arg[0] of __ResolveObject()"
+          ],
+          "row_or_hvo": [
+            "arg[0] of _ValidateParam()",
+            "arg[0] of __ResolveDependentRow()"
           ]
         },
         "properties_accessed": [
@@ -14714,7 +14828,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -14728,6 +14842,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "LocationsRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -14749,12 +14864,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddLocation",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "LocationsRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -14766,7 +14882,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -14780,6 +14896,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "MediaFilesOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -14801,12 +14918,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddMediaFile",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "MediaFilesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -14818,7 +14936,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -14832,6 +14950,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "ParticipantsRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -14853,12 +14972,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddParticipant",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "ParticipantsRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -14870,7 +14990,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -14884,6 +15004,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "ResearchersRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -14905,12 +15026,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddResearcher",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "ResearchersRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -14922,7 +15044,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -14936,6 +15058,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SourcesRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -14957,12 +15080,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddSource",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SourcesRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -15200,6 +15324,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "RecordsOC (OwningCollection)",
           "ResearchNotebookOA (OwningAtomic)",
           "SubRecordsOS (OwningSequence)"
@@ -15235,6 +15360,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "RecordsOC (OwningCollection)",
         "ResearchNotebookOA (OwningAtomic)",
         "SubRecordsOS (OwningSequence)"
@@ -15266,6 +15392,7 @@
         },
         "properties_accessed": [
           "ConfidenceRA (ReferenceAtomic)",
+          "Hvo",
           "RecordsOC (OwningCollection)",
           "ResearchNotebookOA (OwningAtomic)",
           "StatusRA (ReferenceAtomic)",
@@ -15287,6 +15414,11 @@
           {
             "description": "Converts to int",
             "pattern": "int",
+            "type": "type_conversion"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
             "type": "type_conversion"
           }
         ],
@@ -15316,6 +15448,7 @@
       ],
       "properties_accessed": [
         "ConfidenceRA (ReferenceAtomic)",
+        "Hvo",
         "RecordsOC (OwningCollection)",
         "ResearchNotebookOA (OwningAtomic)",
         "StatusRA (ReferenceAtomic)",
@@ -16902,20 +17035,20 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
         "param_usage": {
           "location": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ],
           "record_or_hvo": [
             "arg[0] of __GetRecordObject()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "LocationsRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -16937,12 +17070,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveLocation",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "LocationsRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -16954,20 +17088,20 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
         "param_usage": {
           "media_file": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ],
           "record_or_hvo": [
             "arg[0] of __GetRecordObject()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "MediaFilesOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -16989,12 +17123,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveMediaFile",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "MediaFilesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -17012,14 +17147,14 @@
         ],
         "param_usage": {
           "person": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ],
           "record_or_hvo": [
             "arg[0] of __GetRecordObject()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "ParticipantsOC (OwningCollection)",
           "ParticipantsRC (ReferenceCollection)"
         ],
@@ -17048,6 +17183,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "ParticipantsOC (OwningCollection)",
         "ParticipantsRC (ReferenceCollection)"
       ],
@@ -17060,20 +17196,20 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
         "param_usage": {
           "person": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ],
           "record_or_hvo": [
             "arg[0] of __GetRecordObject()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "ResearchersRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -17095,12 +17231,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveResearcher",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "ResearchersRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -17112,7 +17249,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -17121,11 +17258,11 @@
             "arg[0] of __GetRecordObject()"
           ],
           "source": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SourcesRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -17147,12 +17284,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveSource",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SourcesRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -17816,7 +17954,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -17826,7 +17964,8 @@
           ]
         },
         "properties_accessed": [
-          "ChartsOC (OwningCollection)"
+          "ChartsOC (OwningCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -17863,13 +18002,14 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "DeleteChart",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "ChartsOC (OwningCollection)"
+        "ChartsOC (OwningCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -17880,7 +18020,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -17890,6 +18030,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "RowsOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -17927,12 +18068,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "DeleteRow",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "RowsOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -19120,10 +19262,17 @@
         },
         "properties_accessed": [
           "EnvironmentsOS (OwningSequence)",
+          "Hvo",
           "PhonologicalDataOA (OwningAtomic)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -19140,6 +19289,7 @@
       ],
       "properties_accessed": [
         "EnvironmentsOS (OwningSequence)",
+        "Hvo",
         "PhonologicalDataOA (OwningAtomic)"
       ],
       "repositories_used": [],
@@ -19744,6 +19894,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "convenience",
@@ -19797,6 +19948,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -19896,6 +20048,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "composite",
@@ -19921,7 +20074,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -19932,10 +20085,16 @@
           ]
         },
         "properties_accessed": [
-          "EtymologyOS (OwningSequence)"
+          "EtymologyOS (OwningSequence)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -19954,15 +20113,17 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "EtymologyOS (OwningSequence)"
+        "EtymologyOS (OwningSequence)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -19994,7 +20155,8 @@
           "Comment",
           "EtymologyOS (OwningSequence)",
           "Form",
-          "Gloss"
+          "Gloss",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -20031,6 +20193,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "composite",
@@ -20045,7 +20208,8 @@
         "Comment",
         "EtymologyOS (OwningSequence)",
         "Form",
-        "Gloss"
+        "Gloss",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -20087,6 +20251,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -20152,6 +20317,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -20223,6 +20389,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -20302,6 +20469,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "direct",
@@ -20377,6 +20545,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "direct",
@@ -20432,6 +20601,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "direct",
@@ -20477,6 +20647,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -20532,6 +20703,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "direct",
@@ -20581,6 +20753,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -20656,6 +20829,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "direct",
@@ -20679,7 +20853,8 @@
         ],
         "param_usage": {
           "item": [
-            "arg[0] of hasattr()"
+            "arg[0] of hasattr()",
+            "arg[0] of getattr()"
           ]
         },
         "properties_accessed": [
@@ -20710,6 +20885,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -20750,7 +20926,8 @@
           ]
         },
         "properties_accessed": [
-          "EtymologyOS (OwningSequence)"
+          "EtymologyOS (OwningSequence)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -20777,13 +20954,15 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "direct",
       "method": "Reorder",
       "methods_called": [],
       "properties_accessed": [
-        "EtymologyOS (OwningSequence)"
+        "EtymologyOS (OwningSequence)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -20827,6 +21006,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -20893,6 +21073,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -20970,6 +21151,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "direct",
@@ -21043,6 +21225,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "direct",
@@ -21091,6 +21274,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "pure_python",
@@ -21130,6 +21314,7 @@
         "ILexEntry",
         "ITsString",
         "TsStringUtils",
+        "ITsString",
         "ITsString",
         "ITsString",
         "ITsString",
@@ -21209,6 +21394,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "convenience",
@@ -21250,6 +21436,7 @@
         "ITsString",
         "ITsString",
         "ITsString",
+        "ITsString",
         "ITsString"
       ],
       "mapping_type": "pure_python",
@@ -21265,7 +21452,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -21276,13 +21463,13 @@
           ],
           "publication": [
             "arg[0] of _ValidateParam()",
-            "arg[0] of isinstance()",
-            "arg[0] of Find()",
+            "arg[0] of __ResolvePublication()",
             "arg[0] of Add()"
           ]
         },
         "properties_accessed": [
-          "DoNotPublishInRC (ReferenceCollection)"
+          "DoNotPublishInRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [],
@@ -21297,13 +21484,14 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddDoNotPublishIn",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
-        "DoNotPublishInRC (ReferenceCollection)"
+        "DoNotPublishInRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -21312,29 +21500,12 @@
       "class": "ExampleOperations",
       "factories_used": [],
       "inline": {
-        "calls_ensure_write_enabled": true,
+        "calls_ensure_write_enabled": false,
         "factories_used": [],
-        "mapping_type": "direct",
-        "methods_called": [
-          ".Add()"
-        ],
-        "param_usage": {
-          "example_or_hvo": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of __GetExampleObject()"
-          ],
-          "file_path": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of _ValidateStringNotEmpty()",
-            "arg[0] of CopyToProject()"
-          ],
-          "label": [
-            "label= of CopyToProject()"
-          ]
-        },
-        "properties_accessed": [
-          "MediaFilesOS (OwningSequence)"
-        ],
+        "mapping_type": "pure_python",
+        "methods_called": [],
+        "param_usage": {},
+        "properties_accessed": [],
         "repositories_used": [],
         "transformations": [
           {
@@ -21359,14 +21530,10 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "pure_python",
       "method": "AddMediaFile",
-      "methods_called": [
-        ".Add()"
-      ],
-      "properties_accessed": [
-        "MediaFilesOS (OwningSequence)"
-      ],
+      "methods_called": [],
+      "properties_accessed": [],
       "repositories_used": [],
       "utilities_used": []
     },
@@ -21653,7 +21820,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -21664,10 +21831,16 @@
           ]
         },
         "properties_accessed": [
-          "ExamplesOS (OwningSequence)"
+          "ExamplesOS (OwningSequence)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -21685,13 +21858,14 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "ExamplesOS (OwningSequence)"
+        "ExamplesOS (OwningSequence)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -22096,17 +22270,14 @@
       "inline": {
         "calls_ensure_write_enabled": false,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "pure_python",
         "methods_called": [],
         "param_usage": {
           "example_or_hvo": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of __GetExampleObject()"
+            "arg[0] of _ValidateParam()"
           ]
         },
-        "properties_accessed": [
-          "MediaFilesOS (OwningSequence)"
-        ],
+        "properties_accessed": [],
         "repositories_used": [],
         "transformations": [
           {
@@ -22131,12 +22302,10 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "pure_python",
       "method": "GetMediaCount",
       "methods_called": [],
-      "properties_accessed": [
-        "MediaFilesOS (OwningSequence)"
-      ],
+      "properties_accessed": [],
       "repositories_used": [],
       "utilities_used": []
     },
@@ -22146,17 +22315,14 @@
       "inline": {
         "calls_ensure_write_enabled": false,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "pure_python",
         "methods_called": [],
         "param_usage": {
           "example_or_hvo": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of __GetExampleObject()"
+            "arg[0] of _ValidateParam()"
           ]
         },
-        "properties_accessed": [
-          "MediaFilesOS (OwningSequence)"
-        ],
+        "properties_accessed": [],
         "repositories_used": [],
         "transformations": [
           {
@@ -22181,12 +22347,10 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "pure_python",
       "method": "GetMediaFiles",
       "methods_called": [],
-      "properties_accessed": [
-        "MediaFilesOS (OwningSequence)"
-      ],
+      "properties_accessed": [],
       "repositories_used": [],
       "utilities_used": []
     },
@@ -22490,36 +22654,14 @@
       "class": "ExampleOperations",
       "factories_used": [],
       "inline": {
-        "calls_ensure_write_enabled": true,
+        "calls_ensure_write_enabled": false,
         "factories_used": [],
-        "mapping_type": "convenience",
-        "methods_called": [
-          ".Add()"
-        ],
-        "param_usage": {
-          "from_example_or_hvo": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of __GetExampleObject()"
-          ],
-          "media": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Add()"
-          ],
-          "to_example_or_hvo": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of __GetExampleObject()"
-          ]
-        },
-        "properties_accessed": [
-          "Guid",
-          "MediaFilesOS (OwningSequence)"
-        ],
+        "mapping_type": "pure_python",
+        "methods_called": [],
+        "param_usage": {},
+        "properties_accessed": [],
         "repositories_used": [],
         "transformations": [
-          {
-            "description": "Conditional logic for handling special cases",
-            "type": "conditional"
-          },
           {
             "description": "Converts to int",
             "pattern": "int",
@@ -22542,15 +22684,10 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "convenience",
+      "mapping_type": "pure_python",
       "method": "MoveMediaFile",
-      "methods_called": [
-        ".Add()"
-      ],
-      "properties_accessed": [
-        "Guid",
-        "MediaFilesOS (OwningSequence)"
-      ],
+      "methods_called": [],
+      "properties_accessed": [],
       "repositories_used": [],
       "utilities_used": []
     },
@@ -22560,7 +22697,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -22571,13 +22708,12 @@
           ],
           "publication": [
             "arg[0] of _ValidateParam()",
-            "arg[0] of isinstance()",
-            "arg[0] of Find()",
-            "arg[0] of Remove()"
+            "arg[0] of __ResolvePublication()"
           ]
         },
         "properties_accessed": [
-          "DoNotPublishInRC (ReferenceCollection)"
+          "DoNotPublishInRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [],
@@ -22592,13 +22728,14 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveDoNotPublishIn",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "DoNotPublishInRC (ReferenceCollection)"
+        "DoNotPublishInRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -22607,27 +22744,12 @@
       "class": "ExampleOperations",
       "factories_used": [],
       "inline": {
-        "calls_ensure_write_enabled": true,
+        "calls_ensure_write_enabled": false,
         "factories_used": [],
-        "mapping_type": "direct",
-        "methods_called": [
-          ".Remove()"
-        ],
-        "param_usage": {
-          "example_or_hvo": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of __GetExampleObject()"
-          ],
-          "media_or_hvo": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of isinstance()",
-            "arg[0] of Object()",
-            "arg[0] of require_lcm_object()"
-          ]
-        },
-        "properties_accessed": [
-          "MediaFilesOS (OwningSequence)"
-        ],
+        "mapping_type": "pure_python",
+        "methods_called": [],
+        "param_usage": {},
+        "properties_accessed": [],
         "repositories_used": [],
         "transformations": [
           {
@@ -22652,14 +22774,10 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "pure_python",
       "method": "RemoveMediaFile",
-      "methods_called": [
-        ".Remove()"
-      ],
-      "properties_accessed": [
-        "MediaFilesOS (OwningSequence)"
-      ],
+      "methods_called": [],
+      "properties_accessed": [],
       "repositories_used": [],
       "utilities_used": []
     },
@@ -22753,7 +22871,8 @@
           ]
         },
         "properties_accessed": [
-          "ExamplesOS (OwningSequence)"
+          "ExamplesOS (OwningSequence)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -22783,7 +22902,8 @@
       "method": "Reorder",
       "methods_called": [],
       "properties_accessed": [
-        "ExamplesOS (OwningSequence)"
+        "ExamplesOS (OwningSequence)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -34866,6 +34986,7 @@
         },
         "properties_accessed": [
           "FeaturesOC (OwningCollection)",
+          "Hvo",
           "MsFeatureSystemOA (OwningAtomic)"
         ],
         "repositories_used": [],
@@ -34874,6 +34995,11 @@
             "description": "Applies default writing system if not specified",
             "pattern": "WSHandle",
             "type": "ws_default"
+          },
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
           },
           {
             "description": "Converts to ITsString",
@@ -34912,6 +35038,7 @@
       ],
       "properties_accessed": [
         "FeaturesOC (OwningCollection)",
+        "Hvo",
         "MsFeatureSystemOA (OwningAtomic)"
       ],
       "repositories_used": [],
@@ -36604,7 +36731,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -36630,7 +36757,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -36647,7 +36774,8 @@
           ]
         },
         "properties_accessed": [
-          "DoNotPublishInRC (ReferenceCollection)"
+          "DoNotPublishInRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [],
@@ -36668,17 +36796,18 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddDoNotPublishIn",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
-        "DoNotPublishInRC (ReferenceCollection)"
+        "DoNotPublishInRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -36689,7 +36818,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -36706,7 +36835,8 @@
           ]
         },
         "properties_accessed": [
-          "DoNotShowMainEntryInRC (ReferenceCollection)"
+          "DoNotShowMainEntryInRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [],
@@ -36727,17 +36857,18 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddDoNotShowMainEntryIn",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
-        "DoNotShowMainEntryInRC (ReferenceCollection)"
+        "DoNotShowMainEntryInRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -36808,7 +36939,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -36885,7 +37016,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -36950,7 +37081,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37059,7 +37190,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37119,7 +37250,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37135,7 +37266,7 @@
     "LexEntryOperations.Duplicate": {
       "class": "LexEntryOperations",
       "factories_used": [
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ILexEtymologyFactory",
         "ILexPronunciationFactory",
         "IMoAffixAllomorphFactory",
@@ -37144,7 +37275,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [
-          "ICmFileFactory",
+          "ICmMediaFactory",
           "ILexEtymologyFactory",
           "ILexPronunciationFactory",
           "IMoAffixAllomorphFactory",
@@ -37176,6 +37307,7 @@
           "LexemeFormOA",
           "LexemeFormOA (OwningAtomic)",
           "LocationRA (ReferenceAtomic)",
+          "MediaFileRA (ReferenceAtomic)",
           "MediaFilesOS (OwningSequence)",
           "MorphTypeRA",
           "MorphTypeRA (ReferenceAtomic)",
@@ -37223,7 +37355,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37248,6 +37380,7 @@
         "LexemeFormOA",
         "LexemeFormOA (OwningAtomic)",
         "LocationRA (ReferenceAtomic)",
+        "MediaFileRA (ReferenceAtomic)",
         "MediaFilesOS (OwningSequence)",
         "MorphTypeRA",
         "MorphTypeRA (ReferenceAtomic)",
@@ -37311,7 +37444,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37391,7 +37524,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37450,7 +37583,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37505,7 +37638,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37565,7 +37698,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37624,7 +37757,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37692,7 +37825,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37754,7 +37887,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37822,7 +37955,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37901,7 +38034,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -37977,7 +38110,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38050,7 +38183,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38108,7 +38241,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38167,7 +38300,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38223,7 +38356,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38274,7 +38407,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38337,7 +38470,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38398,7 +38531,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38463,7 +38596,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38508,7 +38641,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38566,7 +38699,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38619,7 +38752,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38670,7 +38803,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38721,7 +38854,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38779,7 +38912,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38857,7 +38990,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -38930,7 +39063,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39007,7 +39140,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39068,7 +39201,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39128,7 +39261,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39204,7 +39337,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39273,7 +39406,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39333,7 +39466,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39398,7 +39531,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39456,7 +39589,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39523,7 +39656,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39548,7 +39681,8 @@
         ],
         "param_usage": {
           "item": [
-            "arg[0] of hasattr()"
+            "arg[0] of hasattr()",
+            "arg[0] of getattr()"
           ]
         },
         "properties_accessed": [
@@ -39596,7 +39730,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39663,7 +39797,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39728,7 +39862,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39787,7 +39921,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -39812,7 +39946,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -39824,12 +39958,12 @@
           "publication": [
             "arg[0] of _ValidateParam()",
             "arg[0] of isinstance()",
-            "arg[0] of Find()",
-            "arg[0] of Remove()"
+            "arg[0] of Find()"
           ]
         },
         "properties_accessed": [
-          "DoNotPublishInRC (ReferenceCollection)"
+          "DoNotPublishInRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [],
@@ -39850,17 +39984,18 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveDoNotPublishIn",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "DoNotPublishInRC (ReferenceCollection)"
+        "DoNotPublishInRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -39871,7 +40006,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -39883,12 +40018,12 @@
           "publication": [
             "arg[0] of _ValidateParam()",
             "arg[0] of isinstance()",
-            "arg[0] of Find()",
-            "arg[0] of Remove()"
+            "arg[0] of Find()"
           ]
         },
         "properties_accessed": [
-          "DoNotShowMainEntryInRC (ReferenceCollection)"
+          "DoNotShowMainEntryInRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [],
@@ -39909,17 +40044,18 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveDoNotShowMainEntryIn",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "DoNotShowMainEntryInRC (ReferenceCollection)"
+        "DoNotShowMainEntryInRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -39982,7 +40118,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40062,7 +40198,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40139,7 +40275,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40217,7 +40353,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40272,7 +40408,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40333,7 +40469,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40387,7 +40523,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40436,7 +40572,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40515,7 +40651,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40592,7 +40728,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40658,7 +40794,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40732,7 +40868,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40805,7 +40941,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40863,7 +40999,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -40907,7 +41043,7 @@
         "LexEntryRefTags",
         "ILexPronunciationFactory",
         "ILexEtymologyFactory",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -41290,7 +41426,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -41301,10 +41437,16 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "MembersOC (OwningCollection)"
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -41328,12 +41470,13 @@
         "ITsString",
         "ITsString"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "MembersOC (OwningCollection)"
       ],
       "repositories_used": [],
@@ -41356,11 +41499,18 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PossibilitiesOS (OwningSequence)",
           "ReferencesOA (OwningAtomic)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -41384,6 +41534,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PossibilitiesOS (OwningSequence)",
         "ReferencesOA (OwningAtomic)"
       ],
@@ -41478,9 +41629,11 @@
           ]
         },
         "properties_accessed": [
-          "ClassName",
           "Hvo",
-          "SensesOS (OwningSequence)"
+          "MembersOC (OwningCollection)",
+          "PossibilitiesOS (OwningSequence)",
+          "ReferencesOA (OwningAtomic)",
+          "SubPossibilitiesOS (OwningSequence)"
         ],
         "repositories_used": [],
         "transformations": [
@@ -41521,9 +41674,11 @@
       "method": "GetAll",
       "methods_called": [],
       "properties_accessed": [
-        "ClassName",
         "Hvo",
-        "SensesOS (OwningSequence)"
+        "MembersOC (OwningCollection)",
+        "PossibilitiesOS (OwningSequence)",
+        "ReferencesOA (OwningAtomic)",
+        "SubPossibilitiesOS (OwningSequence)"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -42136,7 +42291,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -42151,6 +42306,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "TargetsRS (ReferenceSequence)"
         ],
         "repositories_used": [],
@@ -42178,12 +42334,13 @@
         "ITsString",
         "ITsString"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveTarget",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "TargetsRS (ReferenceSequence)"
       ],
       "repositories_used": [],
@@ -42427,7 +42584,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -42443,7 +42600,8 @@
           ]
         },
         "properties_accessed": [
-          "AnthroCodesRC (ReferenceCollection)"
+          "AnthroCodesRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -42470,13 +42628,14 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddAnthroCode",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
-        "AnthroCodesRC (ReferenceCollection)"
+        "AnthroCodesRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -42487,7 +42646,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -42503,7 +42662,8 @@
           ]
         },
         "properties_accessed": [
-          "DoNotPublishInRC (ReferenceCollection)"
+          "DoNotPublishInRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -42530,13 +42690,14 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddDoNotPublishIn",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
-        "DoNotPublishInRC (ReferenceCollection)"
+        "DoNotPublishInRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -42547,7 +42708,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -42563,7 +42724,8 @@
           ]
         },
         "properties_accessed": [
-          "DomainTypesRC (ReferenceCollection)"
+          "DomainTypesRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -42590,13 +42752,14 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddDomainType",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
-        "DomainTypesRC (ReferenceCollection)"
+        "DomainTypesRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -42812,7 +42975,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -42827,6 +42990,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SemanticDomainsRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -42859,12 +43023,13 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddSemanticDomain",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SemanticDomainsRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -42876,7 +43041,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -42892,6 +43057,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "UsageTypesRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -42919,12 +43085,13 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddUsageType",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "UsageTypesRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -43241,7 +43408,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -43252,6 +43419,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SensesOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -43260,6 +43428,11 @@
             "description": "Resolves HVO (integer) to object if needed",
             "pattern": "GetSense",
             "type": "hvo_resolution"
+          },
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
           },
           {
             "description": "Converts to list",
@@ -43284,12 +43457,13 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SensesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -46334,7 +46508,8 @@
         ],
         "param_usage": {
           "item": [
-            "arg[0] of hasattr()"
+            "arg[0] of hasattr()",
+            "arg[0] of getattr()"
           ]
         },
         "properties_accessed": [
@@ -46606,6 +46781,7 @@
         },
         "properties_accessed": [
           "Guid",
+          "Hvo",
           "PicturesOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -46650,6 +46826,7 @@
       ],
       "properties_accessed": [
         "Guid",
+        "Hvo",
         "PicturesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -46661,14 +46838,13 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
         "param_usage": {
           "anthro_code": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ],
           "sense_or_hvo": [
             "arg[0] of _ValidateParam()",
@@ -46676,7 +46852,8 @@
           ]
         },
         "properties_accessed": [
-          "AnthroCodesRC (ReferenceCollection)"
+          "AnthroCodesRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -46703,13 +46880,14 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveAnthroCode",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "AnthroCodesRC (ReferenceCollection)"
+        "AnthroCodesRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -46720,15 +46898,14 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
         "param_usage": {
           "publication": [
             "arg[0] of _ValidateParam()",
-            "arg[0] of __ResolvePublication()",
-            "arg[0] of Remove()"
+            "arg[0] of __ResolvePublication()"
           ],
           "sense_or_hvo": [
             "arg[0] of _ValidateParam()",
@@ -46736,7 +46913,8 @@
           ]
         },
         "properties_accessed": [
-          "DoNotPublishInRC (ReferenceCollection)"
+          "DoNotPublishInRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -46763,13 +46941,14 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveDoNotPublishIn",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "DoNotPublishInRC (ReferenceCollection)"
+        "DoNotPublishInRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -46780,14 +46959,13 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
         "param_usage": {
           "domain_type": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ],
           "sense_or_hvo": [
             "arg[0] of _ValidateParam()",
@@ -46795,7 +46973,8 @@
           ]
         },
         "properties_accessed": [
-          "DomainTypesRC (ReferenceCollection)"
+          "DomainTypesRC (ReferenceCollection)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -46822,13 +47001,14 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveDomainType",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "DomainTypesRC (ReferenceCollection)"
+        "DomainTypesRC (ReferenceCollection)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -46845,9 +47025,7 @@
         ],
         "param_usage": {
           "picture": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of hasattr()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ],
           "sense_or_hvo": [
             "arg[0] of _ValidateParam()",
@@ -46855,6 +47033,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PictureFileRA (ReferenceAtomic)",
           "PicturesOS (OwningSequence)"
         ],
@@ -46899,6 +47078,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PictureFileRA (ReferenceAtomic)",
         "PicturesOS (OwningSequence)"
       ],
@@ -46911,7 +47091,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -46926,6 +47106,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SemanticDomainsRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -46958,12 +47139,13 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveSemanticDomain",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SemanticDomainsRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -46975,7 +47157,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -46985,11 +47167,11 @@
             "arg[0] of __GetSenseObject()"
           ],
           "usage_type": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "UsageTypesRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -47017,12 +47199,13 @@
         "TsStringUtils",
         "ReflectionHelper"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveUsageType",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "UsageTypesRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -47106,6 +47289,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SensesOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -47147,6 +47331,7 @@
       "method": "Reorder",
       "methods_called": [],
       "properties_accessed": [
+        "Hvo",
         "SensesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -48921,12 +49106,19 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "LocationsOA (OwningAtomic)",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -48942,6 +49134,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "LocationsOA (OwningAtomic)",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
@@ -48973,6 +49166,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "LocationsOA (OwningAtomic)",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
@@ -48992,6 +49186,11 @@
           {
             "description": "Converts to int",
             "pattern": "int",
+            "type": "type_conversion"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
             "type": "type_conversion"
           }
         ],
@@ -49013,6 +49212,7 @@
         ".Insert()"
       ],
       "properties_accessed": [
+        "Hvo",
         "LocationsOA (OwningAtomic)",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
@@ -50359,7 +50559,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -50377,6 +50577,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "__ExceptionFeatureRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -50385,6 +50586,11 @@
             "default": "\"from\"",
             "param": "side",
             "type": "default_value"
+          },
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
           }
         ],
         "utilities_used": []
@@ -50407,12 +50613,13 @@
         "MsaType",
         "SandboxGenericMSA"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddExceptionFeature",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "__ExceptionFeatureRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -50538,6 +50745,11 @@
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -51557,7 +51769,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -51575,6 +51787,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "__ExceptionFeatureRC (ReferenceCollection)"
         ],
         "repositories_used": [],
@@ -51583,6 +51796,11 @@
             "default": "\"from\"",
             "param": "side",
             "type": "default_value"
+          },
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
           }
         ],
         "utilities_used": []
@@ -51605,12 +51823,13 @@
         "MsaType",
         "SandboxGenericMSA"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveExceptionFeature",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "__ExceptionFeatureRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -53697,6 +53916,7 @@
           "AffixTemplatesOS (OwningSequence)",
           "ClassName",
           "CompoundRulesOS (OwningSequence)",
+          "Hvo",
           "MorphologicalDataOA (OwningAtomic)"
         ],
         "repositories_used": [],
@@ -53722,6 +53942,7 @@
         "AffixTemplatesOS (OwningSequence)",
         "ClassName",
         "CompoundRulesOS (OwningSequence)",
+        "Hvo",
         "MorphologicalDataOA (OwningAtomic)"
       ],
       "repositories_used": [],
@@ -54357,18 +54578,21 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "pure_python",
+        "mapping_type": "direct",
         "methods_called": [],
         "param_usage": {
           "ordered_templates": [
-            "arg[0] of _ValidateParam()"
+            "arg[0] of _ValidateParam()",
+            "arg[0] of list()"
           ],
           "pos_or_hvo": [
             "arg[0] of _ValidateParam()",
             "arg[0] of __ResolveObject()"
           ]
         },
-        "properties_accessed": [],
+        "properties_accessed": [
+          "Hvo"
+        ],
         "repositories_used": [],
         "transformations": [
           {
@@ -54388,10 +54612,12 @@
         "TsStringUtils",
         "IPartOfSpeech"
       ],
-      "mapping_type": "pure_python",
+      "mapping_type": "direct",
       "method": "ReorderAffixTemplates",
       "methods_called": [],
-      "properties_accessed": [],
+      "properties_accessed": [
+        "Hvo"
+      ],
       "repositories_used": [],
       "utilities_used": []
     },
@@ -54793,7 +55019,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -54808,10 +55034,17 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SegmentsRC (ReferenceCollection)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -54828,12 +55061,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddPhoneme",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SegmentsRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -55129,11 +55363,18 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "NaturalClassesOS (OwningSequence)",
           "PhonologicalDataOA (OwningAtomic)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -55156,6 +55397,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "NaturalClassesOS (OwningSequence)",
         "PhonologicalDataOA (OwningAtomic)"
       ],
@@ -55897,7 +56139,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -55912,10 +56154,17 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SegmentsRC (ReferenceCollection)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -55932,12 +56181,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemovePhoneme",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SegmentsRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -56343,12 +56593,12 @@
             "arg[0] of _ValidateParam()",
             "arg[0] of _GetTypedOwner()",
             "arg[0] of hasattr()",
-            "arg[0] of getattr()",
-            "arg[0] of Remove()"
+            "arg[0] of getattr()"
           ]
         },
         "properties_accessed": [
           "AnnotationsOC (OwningCollection)",
+          "Hvo",
           "ResponsesOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -56381,6 +56631,7 @@
       ],
       "properties_accessed": [
         "AnnotationsOC (OwningCollection)",
+        "Hvo",
         "ResponsesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -56418,6 +56669,7 @@
           "AnnotationsOC (OwningCollection)",
           "BeginObjectRA (ReferenceAtomic)",
           "Comment",
+          "Hvo",
           "ResponsesOS (OwningSequence)",
           "SourceRA (ReferenceAtomic)"
         ],
@@ -56475,6 +56727,7 @@
         "AnnotationsOC (OwningCollection)",
         "BeginObjectRA (ReferenceAtomic)",
         "Comment",
+        "Hvo",
         "ResponsesOS (OwningSequence)",
         "SourceRA (ReferenceAtomic)"
       ],
@@ -57355,7 +57608,13 @@
           "PossListRA (ReferenceAtomic)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -57503,7 +57762,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -57514,10 +57773,17 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "OverlaysOC (OwningCollection)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -57531,12 +57797,13 @@
         "TsStringUtils",
         "DsConstChartTags"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "OverlaysOC (OwningCollection)"
       ],
       "repositories_used": [],
@@ -58263,14 +58530,13 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
         "param_usage": {
           "element": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ],
           "overlay_or_hvo": [
             "arg[0] of _ValidateParam()",
@@ -58278,10 +58544,17 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PossItemsRC (ReferenceCollection)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -58295,12 +58568,13 @@
         "TsStringUtils",
         "DsConstChartTags"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveElement",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PossItemsRC (ReferenceCollection)"
       ],
       "repositories_used": [],
@@ -58877,11 +59151,18 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PartsOfSpeechOA (OwningAtomic)",
           "PossibilitiesOS (OwningSequence)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -58899,6 +59180,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PartsOfSpeechOA (OwningAtomic)",
         "PossibilitiesOS (OwningSequence)"
       ],
@@ -58929,6 +59211,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "Owner",
           "PartsOfSpeechOA (OwningAtomic)",
           "PossibilitiesOS (OwningSequence)",
@@ -58949,6 +59232,11 @@
           {
             "description": "Converts to int",
             "pattern": "int",
+            "type": "type_conversion"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
             "type": "type_conversion"
           }
         ],
@@ -58972,6 +59260,7 @@
         ".Insert()"
       ],
       "properties_accessed": [
+        "Hvo",
         "Owner",
         "PartsOfSpeechOA (OwningAtomic)",
         "PossibilitiesOS (OwningSequence)",
@@ -60085,7 +60374,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -60100,10 +60389,17 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SubPossibilitiesOS (OwningSequence)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -60115,12 +60411,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveSubcategory",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SubPossibilitiesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -60636,7 +60933,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -60646,10 +60943,16 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "ParagraphsOS (OwningSequence)"
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -60665,12 +60968,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "ParagraphsOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -61796,11 +62100,18 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PeopleOA (OwningAtomic)",
           "PossibilitiesOS (OwningSequence)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -61820,6 +62131,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PeopleOA (OwningAtomic)",
         "PossibilitiesOS (OwningSequence)"
       ],
@@ -61850,6 +62162,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PeopleOA (OwningAtomic)",
           "PlaceOfBirthRA (ReferenceAtomic)",
           "PlacesOfResidenceRC (ReferenceCollection)",
@@ -61871,6 +62184,11 @@
           {
             "description": "Converts to int",
             "pattern": "int",
+            "type": "type_conversion"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
             "type": "type_conversion"
           }
         ],
@@ -61896,6 +62214,7 @@
         ".Insert()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PeopleOA (OwningAtomic)",
         "PlaceOfBirthRA (ReferenceAtomic)",
         "PlacesOfResidenceRC (ReferenceCollection)",
@@ -63465,10 +63784,17 @@
         },
         "properties_accessed": [
           "FeaturesOC (OwningCollection)",
+          "Hvo",
           "PhFeatureSystemOA (OwningAtomic)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -63491,6 +63817,7 @@
       ],
       "properties_accessed": [
         "FeaturesOC (OwningCollection)",
+        "Hvo",
         "PhFeatureSystemOA (OwningAtomic)"
       ],
       "repositories_used": [],
@@ -63513,11 +63840,18 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "Owner",
           "ValuesOC (OwningCollection)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -63539,6 +63873,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "Owner",
         "ValuesOC (OwningCollection)"
       ],
@@ -64736,12 +65071,19 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PhonemeSetsOS (OwningSequence)",
           "PhonemesOC (OwningCollection)",
           "PhonologicalDataOA (OwningAtomic)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -64764,6 +65106,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PhonemeSetsOS (OwningSequence)",
         "PhonemesOC (OwningCollection)",
         "PhonologicalDataOA (OwningAtomic)"
@@ -65901,7 +66244,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -65916,7 +66259,8 @@
           ]
         },
         "properties_accessed": [
-          "CodesOS (OwningSequence)"
+          "CodesOS (OwningSequence)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -65924,6 +66268,11 @@
             "description": "Applies default writing system if not specified",
             "pattern": "WSHandle",
             "type": "ws_default"
+          },
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
           },
           {
             "description": "Converts to ITsString",
@@ -65947,13 +66296,14 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveCode",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "CodesOS (OwningSequence)"
+        "CodesOS (OwningSequence)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -67006,11 +67356,18 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PhonRulesOS (OwningSequence)",
           "PhonologicalDataOA (OwningAtomic)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -67036,6 +67393,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PhonRulesOS (OwningSequence)",
         "PhonologicalDataOA (OwningAtomic)"
       ],
@@ -67060,6 +67418,7 @@
         },
         "properties_accessed": [
           "FeatConstraintsOS (OwningSequence)",
+          "Hvo",
           "PhonologicalDataOA (OwningAtomic)"
         ],
         "repositories_used": [],
@@ -67096,6 +67455,7 @@
       ],
       "properties_accessed": [
         "FeatConstraintsOS (OwningSequence)",
+        "Hvo",
         "PhonologicalDataOA (OwningAtomic)"
       ],
       "repositories_used": [],
@@ -68850,7 +69210,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -68861,10 +69221,17 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PossibilitiesOS (OwningSequence)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -68872,12 +69239,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PossibilitiesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -68907,6 +69275,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PossibilitiesOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -68920,6 +69289,11 @@
             "default": "False",
             "param": "deep",
             "type": "default_value"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
+            "type": "type_conversion"
           }
         ],
         "utilities_used": []
@@ -68938,6 +69312,7 @@
         ".Insert()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PossibilitiesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -69636,11 +70011,18 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -69658,6 +70040,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
       ],
@@ -69723,6 +70106,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PossibilitiesOS (OwningSequence)",
           "SubPossibilitiesOS (OwningSequence)"
         ],
@@ -69741,6 +70125,11 @@
           {
             "description": "Converts to int",
             "pattern": "int",
+            "type": "type_conversion"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
             "type": "type_conversion"
           }
         ],
@@ -69764,6 +70153,7 @@
         ".Insert()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PossibilitiesOS (OwningSequence)",
         "SubPossibilitiesOS (OwningSequence)"
       ],
@@ -72237,13 +72627,19 @@
     },
     "PronunciationOperations.AddMediaFile": {
       "class": "PronunciationOperations",
-      "factories_used": [],
+      "factories_used": [
+        "ICmMediaFactory"
+      ],
       "inline": {
         "calls_ensure_write_enabled": true,
-        "factories_used": [],
-        "mapping_type": "direct",
+        "factories_used": [
+          "ICmMediaFactory"
+        ],
+        "mapping_type": "composite",
         "methods_called": [
-          ".Add()"
+          ".Add()",
+          ".Create()",
+          ".set_String()"
         ],
         "param_usage": {
           "file_path": [
@@ -72252,7 +72648,8 @@
             "arg[0] of CopyToProject()"
           ],
           "label": [
-            "label= of CopyToProject()"
+            "label= of CopyToProject()",
+            "arg[0] of MakeString()"
           ],
           "pronunciation_or_hvo": [
             "arg[0] of _ValidateParam()",
@@ -72260,6 +72657,7 @@
           ]
         },
         "properties_accessed": [
+          "MediaFileRA (ReferenceAtomic)",
           "MediaFilesOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -72280,27 +72678,34 @@
             "type": "type_conversion"
           }
         ],
-        "utilities_used": []
+        "utilities_used": [
+          "TsStringUtils.MakeString"
+        ]
       },
       "lcm_deps": [
         "ILexEntry",
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "composite",
       "method": "AddMediaFile",
       "methods_called": [
-        ".Add()"
+        ".Add()",
+        ".Create()",
+        ".set_String()"
       ],
       "properties_accessed": [
+        "MediaFileRA (ReferenceAtomic)",
         "MediaFilesOS (OwningSequence)"
       ],
       "repositories_used": [],
-      "utilities_used": []
+      "utilities_used": [
+        "TsStringUtils.MakeString"
+      ]
     },
     "PronunciationOperations.CompareTo": {
       "class": "PronunciationOperations",
@@ -72339,7 +72744,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72418,7 +72823,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72455,11 +72860,17 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "Owner",
           "PronunciationsOS (OwningSequence)"
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -72473,7 +72884,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72483,6 +72894,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "Owner",
         "PronunciationsOS (OwningSequence)"
       ],
@@ -72492,13 +72904,13 @@
     "PronunciationOperations.Duplicate": {
       "class": "PronunciationOperations",
       "factories_used": [
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ILexPronunciationFactory"
       ],
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [
-          "ICmFileFactory",
+          "ICmMediaFactory",
           "ILexPronunciationFactory"
         ],
         "mapping_type": "composite",
@@ -72518,7 +72930,9 @@
         },
         "properties_accessed": [
           "Form",
+          "Hvo",
           "LocationRA (ReferenceAtomic)",
+          "MediaFileRA (ReferenceAtomic)",
           "MediaFilesOS (OwningSequence)",
           "Owner",
           "PronunciationsOS (OwningSequence)"
@@ -72553,7 +72967,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72569,7 +72983,9 @@
       ],
       "properties_accessed": [
         "Form",
+        "Hvo",
         "LocationRA (ReferenceAtomic)",
+        "MediaFileRA (ReferenceAtomic)",
         "MediaFilesOS (OwningSequence)",
         "Owner",
         "PronunciationsOS (OwningSequence)"
@@ -72618,7 +73034,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72689,7 +73105,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72741,7 +73157,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72795,7 +73211,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72845,7 +73261,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72895,7 +73311,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72945,7 +73361,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -72970,7 +73386,8 @@
         ],
         "param_usage": {
           "item": [
-            "arg[0] of hasattr()"
+            "arg[0] of hasattr()",
+            "arg[0] of getattr()"
           ]
         },
         "properties_accessed": [
@@ -72980,6 +73397,10 @@
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Conditional logic for handling special cases",
+            "type": "conditional"
+          },
           {
             "description": "Converts to str",
             "pattern": "str",
@@ -72998,7 +73419,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -73031,7 +73452,7 @@
             "arg[0] of __GetPronunciationObject()"
           ],
           "media": [
-            "arg[0] of Add()"
+            "arg[1] of __FindOwnedMedia()"
           ],
           "to_pronunciation_or_hvo": [
             "arg[0] of isinstance()",
@@ -73066,7 +73487,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -73095,9 +73516,7 @@
         "param_usage": {
           "media_or_hvo": [
             "arg[0] of _ValidateParam()",
-            "arg[0] of isinstance()",
-            "arg[0] of Object()",
-            "arg[0] of require_lcm_object()"
+            "arg[1] of __FindOwnedMedia()"
           ],
           "pronunciation_or_hvo": [
             "arg[0] of _ValidateParam()",
@@ -73122,7 +73541,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -73152,10 +73571,12 @@
           ],
           "pronunciation_list": [
             "arg[0] of _ValidateParam()",
+            "arg[0] of list()",
             "arg[0] of len()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PronunciationsOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -73173,7 +73594,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -73181,6 +73602,7 @@
       "method": "Reorder",
       "methods_called": [],
       "properties_accessed": [
+        "Hvo",
         "PronunciationsOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -73241,7 +73663,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -73294,7 +73716,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -73330,7 +73752,7 @@
         "ILexPronunciation",
         "ILexPronunciationFactory",
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ITsString",
         "TsStringUtils"
       ],
@@ -73998,6 +74420,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PossibilitiesOS (OwningSequence)",
           "PublicationTypesOA (OwningAtomic)"
         ],
@@ -74018,6 +74441,7 @@
         ".MoveTo()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PossibilitiesOS (OwningSequence)",
         "PublicationTypesOA (OwningAtomic)"
       ],
@@ -74235,7 +74659,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -74250,6 +74674,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SensesRS (ReferenceSequence)"
         ],
         "repositories_used": [],
@@ -74275,12 +74700,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddSense",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SensesRS (ReferenceSequence)"
       ],
       "repositories_used": [],
@@ -74772,7 +75198,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -74782,11 +75208,11 @@
             "arg[0] of __ResolveObject()"
           ],
           "sense": [
-            "arg[0] of _ValidateParam()",
-            "arg[0] of Remove()"
+            "arg[0] of _ValidateParam()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SensesRS (ReferenceSequence)"
         ],
         "repositories_used": [],
@@ -74812,12 +75238,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveSense",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SensesRS (ReferenceSequence)"
       ],
       "repositories_used": [],
@@ -77810,6 +78237,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "Owner",
           "SectionsOS (OwningSequence)"
         ],
@@ -77835,6 +78263,7 @@
         ".MoveTo()"
       ],
       "properties_accessed": [
+        "Hvo",
         "Owner",
         "SectionsOS (OwningSequence)"
       ],
@@ -78598,7 +79027,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -78609,10 +79038,17 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SegmentsOS (OwningSequence)"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -78622,12 +79058,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "SegmentsOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -79760,10 +80197,7 @@
         "calls_ensure_write_enabled": true,
         "factories_used": [],
         "mapping_type": "convenience",
-        "methods_called": [
-          ".Create()",
-          ".Insert()"
-        ],
+        "methods_called": [],
         "param_usage": {
           "segment_or_hvo": [
             "arg[0] of _ValidateParam()",
@@ -79771,6 +80205,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "SegmentsOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -79799,11 +80234,9 @@
       ],
       "mapping_type": "convenience",
       "method": "SplitSegment",
-      "methods_called": [
-        ".Create()",
-        ".Insert()"
-      ],
+      "methods_called": [],
       "properties_accessed": [
+        "Hvo",
         "SegmentsOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -80049,6 +80482,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PossibilitiesOS (OwningSequence)",
           "SemanticDomainListOA (OwningAtomic)",
           "SubPossibilitiesOS (OwningSequence)"
@@ -80059,6 +80493,11 @@
             "description": "Resolves HVO (integer) to object if needed",
             "pattern": "GetSense",
             "type": "hvo_resolution"
+          },
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
           }
         ],
         "utilities_used": []
@@ -80078,6 +80517,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PossibilitiesOS (OwningSequence)",
         "SemanticDomainListOA (OwningAtomic)",
         "SubPossibilitiesOS (OwningSequence)"
@@ -80111,6 +80551,7 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "PossibilitiesOS (OwningSequence)",
           "QuestionsOS (OwningSequence)",
           "SemanticDomainListOA (OwningAtomic)",
@@ -80137,6 +80578,11 @@
             "description": "Converts to int",
             "pattern": "int",
             "type": "type_conversion"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
+            "type": "type_conversion"
           }
         ],
         "utilities_used": []
@@ -80159,6 +80605,7 @@
         ".Insert()"
       ],
       "properties_accessed": [
+        "Hvo",
         "PossibilitiesOS (OwningSequence)",
         "QuestionsOS (OwningSequence)",
         "SemanticDomainListOA (OwningAtomic)",
@@ -81620,9 +82067,17 @@
             "arg[0] of __ResolveObject()"
           ]
         },
-        "properties_accessed": [],
+        "properties_accessed": [
+          "Hvo"
+        ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -81636,7 +82091,9 @@
       "methods_called": [
         ".Remove()"
       ],
-      "properties_accessed": [],
+      "properties_accessed": [
+        "Hvo"
+      ],
       "repositories_used": [],
       "utilities_used": []
     },
@@ -83116,6 +83573,76 @@
       "repositories_used": [],
       "utilities_used": []
     },
+    "TextOperations.GetSource": {
+      "class": "TextOperations",
+      "factories_used": [],
+      "inline": {
+        "calls_ensure_write_enabled": false,
+        "factories_used": [],
+        "mapping_type": "direct",
+        "methods_called": [
+          ".get_String()"
+        ],
+        "param_usage": {
+          "text_or_hvo": [
+            "arg[0] of __GetTextObject()"
+          ],
+          "wsHandle": [
+            "arg[0] of __WSHandle()",
+            "arg[0] of get_String()"
+          ]
+        },
+        "properties_accessed": [],
+        "repositories_used": [],
+        "transformations": [
+          {
+            "default": "None",
+            "param": "wsHandle",
+            "type": "default_value"
+          },
+          {
+            "description": "Applies default writing system if not specified",
+            "pattern": "WSHandle",
+            "type": "ws_default"
+          },
+          {
+            "description": "Returns empty string instead of None",
+            "pattern": "or ''",
+            "type": "null_coalesce"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
+            "type": "type_conversion"
+          },
+          {
+            "description": "Converts to ITsString",
+            "pattern": "ITsString",
+            "type": "type_conversion"
+          }
+        ],
+        "utilities_used": []
+      },
+      "lcm_deps": [
+        "IText",
+        "ITextFactory",
+        "IStTextFactory",
+        "IStTxtParaFactory",
+        "ITextRepository",
+        "IStTxtPara",
+        "ICmPossibility",
+        "ITsString",
+        "TsStringUtils"
+      ],
+      "mapping_type": "direct",
+      "method": "GetSource",
+      "methods_called": [
+        ".get_String()"
+      ],
+      "properties_accessed": [],
+      "repositories_used": [],
+      "utilities_used": []
+    },
     "TextOperations.GetSyncableProperties": {
       "class": "TextOperations",
       "factories_used": [],
@@ -83395,6 +83922,75 @@
       ],
       "mapping_type": "convenience",
       "method": "SetName",
+      "methods_called": [
+        ".set_String()"
+      ],
+      "properties_accessed": [],
+      "repositories_used": [],
+      "utilities_used": [
+        "TsStringUtils.MakeString"
+      ]
+    },
+    "TextOperations.SetSource": {
+      "class": "TextOperations",
+      "factories_used": [],
+      "inline": {
+        "calls_ensure_write_enabled": true,
+        "factories_used": [],
+        "mapping_type": "convenience",
+        "methods_called": [
+          ".set_String()"
+        ],
+        "param_usage": {
+          "source": [
+            "arg[0] of _ValidateParam()",
+            "arg[0] of MakeString()"
+          ],
+          "text_or_hvo": [
+            "arg[0] of __GetTextObject()"
+          ],
+          "wsHandle": [
+            "arg[0] of __WSHandle()",
+            "arg[1] of MakeString()",
+            "arg[0] of set_String()"
+          ]
+        },
+        "properties_accessed": [],
+        "repositories_used": [],
+        "transformations": [
+          {
+            "default": "None",
+            "param": "wsHandle",
+            "type": "default_value"
+          },
+          {
+            "description": "Applies default writing system if not specified",
+            "pattern": "WSHandle",
+            "type": "ws_default"
+          },
+          {
+            "description": "Converts to list",
+            "pattern": "list",
+            "type": "type_conversion"
+          }
+        ],
+        "utilities_used": [
+          "TsStringUtils.MakeString"
+        ]
+      },
+      "lcm_deps": [
+        "IText",
+        "ITextFactory",
+        "IStTextFactory",
+        "IStTxtParaFactory",
+        "ITextRepository",
+        "IStTxtPara",
+        "ICmPossibility",
+        "ITsString",
+        "TsStringUtils"
+      ],
+      "mapping_type": "convenience",
+      "method": "SetSource",
       "methods_called": [
         ".set_String()"
       ],
@@ -84047,7 +84643,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Add()"
         ],
@@ -84062,7 +84658,8 @@
           ]
         },
         "properties_accessed": [
-          "ComponentLexemesRS (ReferenceSequence)"
+          "ComponentLexemesRS (ReferenceSequence)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -84084,13 +84681,14 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "AddComponentLexeme",
       "methods_called": [
         ".Add()"
       ],
       "properties_accessed": [
-        "ComponentLexemesRS (ReferenceSequence)"
+        "ComponentLexemesRS (ReferenceSequence)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -84246,7 +84844,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -84257,10 +84855,17 @@
           ]
         },
         "properties_accessed": [
-          "EntryRefsOS (OwningSequence)"
+          "EntryRefsOS (OwningSequence)",
+          "Hvo"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -84273,13 +84878,14 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "EntryRefsOS (OwningSequence)"
+        "EntryRefsOS (OwningSequence)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -84989,7 +85595,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -85004,7 +85610,8 @@
           ]
         },
         "properties_accessed": [
-          "ComponentLexemesRS (ReferenceSequence)"
+          "ComponentLexemesRS (ReferenceSequence)",
+          "Hvo"
         ],
         "repositories_used": [],
         "transformations": [
@@ -85026,13 +85633,14 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "RemoveComponentLexeme",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
-        "ComponentLexemesRS (ReferenceSequence)"
+        "ComponentLexemesRS (ReferenceSequence)",
+        "Hvo"
       ],
       "repositories_used": [],
       "utilities_used": []
@@ -85527,10 +86135,17 @@
         },
         "properties_accessed": [
           "AnalysesOC (OwningCollection)",
+          "Hvo",
           "Owner"
         ],
         "repositories_used": [],
-        "transformations": [],
+        "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          }
+        ],
         "utilities_used": []
       },
       "lcm_deps": [
@@ -85554,6 +86169,7 @@
       ],
       "properties_accessed": [
         "AnalysesOC (OwningCollection)",
+        "Hvo",
         "Owner"
       ],
       "repositories_used": [],
@@ -85662,7 +86278,9 @@
         "param_usage": {
           "analysis_or_hvo": [
             "arg[0] of _ValidateParam()",
-            "arg[0] of __GetAnalysisObject()"
+            "arg[0] of isinstance()",
+            "arg[0] of __GetAnalysisObject()",
+            "arg[0] of Object()"
           ],
           "wordform_or_hvo": [
             "arg[0] of _ValidateParam()",
@@ -87180,11 +87798,17 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "MeaningsOC (OwningCollection)",
           "Owner"
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -87206,6 +87830,7 @@
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "MeaningsOC (OwningCollection)",
         "Owner"
       ],
@@ -88041,7 +88666,7 @@
       "inline": {
         "calls_ensure_write_enabled": true,
         "factories_used": [],
-        "mapping_type": "direct",
+        "mapping_type": "convenience",
         "methods_called": [
           ".Remove()"
         ],
@@ -88052,10 +88677,16 @@
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "MorphBundlesOS (OwningSequence)"
         ],
         "repositories_used": [],
         "transformations": [
+          {
+            "description": "Converts to int",
+            "pattern": "int",
+            "type": "type_conversion"
+          },
           {
             "description": "Converts to list",
             "pattern": "list",
@@ -88075,12 +88706,13 @@
         "ITsString",
         "TsStringUtils"
       ],
-      "mapping_type": "direct",
+      "mapping_type": "convenience",
       "method": "Delete",
       "methods_called": [
         ".Remove()"
       ],
       "properties_accessed": [
+        "Hvo",
         "MorphBundlesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -88959,11 +89591,11 @@
           ],
           "bundle_list": [
             "arg[0] of _ValidateParam()",
-            "arg[0] of set()",
             "arg[0] of list()"
           ]
         },
         "properties_accessed": [
+          "Hvo",
           "MorphBundlesOS (OwningSequence)"
         ],
         "repositories_used": [],
@@ -88991,6 +89623,7 @@
       "method": "Reorder",
       "methods_called": [],
       "properties_accessed": [
+        "Hvo",
         "MorphBundlesOS (OwningSequence)"
       ],
       "repositories_used": [],
@@ -90993,16 +91626,13 @@
         "param_usage": {
           "string_obj": [
             "arg[0] of _ValidateParam()",
-            "arg[0] of isinstance()"
+            "arg[0] of best_text()",
+            "arg[0] of IsInstanceOfType()"
           ]
         },
         "properties_accessed": [],
         "repositories_used": [],
         "transformations": [
-          {
-            "description": "Conditional logic for handling special cases",
-            "type": "conditional"
-          },
           {
             "description": "Converts to int",
             "pattern": "int",

@@ -58694,19 +58694,11 @@
             "methods": []
           },
           {
-            "class": "LexEntryOperations",
-            "methods": []
-          },
-          {
             "class": "MediaOperations",
             "methods": []
           },
           {
             "class": "MediaType",
-            "methods": []
-          },
-          {
-            "class": "PronunciationOperations",
             "methods": []
           }
         ],
@@ -60259,6 +60251,19 @@
       "name": "ICmMediaFactory",
       "namespace": "SIL.LCModel",
       "properties": [],
+      "python_wrappers": {
+        "flexlibs_2": [
+          {
+            "class": "LexEntryOperations",
+            "methods": []
+          },
+          {
+            "class": "PronunciationOperations",
+            "methods": []
+          }
+        ],
+        "flexlibs_stable": null
+      },
       "relationships": [],
       "summary": "Interface for CmMediaFactory operations",
       "tags": [
@@ -94955,6 +94960,13 @@
           "type": "ILcmReferenceCollection"
         }
       ],
+      "python_wrappers": {
+        "flexlibs_2": {
+          "class": "AllomorphOperations",
+          "methods": []
+        },
+        "flexlibs_stable": null
+      },
       "relationships": {
         "children": [],
         "parents": [

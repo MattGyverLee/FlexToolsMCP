@@ -1385,8 +1385,40 @@ def make_call_tool_handler(
     ``isError`` shape ``Input validation error: ...``. Unknown tools (no
     schema), a failing provider, or a missing ``jsonschema`` all fail open
     to plain delegation.
+
+    Backstop (#498 follow-up): the finished result is serialized the way the
+    SDK does it before it is returned. If that fails (over-deep structured
+    content, text with a lone surrogate), the text goes out alone with
+    ``is_error=True`` -- clients keep the body of an error result -- and the
+    failure is logged. Text bytes never change, except that text which cannot
+    be UTF-8 encoded gets its lone surrogates replaced.
     """
     from mcp.types import CallToolResult, TextContent
+
+    def _wire_safe(name: str, result: Any, content: Any) -> Any:
+        try:
+            dumped = result.model_dump(by_alias=True, mode="json", exclude_none=True)
+            json.dumps(dumped, ensure_ascii=False).encode("utf-8")
+            return result
+        except Exception as exc:
+            operations_logger = get_operations_logger()
+            if operations_logger:
+                operations_logger.warning(
+                    f"[UNSERIALIZABLE] {name}: result cannot be serialized "
+                    f"({type(exc).__name__}: {str(exc)[:200]}); sending text only, is_error=True"
+                )
+        items = []
+        for item in content:
+            text = getattr(item, "text", None)
+            if isinstance(text, str):
+                try:
+                    text.encode("utf-8")
+                except UnicodeEncodeError:
+                    item = item.model_copy(update={
+                        "text": text.encode("utf-8", "replace").decode("utf-8")
+                    })
+            items.append(item)
+        return CallToolResult(content=items, is_error=True)
 
     try:
         from jsonschema import ValidationError as _ValidationError
@@ -1453,12 +1485,12 @@ def make_call_tool_handler(
         # flag is the safety net for an off-schema success payload.
         structured = derive_structured_content(name, content)
         if structured is not None:
-            return CallToolResult(
+            return _wire_safe(name, CallToolResult(
                 content=list(content), structuredContent=structured
-            )
-        return CallToolResult(
+            ), content)
+        return _wire_safe(name, CallToolResult(
             content=list(content), is_error=name in STRUCTURED_OUTPUT_TOOLS
-        )
+        ), content)
 
     return _on_call_tool
 

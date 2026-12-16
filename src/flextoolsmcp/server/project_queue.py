@@ -33,7 +33,7 @@ Public API
 ``queue_status(project)``: read-only ``{held, holder, waiting, ...}``.
 ``others_waiting(project)``.
 ``check_mutexes(names, allow_clear=False)``: zero-wait named-mutex check.
-``project_mutex_clear_decision(project, ...)``: the D4 rule for clearing an
+``project_mutex_clear_decision(project, ..., open_name=...)``: the D4 rule for clearing an
     abandoned ``<Project>_Mutex``.
 ``wait_for_lcm_mutexes_sync(project, ...)`` / ``await wait_for_lcm_mutexes(...)``:
     the turn holder's 500 ms poll of the project and machine-wide mutexes.
@@ -1229,7 +1229,7 @@ def project_mutex_clear_decision(
     fwdata_path: Optional[Any] = None,
     section_check: Optional[Callable[[str], Optional[bool]]] = None,
     lock_holder_state: Optional[Callable[[str], str]] = None,
-    stem: Optional[str] = None,
+    open_name: str,
 ) -> Dict[str, Any]:
     """May an ABANDONED ``<project>_Mutex`` be cleared? (design D4, rule 2).
 
@@ -1253,14 +1253,12 @@ def project_mutex_clear_decision(
     lock_holder}``. A missing ``.fwdata`` beside a ``.bak`` is reported with
     its own blocker.
 
-    ``stem`` is the already-resolved on-disk spelling. A caller that also built
-    the mutex name passes it, so both names come from ONE resolution; when
-    omitted it is resolved here.
+    ``open_name`` is REQUIRED: the exact string passed to OpenProject. The
+    section name is built from it unchanged (no spelling lookup here), so it is
+    the same object family as ``open_name + "_Mutex"`` (design D1).
     """
     blockers: List[str] = []
-    if stem is None:
-        stem = on_disk_project_stem(project, fwdata_path)
-    section = commit_log_section_name(stem)
+    section = commit_log_section_name(open_name)
     try:
         present = (section_check or _section_present)(section)
     except Exception:
@@ -1289,7 +1287,7 @@ def project_mutex_clear_decision(
         if not exists:
             try:
                 missing_with_bak = any(
-                    n.lower().endswith(".bak") and n.startswith(project)
+                    n.lower().endswith(".bak") and n.casefold().startswith(project.casefold())
                     for n in os.listdir(fwdata.parent)
                 )
             except OSError:
@@ -1319,7 +1317,7 @@ def _wait_lcm_mutexes_blocking(
     on_wait: Optional[Callable[[Dict[str, Any]], None]],
     cancel_event: Optional[threading.Event],
     poll_interval: float,
-    project_mutex: Optional[str],
+    open_name: str,
     machine_mutex: str,
     mutex_checker: Callable[..., List[Dict[str, Any]]],
     decision_kwargs: Dict[str, Any],
@@ -1327,16 +1325,6 @@ def _wait_lcm_mutexes_blocking(
     start = time.monotonic()
     warnings: List[str] = []
     warned = set()
-    resolved: List[str] = []  # the stem, resolved at most once, on first need
-
-    def _stem() -> str:
-        if not resolved:
-            st, why = on_disk_project_stem_checked(project, fwdata_path)
-            resolved.append(st)
-            if why:
-                _warn("stem", why)
-        return resolved[0]
-
     cleared: List[str] = []
     announced = False
     last_progress = 0.0
@@ -1350,7 +1338,8 @@ def _wait_lcm_mutexes_blocking(
             warned.add(key)
             warnings.append(text)
 
-    pname = project_mutex or (_stem() + "_Mutex")
+    pname = open_name + "_Mutex"
+    ever_waited = False
 
     while True:
         if cancel_event is not None and cancel_event.is_set():
@@ -1379,7 +1368,7 @@ def _wait_lcm_mutexes_blocking(
                     waiting_on, state = pname, ps
                 elif ps == STATE_ABANDONED:
                     decision = project_mutex_clear_decision(
-                        project, fwdata_path=fwdata_path, stem=_stem(),
+                        project, fwdata_path=fwdata_path, open_name=open_name,
                         **decision_kwargs
                     )
                     blockers = decision["blockers"]
@@ -1406,8 +1395,9 @@ def _wait_lcm_mutexes_blocking(
             return {
                 "waited_seconds": round(waited, 3), "cleared": cleared,
                 "warnings": warnings,
-                "reason": REASON_LCM_MUTEX if waited > 0 else None,
+                "reason": REASON_LCM_MUTEX if ever_waited else None,
             }
+        ever_waited = True  # something was busy on this pass: a real wait
         if max_wait is not None and waited >= max_wait:
             raise QueueTimeout({
                 "reason": REASON_LCM_MUTEX, "holder": None,
@@ -1441,13 +1431,13 @@ def wait_for_lcm_mutexes_sync(
     on_wait: Optional[Callable[[Dict[str, Any]], None]] = None,
     cancel_event: Optional[threading.Event] = None,
     poll_interval: float = LCM_POLL_INTERVAL,
-    project_mutex: Optional[str] = None,
+    open_name: str,
     machine_mutex: str = MACHINE_WS_MUTEX,
     mutex_checker: Optional[Callable[..., List[Dict[str, Any]]]] = None,
     section_check: Optional[Callable[[str], Optional[bool]]] = None,
     lock_holder_state: Optional[Callable[[str], str]] = None,
 ) -> Dict[str, Any]:
-    """Poll ``<project>_Mutex`` and the machine-wide mutex until both are free.
+    """Poll ``<open_name>_Mutex`` and the machine-wide mutex until both are free.
 
     For the turn holder only (so one poller per project). Checks every
     ``poll_interval`` (500 ms) up to ``max_wait`` seconds (0 = check once;
@@ -1458,11 +1448,14 @@ def wait_for_lcm_mutexes_sync(
     ``reason == "lcm_mutex"`` (extra detail: ``mutex``, ``state``,
     ``blockers``). ``cancel_event`` raises :class:`QueueCancelled`.
 
-    Returns ``{waited_seconds, cleared, warnings, reason}``.
+    ``open_name`` is REQUIRED: the exact string passed to OpenProject; both LCM
+    names (``_Mutex``, ``_CommitLogMetadata``) are built from it, no lookup.
+    Returns ``{waited_seconds, cleared, warnings, reason}``; ``reason`` is None
+    when the first pass found everything free (not a wait).
     """
     return _wait_lcm_mutexes_blocking(
         project, fwdata_path, max_wait, on_wait, cancel_event, poll_interval,
-        project_mutex, machine_mutex, mutex_checker or check_mutexes,
+        open_name, machine_mutex, mutex_checker or check_mutexes,
         {"section_check": section_check, "lock_holder_state": lock_holder_state},
     )
 
@@ -1474,7 +1467,7 @@ async def wait_for_lcm_mutexes(
     max_wait: Optional[float] = None,
     on_wait: Optional[Callable[[Dict[str, Any]], Any]] = None,
     poll_interval: float = LCM_POLL_INTERVAL,
-    project_mutex: Optional[str] = None,
+    open_name: str,
     machine_mutex: str = MACHINE_WS_MUTEX,
     mutex_checker: Optional[Callable[..., List[Dict[str, Any]]]] = None,
     section_check: Optional[Callable[[str], Optional[bool]]] = None,
@@ -1483,7 +1476,7 @@ async def wait_for_lcm_mutexes(
     """Async :func:`wait_for_lcm_mutexes_sync`; cancelling the task stops the poll."""
     return await _run_blocking_async(
         lambda cb, ev: _wait_lcm_mutexes_blocking(
-            project, fwdata_path, max_wait, cb, ev, poll_interval, project_mutex,
+            project, fwdata_path, max_wait, cb, ev, poll_interval, open_name,
             machine_mutex, mutex_checker or check_mutexes,
             {"section_check": section_check, "lock_holder_state": lock_holder_state},
         ),

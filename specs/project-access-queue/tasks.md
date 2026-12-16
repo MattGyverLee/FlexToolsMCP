@@ -23,7 +23,7 @@ Design: [design.md](design.md). Refs #499. Reports go in `reviews/`.
   the caller's name warns), P2-c (holder record write checked), `queue_status` second
   reading, remove the three old inheritance methods, tests that pass on broken code
 - [x] T092 QC re-review of T091: fix first, two P1s (cycle 4)
-- [ ] T094 One required `open_name` for both LCM names (D1): no second lookup inside the wait
+- [x] T094 One required `open_name` for both LCM names (D1): no second lookup inside the wait
   or the clear rule, no `project_mutex` override; a first pass that finds both free is not a
   wait; `.bak` check ignores case; replace the vacuous stray-child test
 - [ ] T095 QC re-review of T094

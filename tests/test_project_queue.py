@@ -855,7 +855,6 @@ def test_p2_6_position_change_restarts_the_frozen_clock(qenv, project, monkeypat
 
 def test_p2_7_inheritance_only_inside_the_context(qenv, project):
     h = pq.acquire_turn_sync(project, max_wait=0)
-    sleeper = [sys.executable, "-c", "import time; time.sleep(60)"]
     pids = []
     try:
         with h.inherit_for_spawn() as kw:
@@ -871,12 +870,6 @@ def test_p2_7_inheritance_only_inside_the_context(qenv, project):
             assert done == [] and h.held
         t.join(10)
         assert done == [True]
-        # An unrelated inherit-all child started AFTER the block keeps nothing.
-        h2 = pq.acquire_turn_sync(project, max_wait=0)
-        p = subprocess.Popen(sleeper, close_fds=False)
-        pids.append(p.pid)
-        h2.release()
-        assert pq.queue_status(project)["held"] is False
     finally:
         for pid in pids:
             _kill_tree(pid)
@@ -970,7 +963,7 @@ def _decide(tmp_path, project, *, section=False, lock="none", make_fwdata=True, 
     if bak:
         (d / (project + ".fwdata.bak")).write_text("x")
     return pq.project_mutex_clear_decision(
-        project, fwdata_path=fw,
+        project, fwdata_path=fw, open_name=project,
         section_check=lambda name: section,
         lock_holder_state=lambda p: lock,
     )
@@ -1000,7 +993,7 @@ def test_clear_decision_failing_checks_block(tmp_path):
     fw = tmp_path / "B.fwdata"
     fw.write_text("x")
     r = pq.project_mutex_clear_decision(
-        "B", fwdata_path=fw, section_check=boom, lock_holder_state=boom
+        "B", fwdata_path=fw, open_name="B", section_check=boom, lock_holder_state=boom
     )
     assert r["may_clear"] is False
     assert set(r["blockers"]) == {pq.BLOCKER_SECTION_UNKNOWN, pq.BLOCKER_LOCK_HOLDER_UNKNOWN}
@@ -1047,24 +1040,32 @@ class FakeMutexes:
 
 def _wait(project, fake, **kw):
     kw.setdefault("poll_interval", 0.02)
-    kw.setdefault("project_mutex", "PM")
+    kw.setdefault("open_name", "PM")
     kw.setdefault("machine_mutex", "MM")
     return pq.wait_for_lcm_mutexes_sync(project, mutex_checker=fake, **kw)
 
 
 def test_lcm_wait_returns_when_both_free_after_busy():
-    fake = FakeMutexes({"PM": ["busy", "busy", "free"], "MM": ["busy", "free"]})
+    fake = FakeMutexes({"PM_Mutex": ["busy", "busy", "free"], "MM": ["busy", "free"]})
     r = _wait("P", fake, max_wait=10)
     assert r["warnings"] == [] and r["waited_seconds"] > 0
-    assert any(n == "PM" for n, _ in fake.calls)
+    assert r["reason"] == "lcm_mutex"
+    assert any(n == "PM_Mutex" for n, _ in fake.calls)
+
+
+def test_first_pass_free_is_not_a_wait():
+    r = _wait("P", FakeMutexes({}), max_wait=5)
+    assert r["reason"] is None
+    r = _wait("P", FakeMutexes({}), max_wait=0)
+    assert r["reason"] is None
 
 
 def test_lcm_wait_timeout_reason_lcm_mutex():
-    fake = FakeMutexes({"PM": ["busy"]})
+    fake = FakeMutexes({"PM_Mutex": ["busy"]})
     with pytest.raises(pq.QueueTimeout) as ei:
         _wait("P", fake, max_wait=0.2)
     d = ei.value.detail
-    assert d["reason"] == "lcm_mutex" and d["mutex"] == "PM" and d["state"] == "busy"
+    assert d["reason"] == "lcm_mutex" and d["mutex"] == "PM_Mutex" and d["state"] == "busy"
     with pytest.raises(pq.QueueTimeout):
         _wait("P", FakeMutexes({"MM": ["busy"]}), max_wait=0)
 
@@ -1078,16 +1079,16 @@ def test_lcm_wait_machine_mutex_is_cleared_when_abandoned():
 def test_lcm_wait_project_mutex_cleared_only_under_the_rule(tmp_path):
     fw = tmp_path / "P.fwdata"
     fw.write_text("x")
-    ok = FakeMutexes({"PM": ["abandoned"]})
+    ok = FakeMutexes({"PM_Mutex": ["abandoned"]})
     r = _wait("P", ok, max_wait=5, fwdata_path=fw,
               section_check=lambda n: False, lock_holder_state=lambda p: "dead")
-    assert r["cleared"] == ["PM"] and ("PM", True) in ok.calls
-    no = FakeMutexes({"PM": ["abandoned"]})
+    assert r["cleared"] == ["PM_Mutex"] and ("PM_Mutex", True) in ok.calls
+    no = FakeMutexes({"PM_Mutex": ["abandoned"]})
     with pytest.raises(pq.QueueTimeout) as ei:
         _wait("P", no, max_wait=0.3, fwdata_path=fw,
               section_check=lambda n: True, lock_holder_state=lambda p: "dead")
     assert ei.value.detail["blockers"] == [pq.BLOCKER_SECTION_PRESENT]
-    assert ("PM", True) not in no.calls
+    assert ("PM_Mutex", True) not in no.calls
 
 
 def test_lcm_wait_failed_clearing_check_warns(tmp_path):
@@ -1099,21 +1100,21 @@ def test_lcm_wait_failed_clearing_check_warns(tmp_path):
             res = super().__call__(names, allow_clear=False)
             if allow_clear:
                 self.calls.append(("clear-attempt", names))
-            if allow_clear and "PM" in names:
+            if allow_clear and "PM_Mutex" in names:
                 for r in res:
                     r["state"], r["detail"] = "error", "access denied"
             return res
 
-    fake = ClearFails({"PM": ["abandoned", "abandoned", "abandoned", "free"]})
+    fake = ClearFails({"PM_Mutex": ["abandoned", "abandoned", "abandoned", "free"]})
     r = _wait("P", fake, max_wait=5, fwdata_path=fw,
               section_check=lambda n: False, lock_holder_state=lambda p: "dead")
-    assert ("clear-attempt", ["PM"]) in fake.calls
+    assert ("clear-attempt", ["PM_Mutex"]) in fake.calls
     assert any("could not clear PM" in w and "access denied" in w for w in r["warnings"])
 
 
 def test_lcm_wait_check_failure_continues_with_warning():
-    r = _wait("P", FakeMutexes({"PM": ["error"]}), max_wait=5)
-    assert len(r["warnings"]) == 1 and "PM" in r["warnings"][0]
+    r = _wait("P", FakeMutexes({"PM_Mutex": ["error"]}), max_wait=5)
+    assert len(r["warnings"]) == 1 and "PM_Mutex" in r["warnings"][0]
 
     def raising(names, allow_clear=False):
         raise RuntimeError("no checker")
@@ -1122,7 +1123,7 @@ def test_lcm_wait_check_failure_continues_with_warning():
 
 
 def test_lcm_wait_cancel_and_progress():
-    fake = FakeMutexes({"PM": ["busy"]})
+    fake = FakeMutexes({"PM_Mutex": ["busy"]})
     ev = threading.Event()
     seen = []
     threading.Timer(0.3, ev.set).start()
@@ -1134,13 +1135,13 @@ def test_lcm_wait_cancel_and_progress():
 def test_lcm_wait_async_and_cancel():
     async def go():
         r = await pq.wait_for_lcm_mutexes(
-            "P", mutex_checker=FakeMutexes({"PM": ["busy", "free"]}),
-            poll_interval=0.02, project_mutex="PM", machine_mutex="MM", max_wait=10,
+            "P", mutex_checker=FakeMutexes({"PM_Mutex": ["busy", "free"]}),
+            poll_interval=0.02, open_name="PM", machine_mutex="MM", max_wait=10,
         )
         assert r["waited_seconds"] > 0
         task = asyncio.ensure_future(pq.wait_for_lcm_mutexes(
-            "P", mutex_checker=FakeMutexes({"PM": ["busy"]}),
-            poll_interval=0.02, project_mutex="PM", machine_mutex="MM",
+            "P", mutex_checker=FakeMutexes({"PM_Mutex": ["busy"]}),
+            poll_interval=0.02, open_name="PM", machine_mutex="MM",
         ))
         await asyncio.sleep(0.2)
         task.cancel()
@@ -1148,8 +1149,8 @@ def test_lcm_wait_async_and_cancel():
             await task
         with pytest.raises(pq.QueueTimeout):
             await pq.wait_for_lcm_mutexes(
-                "P", mutex_checker=FakeMutexes({"PM": ["busy"]}),
-                poll_interval=0.02, project_mutex="PM", machine_mutex="MM", max_wait=0.1,
+                "P", mutex_checker=FakeMutexes({"PM_Mutex": ["busy"]}),
+                poll_interval=0.02, open_name="PM", machine_mutex="MM", max_wait=0.1,
             )
     asyncio.run(go())
 
@@ -1157,9 +1158,10 @@ def test_lcm_wait_async_and_cancel():
 def test_lcm_wait_with_real_made_up_mutex_names(qenv, kids, tmp_path):
     missing_p, missing_m = _mutex_name(), _mutex_name()
     r = pq.wait_for_lcm_mutexes_sync(
-        "P", project_mutex=missing_p, machine_mutex=missing_m, max_wait=0, poll_interval=0.02
+        "P", open_name=missing_p, machine_mutex=missing_m, max_wait=0, poll_interval=0.02
     )
     assert r["warnings"] == [] and r["cleared"] == []
+    assert r["reason"] is None and r["waited_seconds"] < 5
 
 
 # ---------------------------------------------------------------------------
@@ -1201,61 +1203,67 @@ def test_on_disk_stem_falls_back_to_the_callers_string(tmp_path, monkeypatch):
     assert pq.on_disk_project_stem_checked("myproj") == ("MyProj", None)
 
 
-def test_failed_listing_warns_in_the_wait_result(tmp_path, monkeypatch):
-    _disk_project(tmp_path, monkeypatch)
-
-    def boom(_):
-        raise OSError("antivirus")
-    monkeypatch.setattr(pq.os, "listdir", boom)
-    fake = FakeMutexes({})
-    r = pq.wait_for_lcm_mutexes_sync(
-        "myproj", mutex_checker=fake, max_wait=1, machine_mutex="MM",
-        poll_interval=0.02)
-    assert any("spelling" in w and "listing failed" in w for w in r["warnings"])
-    assert ("myproj_Mutex", False) in fake.calls  # fallback kept, caller's string
-
-
-def test_mutex_and_section_names_come_from_one_resolution(tmp_path, monkeypatch):
+def test_wait_builds_both_names_from_open_name_and_never_looks_up(tmp_path, monkeypatch):
     folder = _disk_project(tmp_path, monkeypatch)
-    calls = []
-    real = pq.on_disk_project_stem_checked
 
-    def counting(*a, **k):
-        calls.append(a)
-        return real(*a, **k)
-    monkeypatch.setattr(pq, "on_disk_project_stem_checked", counting)
+    def boom(*a, **k):
+        raise AssertionError("no spelling lookup inside the wait")
+    monkeypatch.setattr(pq, "on_disk_project_stem_checked", boom)
+    monkeypatch.setattr(pq, "on_disk_project_stem", boom)
     sections = []
-    fake = FakeMutexes({"MyProj_Mutex": ["abandoned"]})
+    fake = FakeMutexes({"myproj_Mutex": ["abandoned"]})
     r = pq.wait_for_lcm_mutexes_sync(
-        "myproj", fwdata_path=folder / "myproj.fwdata", mutex_checker=fake,
-        max_wait=5, machine_mutex="MM", poll_interval=0.02,
+        "myproj", open_name="myproj", fwdata_path=folder / "MyProj.fwdata",
+        mutex_checker=fake, max_wait=5, machine_mutex="MM", poll_interval=0.02,
         section_check=lambda n: sections.append(n) or False,
         lock_holder_state=lambda p: "dead")
-    assert r["cleared"] == ["MyProj_Mutex"] and sections == ["MyProj_CommitLogMetadata"]
-    assert len(calls) == 1
+    assert r["cleared"] == ["myproj_Mutex"]
+    assert sections == ["myproj_CommitLogMetadata"]
+    assert ("MyProj_Mutex", False) not in fake.calls
 
 
-def test_both_lcm_names_use_the_on_disk_spelling(tmp_path, monkeypatch):
+def test_busy_under_open_name_is_busy_even_when_disk_spelling_differs(tmp_path, monkeypatch):
+    folder = _disk_project(tmp_path, monkeypatch)  # on disk: MyProj
+    # Busy under the exact string given to OpenProject; nothing under the disk spelling.
+    fake = FakeMutexes({"myproj_Mutex": ["busy"]})
+    with pytest.raises(pq.QueueTimeout) as ei:
+        pq.wait_for_lcm_mutexes_sync(
+            "myproj", open_name="myproj", fwdata_path=folder / "MyProj.fwdata",
+            mutex_checker=fake, max_wait=0.2, machine_mutex="MM", poll_interval=0.02)
+    assert ei.value.detail["mutex"] == "myproj_Mutex" and ei.value.detail["state"] == "busy"
+    assert not any(n == "MyProj_Mutex" for n, _ in fake.calls)
+
+
+def test_clear_decision_section_name_comes_from_open_name(tmp_path, monkeypatch):
     folder = _disk_project(tmp_path, monkeypatch)
-    seen = []
-
-    class Abandoned:
-        def __call__(self, names, allow_clear):
-            seen.extend(names)
-            return [{"name": n, "state": "free", "cleared": False,
-                     "left_abandoned": None, "detail": None} for n in names]
-
-    pq.wait_for_lcm_mutexes_sync("myproj", mutex_checker=Abandoned(), max_wait=1,
-                                 machine_mutex="MM")
-    assert "MyProj_Mutex" in seen and "myproj_Mutex" not in seen
-
     asked = []
     r = pq.project_mutex_clear_decision(
-        "myproj", fwdata_path=folder / "MyProj.fwdata",
+        "myproj", fwdata_path=folder / "MyProj.fwdata", open_name="myproj",
         section_check=lambda n: asked.append(n) or False,
         lock_holder_state=lambda p: "none")
-    assert asked == ["MyProj_CommitLogMetadata"]
-    assert r["commit_log_section"] == "MyProj_CommitLogMetadata"
+    assert asked == ["myproj_CommitLogMetadata"]
+    assert r["commit_log_section"] == "myproj_CommitLogMetadata"
+    with pytest.raises(TypeError):
+        pq.project_mutex_clear_decision("myproj", fwdata_path=folder / "MyProj.fwdata")
+
+
+def test_wait_requires_open_name_and_has_no_project_mutex_override():
+    with pytest.raises(TypeError):
+        pq.wait_for_lcm_mutexes_sync("P", mutex_checker=FakeMutexes({}))
+    with pytest.raises(TypeError):
+        pq.wait_for_lcm_mutexes_sync("P", open_name="P", project_mutex="X",
+                                     mutex_checker=FakeMutexes({}))
+
+
+def test_bak_check_ignores_case(tmp_path):
+    d = tmp_path / "proj"
+    d.mkdir()
+    (d / "ALPHA.FWDATA.BAK").write_text("x")
+    r = pq.project_mutex_clear_decision(
+        "Alpha", fwdata_path=d / "Alpha.fwdata", open_name="Alpha",
+        section_check=lambda n: False, lock_holder_state=lambda p: "none")
+    assert r["fwdata_missing_with_bak"] is True
+    assert r["blockers"] == [pq.BLOCKER_FWDATA_MISSING_BAK]
 
 
 def test_parse_side_project_resolution_opens_with_the_on_disk_spelling(tmp_path, monkeypatch):

@@ -88,6 +88,10 @@ sorted position, not the top). Changes without an issue go under Other.
     does not produce `false`.
   - The advertised `outputSchema` no longer admits `status: "error"`, which was
     never sent as `structuredContent`. See `docs/TOOL-CONTRACT.md`.
+- **`report.Result()` is no longer rejected on write runs (#501)**: preflight
+  took it for `IScrCheckRun.Result` and returned `casting_issues_detected` with
+  advice to cast `report`. The runner's reporter is now exempt from the casting
+  check, as it already was from the reflection check.
 - **A hung parse worker no longer blocks every project on the machine**: a
   read-only parse worker that cannot close its project within 60 seconds now
   exits, freeing SIL's machine-wide writing-system lock. Previously it held

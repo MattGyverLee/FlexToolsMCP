@@ -949,7 +949,7 @@
     "general": [
       {
         "class": "AdhocProhibition",
-        "code": "prohib = collection[0]\n            wrapped = AdhocProhibition(prohib)",
+        "code": "raw = next(iter(project.MorphRules.GetAllAdhocCoProhibitions()))\n            wrapped = AdhocProhibition(raw)",
         "description": "Initialize wrapper with an IMoAdhocProhib object.",
         "method": "__init__",
         "object_type": "general",
@@ -958,8 +958,8 @@
       },
       {
         "class": "AdhocProhibition",
-        "code": "concrete = wrapped.as_allomorph_prohibition()\n            if concrete:\n                allo = concrete.AllomorphRA\n                prohibited = concrete.ProhibitedAllomorphRA",
-        "description": "Cast to allomorph prohibition type if applicable.",
+        "code": "concrete = wrapped.as_allomorph_prohibition()\n            if concrete:\n                first = concrete.FirstAllomorphRA\n                rest = list(concrete.RestOfAllosRS)",
+        "description": "Return the concrete IMoAlloAdhocProhib interface, if applicable.",
         "method": "as_allomorph_prohibition",
         "object_type": "general",
         "operation": "general",
@@ -967,8 +967,8 @@
       },
       {
         "class": "AdhocProhibition",
-        "code": "concrete = wrapped.as_grammatical_prohibition()\n            if concrete:\n                feature = concrete.FeatureRA\n                feature_value = concrete.FeatureValueRA",
-        "description": "Cast to grammatical prohibition type if applicable.",
+        "code": "concrete = wrapped.as_grammatical_prohibition()\n            if concrete:\n                print(concrete.MembersOC.Count)",
+        "description": "Return the concrete IMoAdhocProhibGr interface, if applicable.",
         "method": "as_grammatical_prohibition",
         "object_type": "general",
         "operation": "general",
@@ -976,8 +976,8 @@
       },
       {
         "class": "AdhocProhibition",
-        "code": "concrete = wrapped.as_morpheme_prohibition()\n            if concrete:\n                morpheme = concrete.MorphemeRA\n                prohibited = concrete.ProhibitedMorphemeRA",
-        "description": "Cast to morpheme prohibition type if applicable.",
+        "code": "concrete = wrapped.as_morpheme_prohibition()\n            if concrete:\n                first = concrete.FirstMorphemeRA\n                rest = list(concrete.RestOfMorphsRS)",
+        "description": "Return the concrete IMoMorphAdhocProhib interface, if applicable.",
         "method": "as_morpheme_prohibition",
         "object_type": "general",
         "operation": "general",
@@ -1677,7 +1677,7 @@
     "general": [
       {
         "class": "AdhocProhibition",
-        "code": "prohib = collection[0]\n            wrapped = AdhocProhibition(prohib)",
+        "code": "raw = next(iter(project.MorphRules.GetAllAdhocCoProhibitions()))\n            wrapped = AdhocProhibition(raw)",
         "description": "Initialize wrapper with an IMoAdhocProhib object.",
         "method": "__init__",
         "object_type": "general",
@@ -1686,8 +1686,8 @@
       },
       {
         "class": "AdhocProhibition",
-        "code": "concrete = wrapped.as_allomorph_prohibition()\n            if concrete:\n                allo = concrete.AllomorphRA\n                prohibited = concrete.ProhibitedAllomorphRA",
-        "description": "Cast to allomorph prohibition type if applicable.",
+        "code": "concrete = wrapped.as_allomorph_prohibition()\n            if concrete:\n                first = concrete.FirstAllomorphRA\n                rest = list(concrete.RestOfAllosRS)",
+        "description": "Return the concrete IMoAlloAdhocProhib interface, if applicable.",
         "method": "as_allomorph_prohibition",
         "object_type": "general",
         "operation": "general",
@@ -1695,8 +1695,8 @@
       },
       {
         "class": "AdhocProhibition",
-        "code": "concrete = wrapped.as_grammatical_prohibition()\n            if concrete:\n                feature = concrete.FeatureRA\n                feature_value = concrete.FeatureValueRA",
-        "description": "Cast to grammatical prohibition type if applicable.",
+        "code": "concrete = wrapped.as_grammatical_prohibition()\n            if concrete:\n                print(concrete.MembersOC.Count)",
+        "description": "Return the concrete IMoAdhocProhibGr interface, if applicable.",
         "method": "as_grammatical_prohibition",
         "object_type": "general",
         "operation": "general",
@@ -1704,8 +1704,8 @@
       },
       {
         "class": "AdhocProhibition",
-        "code": "concrete = wrapped.as_morpheme_prohibition()\n            if concrete:\n                morpheme = concrete.MorphemeRA\n                prohibited = concrete.ProhibitedMorphemeRA",
-        "description": "Cast to morpheme prohibition type if applicable.",
+        "code": "concrete = wrapped.as_morpheme_prohibition()\n            if concrete:\n                first = concrete.FirstMorphemeRA\n                rest = list(concrete.RestOfMorphsRS)",
+        "description": "Return the concrete IMoMorphAdhocProhib interface, if applicable.",
         "method": "as_morpheme_prohibition",
         "object_type": "general",
         "operation": "general",
@@ -2076,7 +2076,7 @@
       {
         "class": "FLExProject",
         "code": "project = FLExProject()\n            project.OpenProject(\"MyProject\", writeEnabled=True)\n            with project.Transaction(\"import batch\"):\n                for word, gloss in data:\n                    entry = project.LexEntry.Create(word, \"stem\")\n                    project.Senses.Create(entry, gloss, \"en\")\n            project.CloseProject()\n\n        See Also:\n            UndoableOperation() - the ``undoable=True`` path; adds to FLEx Ctrl+Z menu.",
-        "description": "Return a context manager for labelling and nesting a group of writes.",
+        "description": "Return a context manager that groups a series of writes.",
         "method": "Transaction",
         "object_type": "general",
         "operation": "iterate",
@@ -3031,7 +3031,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -3057,7 +3057,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -3168,7 +3168,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -3195,7 +3195,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -3541,7 +3541,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "preflight"
       }
     },
@@ -3567,7 +3567,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4016,7 +4016,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4043,7 +4043,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4069,7 +4069,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4301,7 +4301,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "preflight"
       }
     },
@@ -4845,7 +4845,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4871,7 +4871,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4897,7 +4897,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4923,7 +4923,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5026,7 +5026,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5131,7 +5131,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "preflight"
       }
     },
@@ -5312,7 +5312,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5338,7 +5338,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5363,7 +5363,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5389,7 +5389,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5416,7 +5416,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5441,7 +5441,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5466,7 +5466,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -6417,7 +6417,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.13.0",
+        "flexicon": "4.14.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -7001,7 +7001,7 @@
       "reorder",
       "merge"
     ],
-    "total_patterns": 1271,
+    "total_patterns": 1273,
     "unique_patterns": 123
   }
 }

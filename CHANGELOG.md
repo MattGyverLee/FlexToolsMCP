@@ -140,6 +140,13 @@ sorted position, not the top). Changes without an issue go under Other.
   and the clause-marker `AddDependentClause` / `InsertDependentClause` take a
   chart row instead of a clause marker. No shipped recipe uses any of them.
   LibLCM v11.0.0 and flexlibs 1.2.8 unchanged.
+- **Reindexed against Flexicon 4.14.0, ahead of its release** (bundled index
+  4.13.1 -> 4.14.0: 125 -> 129 entities, 1662 -> 1681 methods, e.g.
+  `MorphRules.CreateAdhocProhibition` and the variant type sync methods). The
+  `pyflexicon` floor rises to `>=4.14.0` and `FLEXICON_VERIFIED_VERSION`
+  follows. Until 4.14.0 is on PyPI, install Flexicon from its main branch
+  first; CI does this through `scripts/ci_install.sh`, except on release tags,
+  which still require PyPI to satisfy the floor.
 
 ## [2.15.0] - 2026-10-04
 

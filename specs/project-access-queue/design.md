@@ -110,7 +110,7 @@ may last hours. Others get `project_busy` AT ONCE, naming the filing run.
 - A worker kept open across runs (#235) could serve an old snapshot. It must reopen
   when `.fwdata` changed since its open, before a new run starts.
 - FLEx can open an unshared project while one of our reads is running. Today it is
-  refused.
+  refused. A worker that then needs to reopen cannot until FLEx closes.
 - Overlapping reads each load the whole project: more CPU and memory.
 - Reads wait for a whole write run, not just its open and close. Writes must be
   serialised with each other anyway, and a read during a write could miss its edits.
@@ -141,7 +141,7 @@ gate, `shared_mode`, the backup's `live_peer` and the own-worker step.
   `finally`.
 - **Reads** release when the runner signals that it is open and detached, or when it
   exits, whichever is first. The signal is a marker file named in the runner's
-  environment. The runner cannot release the turn itself: the venv launcher would
+  environment. It says whether detach succeeded; if not, D2's fallback applies. The runner cannot release the turn itself: the venv launcher would
   keep an inherited copy open. If the server dies during those seconds the turn
   frees early; the worst case is one failed read open.
 - `validate_only` never waits; it reports the queue state.
@@ -161,6 +161,9 @@ poll, so at most one poller per project. This wait counts as queue time.
   - Why reads too: every open may rebuild and save the shared metadata
     (`SharedXMLBackendProvider.cs:71-118`). With FLEx attached but not Master, that
     would drop FLEx's peer entry and break its next save.
+  - A detached reader is alive but holds no lock, so it does not stop the clearing.
+    It never commits, and its close only removes its own peer entry, so a metadata
+    reset should not harm it. T009 checks this.
 - The machine-wide writing-system mutex is still cleared as today (#302).
 - Checking without permission to clear takes ownership of an abandoned mutex for a
   moment, then Windows marks it abandoned again. Accepted: a waiter gets the same

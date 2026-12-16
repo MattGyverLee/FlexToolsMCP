@@ -305,6 +305,9 @@ async def handle_flextools_parse_log(args: dict) -> List[TextContent]:
         from dataclasses import asdict
 
         summary = asdict(meta) if meta is not None else {}
+        if summary.get("project_changed_since_open") is not True:
+            # T089: only True is shown; absent means "no change seen or not checked".
+            summary.pop("project_changed_since_open", None)
         summary["results_recorded"] = record.result_count()
         summary["traces_recorded"] = sorted(_trace_indices(record))
         summary["run_spine"] = meta.effective_spine if meta is not None else IN_PROCESS_SPINE

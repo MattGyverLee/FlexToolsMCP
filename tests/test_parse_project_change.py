@@ -432,3 +432,26 @@ async def test_a_batch_status_keeps_its_engine_warning_and_adds_this_one(wired):
     assert len(status["warnings"]) == 2
     assert PROJECT_CHANGED_WARNING in status["warnings"]
     assert any("active parser changed" in w for w in status["warnings"])
+
+
+async def test_a_run_with_no_signal_never_stores_or_shows_false(wired):
+    """T089: no signal (or a check that was unknown) is None, never False."""
+    runner = wired(_Worker())
+    run_id = (await _try("plain"))["run_id"]
+    handle = runner.get(run_id)
+    assert handle.project_changed_since_open is None
+    meta = runner.get(run_id).record.read_meta()
+    assert meta.project_changed_since_open is None
+    assert (handle.record.root / "meta.json").read_text("utf-8").count(
+        '"project_changed_since_open": false') == 0
+    assert "project_changed_since_open" not in await _status(run_id)
+    r = await parse_handler.handle_flextools_parse_log(
+        ParseLogInput(run_id=run_id, section="summary").model_dump())
+    content = json.loads(r[0].text)["content"]
+    assert "project_changed_since_open" not in content
+    assert "warnings" not in content or PROJECT_CHANGED_WARNING not in content["warnings"]
+
+
+def test_the_warning_says_the_result_may_be_out_of_date():
+    assert PROJECT_CHANGED_WARNING.startswith("This result may be out of date")
+    assert "wait until no parse is running" in PROJECT_CHANGED_WARNING

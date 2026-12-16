@@ -756,6 +756,10 @@ class ParseWorker:
         A read, not the gate: nothing here raises, and the word goes on to
         be parsed. The results stay labelled with the submission engine,
         which is the one the run was admitted under (FR-024).
+
+        It cannot fire for a DETACHED worker: that worker reads a snapshot and
+        never sees a parser switched after its open (#500). The general
+        "project changed" warning is what covers that case.
         """
         if run_id in self._engine_change_reported:
             return

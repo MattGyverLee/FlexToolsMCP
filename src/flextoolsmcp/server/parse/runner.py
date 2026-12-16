@@ -216,8 +216,9 @@ class RunHandle:
     engine_changed_midjob: bool = False
     engine_now: Optional[str] = None
     #: A WARNING for any run (single word or batch), never a refusal (#500):
-    #: the project changed after the worker opened it.
-    project_changed_since_open: bool = False
+    #: the project changed after the worker opened it. Only True or None is
+    #: ever stored (T089): "unknown" is never "unchanged".
+    project_changed_since_open: Optional[bool] = None
     load_error_baseline: Optional[dict[str, Any]] = None
     vernacular_ws: Optional[str] = None
     counters: Optional[HostCounters] = None

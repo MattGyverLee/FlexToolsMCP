@@ -68,6 +68,15 @@ sorted position, not the top). Changes without an issue go under Other.
   of discarding the body. `validate_only` results (`validated` /
   `validation_failed`) are now part of the advertised `outputSchema` and
   return `structuredContent`. The text payloads are unchanged.
+- **A parse worker no longer risks other processes' edits on a shared project
+  (#500)**: with project sharing ON, a read-only parse or measurement worker
+  that opened first became the Master that writes everyone's saved edits to
+  `.fwdata` on a timer. Killing it (at the 5 s or 60 s close limit) before that
+  save could lose an edit another process had already saved. The worker now
+  detaches right after opening (stops its save timer and releases the project
+  lock) and keeps reading from memory. Sharing OFF is unchanged. If the detach
+  fails after the timer stopped, the worker closes and reopens without
+  detaching, once.
 - **A hung parse worker no longer blocks every project on the machine**: a
   read-only parse worker that cannot close its project within 60 seconds now
   exits, freeing SIL's machine-wide writing-system lock. Previously it held

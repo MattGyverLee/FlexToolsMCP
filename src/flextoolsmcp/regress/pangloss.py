@@ -8,9 +8,10 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
-from typing import Iterable, Optional, Sequence
+from typing import Dict, Iterable, Optional, Sequence
 
 USER_DATA_DIR = Path.home() / ".flextoolsmcp"
 ENV_VAR = "PANGLOSS_EXE"
@@ -105,8 +106,39 @@ def run_batch(
     if without:
         cmd += ["--without", ",".join(without)]
     cmd += list(extra_args)
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if proc.returncode != 0 or not tsv.is_file() or not jsonl.is_file():
-        tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-5:]
-        raise PanglossError(f"pangloss batch failed (exit {proc.returncode}): " + " | ".join(tail))
+    _exec(cmd, tsv, jsonl)
     return tsv, jsonl
+
+
+def msa_representatives(exe: Path, grammar: Path) -> Dict[str, str]:
+    """``{merged MSA guid: the MSA guid PanGloss reports in its place}``, from ``pangloss import``."""
+    with tempfile.TemporaryDirectory(prefix="regress-") as tmp:
+        out = Path(tmp) / "snapshot.json"
+        _exec([str(exe), "import", str(grammar), "--out", str(out)], out)
+        return representatives_of(json.loads(out.read_text(encoding="utf-8")))
+
+
+def representatives_of(snapshot: dict) -> Dict[str, str]:
+    """PanGloss's ``MsaMerge::representative_of`` (FieldWorks' ``HCLoader.RepresentativeMSA``):
+    the entry's first MSA that equals this one (or is it) and that a sense uses."""
+    if not snapshot["morphology"]["parserParameters"].get("mergeMsas", True):  # omitted when true
+        return {}
+    lexicon = snapshot["lexicon"]
+    equal_to = {e["msa"]: e["equalTo"] for e in lexicon["msaEquality"]}
+    out: Dict[str, str] = {}
+    for entry in lexicon["entries"]:
+        in_use = {s.get("msa") for s in entry["senses"]}
+        guids = [m["guid"] for m in entry["msas"]]
+        for guid in guids:
+            same = {guid, *equal_to.get(guid, ())}
+            rep = next((g for g in guids if g in same and g in in_use), guid)
+            if rep != guid:
+                out[guid] = rep
+    return out
+
+
+def _exec(cmd: Sequence[str], *outputs: Path) -> None:
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0 or not all(p.is_file() for p in outputs):
+        tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-5:]
+        raise PanglossError(f"pangloss {cmd[1]} failed (exit {proc.returncode}): " + " | ".join(tail))

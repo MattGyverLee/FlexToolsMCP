@@ -68,7 +68,8 @@ small and the baseline carries the rest:
   unchanged baseline always passes.
 * **Todo** (`<gold>.todo.tsv`): approved readings the grammar does not produce,
   and `must-not-parse` words that parse. These are current failures (cycle step 1),
-  not regressions.
+  not regressions. Words whose baseline result is missing or indeterminate (cap or
+  timeout) also land here: nothing was confirmed either way.
 * **Everything else** is guarded by the baseline diff: a loss is a `review`.
   After you decide a loss was intended (say, a wrong parse removed), `accept`
   moves the baseline forward, so the frozen set tracks reviewed decisions.
@@ -76,8 +77,10 @@ small and the baseline carries the rest:
   ones included): only for refactors that must not change anything.
 
 TSV: `word<TAB>must-parse|must-not-parse[<TAB>pinned reading...]`. A reading is
-`entry:msa+entry:msa...` (guids); an approved analysis with no MSA link pins as
-`entry:*` (any MSA). Analyses with no morph bundles cannot be pinned and are skipped.
+`entry:msa[:inflType]+...` (guids); an approved analysis with no MSA link pins as
+`entry:*` (any MSA), or `entry:*:inflType` if it names an inflection type. MSAs the
+parser merges are pinned as the one it reports (read from `pangloss import`).
+Analyses with no morph bundles cannot be pinned and are skipped.
 
 Words are NFD (FieldWorks' storage form) and keep their case.
 
@@ -99,10 +102,11 @@ Timing observed: HermitCrab 3.9.6 ~39 ms/word; PanGloss ~1 ms/word.
 
 * `check` parses a frozen copy of the grammar file (FLEx may rewrite it
   mid-run); it sees only what FLEx has saved to disk. `--no-snapshot` skips the copy.
-* `--without` with a grammar file that changed since the baseline is refused
-  (the verdict would mix that change with the what-if); re-run `baseline` or pass
+* `--without` with a grammar that is not the baseline's file, or that changed since
+  the baseline, is refused (the verdict would mix that change with the what-if); re-run `baseline` or pass
   `--allow-drift`. A plain `check` of a changed file is the normal flow and just
-  records `grammar_changed_since_baseline`. `accept` cannot adopt a `--without` run.
+  records `grammar_changed_since_baseline`. `accept` cannot adopt a `--without` run, or a
+  candidate checked before the baseline was last replaced.
 * Baselines live under `~/.flextoolsmcp/regress/<name>/` (`--store` to move).
 * `--without` takes entry, allomorph, phonological-rule, compound-rule,
   affix-template or ad hoc co-occurrence-rule guids. "Add or change" edits need

@@ -15,7 +15,7 @@ _DEFINITE_STATUSES = {"ok", "SKIPPED"}
 @dataclass(frozen=True)
 class WordResult:
     status: str
-    readings: Tuple[str, ...]  # sorted reading signatures ("entry:msa+entry:msa...")
+    readings: Tuple[str, ...]  # sorted reading signatures ("entry:msa[:inflType]+...")
     indeterminate: bool = False
 
     @property

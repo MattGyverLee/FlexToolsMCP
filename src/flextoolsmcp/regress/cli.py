@@ -20,6 +20,7 @@ import json
 import shutil
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 from typing import List, Optional, Sequence
 
@@ -91,7 +92,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--gold", type=Path)
     p.add_argument("--strict", action="store_true", help="treat 'review' (lost parses) as a failure")
     p.add_argument("--allow-drift", action="store_true",
-                   help="allow --without when the grammar file changed since the baseline")
+                   help="allow --without when the grammar differs from the baseline's")
     p.add_argument("--max-examples", type=int, default=20)
     p.add_argument("--no-snapshot", action="store_true")
     p.add_argument("--word-timeout-ms", type=int, default=pangloss.DEFAULT_WORD_TIMEOUT_MS)
@@ -112,13 +113,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             words = set(_read_words(a.words))
             if a.gold:
                 words |= {e.word for e in gold.load(a.gold)}
-            approved = {} if a.no_approved else corpus.human_approved(a.grammar)
+            meta = {**_meta(a.grammar, ()), "baseline_id": uuid.uuid4().hex}
+            approved = {} if a.no_approved else corpus.human_approved(
+                a.grammar, pangloss.msa_representatives(pangloss.require(), a.grammar))
             words |= set(approved)
             ordered = sorted(words)
             res = _run(a.grammar, ordered, (), not a.no_snapshot, a.word_timeout_ms)
             root.mkdir(parents=True, exist_ok=True)
             (root / "words.txt").write_text("\n".join(ordered) + "\n", encoding="utf-8")
-            results.save(root / "baseline.json", res, _meta(a.grammar, ()))
+            results.save(root / "baseline.json", res, meta)
             (root / "approved.json").write_text(
                 json.dumps({w: sorted(r) for w, r in approved.items()}, ensure_ascii=False), encoding="utf-8")
             print(json.dumps({"name": a.name, "words": len(res), "approved_words": len(approved),
@@ -131,7 +134,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if cmeta["without"]:
                 raise ValueError("the last check was a --without what-if: no grammar file to adopt. "
                                  "Apply the change, then run `baseline`.")
-            results.save(root / "baseline.json", cand, cmeta)
+            _, meta = results.load(root / "baseline.json")
+            if cmeta.get("baseline_id") != meta.get("baseline_id"):
+                raise ValueError("the baseline was replaced after the last check, so that candidate no longer "
+                                 "matches its word list. Run `check` again, then `accept`.")
+            results.save(root / "baseline.json", cand, {**cmeta, "baseline_id": uuid.uuid4().hex})
             print(json.dumps({"accepted": a.name, "words": len(cand)}))
             return 0
 
@@ -160,17 +167,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # check
         without = [g for chunk in a.without for g in chunk.split(",") if g]
         grammar = a.grammar or Path(meta["grammar"])
-        changed = (not a.grammar and grammar.is_file() and
-                   (grammar.stat().st_size, grammar.stat().st_mtime) != (meta["grammar_size"], meta["grammar_mtime"]))
+        cmeta = {**_meta(grammar, without), "baseline_id": meta.get("baseline_id")}
+        changed = any(cmeta[k] != meta[k] for k in ("grammar", "grammar_size", "grammar_mtime"))
         if changed and without and not a.allow_drift:
-            raise ValueError("the grammar file changed since the baseline, so --without would mix that change "
-                             "with the what-if. Re-run `baseline`, or pass --allow-drift.")
+            raise ValueError("the grammar is not the file the baseline was made from, or it changed since the "
+                             "baseline, so --without would mix that change with the what-if. "
+                             "Re-run `baseline`, or pass --allow-drift.")
         entries = gold.load(a.gold) if a.gold else []
         words = sorted(set(_read_words(root / "words.txt")) | {e.word for e in entries})
         cand = _run(grammar, words, without, not a.no_snapshot, a.word_timeout_ms)
         verdict = diff.compare(base, cand, entries, strict=a.strict, max_examples=a.max_examples)
         full = verdict.pop("_full")
-        cmeta = _meta(grammar, without)
         results.save(root / "last-candidate.json", cand, cmeta)
         verdict["candidate"] = {**cmeta, "grammar_changed_since_baseline": changed}
         (root / "last-check.json").write_text(

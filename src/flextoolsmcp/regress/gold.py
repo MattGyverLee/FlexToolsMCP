@@ -6,8 +6,8 @@ TSV, one word per line, ``#`` comments allowed::
 
 Each extra column pins one reading signature that must stay among the word's
 readings (the "preferred parse"); ``entry:*`` in a pin accepts any MSA of that
-entry. ``seed-gold`` writes the human-approved analyses (the Test Bed
-equivalent); add ``must-not-parse`` lines by hand.
+entry, and ``entry:*:inflType`` any MSA with that inflection type.
+``seed-gold`` writes the human-approved analyses (the Test Bed equivalent); add ``must-not-parse`` lines by hand.
 """
 
 from __future__ import annotations
@@ -43,10 +43,19 @@ def load(path: Path) -> List[GoldEntry]:
     return entries
 
 
+def _morph_matches(pin: str, morph: str) -> bool:
+    if pin == morph:
+        return True
+    entry, msa, *infl = pin.split(":")
+    m_entry, _, *m_infl = morph.split(":")
+    return msa == "*" and entry == m_entry and (not infl or infl == m_infl)
+
+
 def matches(pin: str, reading: str) -> bool:
-    """Does ``reading`` satisfy ``pin``? A pin segment ``entry:*`` accepts any MSA of that entry."""
+    """Does ``reading`` satisfy ``pin``? ``entry:*`` accepts any MSA of that entry;
+    ``entry:*:inflType`` also requires the inflection type."""
     ps, rs = pin.split("+"), reading.split("+")
-    return len(ps) == len(rs) and all(p == r or (p.endswith(":*") and r.startswith(p[:-1])) for p, r in zip(ps, rs, strict=True))
+    return len(ps) == len(rs) and all(_morph_matches(p, r) for p, r in zip(ps, rs, strict=True))
 
 
 def has_reading(pin: str, readings: Iterable[str]) -> bool:
@@ -62,12 +71,13 @@ def from_approved(
     regression guard (gold). One it does not produce is a current failure, a fix
     target rather than a regression, so it goes to ``todo`` and never into gold.
     ``must_not_parse`` words (never ones with an approved analysis) follow the same
-    rule: guarded if the baseline already rejects them, otherwise a todo.
+    rule: guarded if the baseline already rejects them, otherwise a todo. A missing or
+    indeterminate (capped, timed out) result confirms neither, so it is a todo too.
     """
     gold_entries: List[GoldEntry] = []
     todo: List[GoldEntry] = []
     for word in sorted(approved):
-        have = base[word].readings if word in base else ()
+        have = base[word].readings if word in base and base[word].parsed else ()
         keep = tuple(sorted(p for p in approved[word] if has_reading(p, have)))
         miss = tuple(sorted(p for p in approved[word] if not has_reading(p, have)))
         if keep:
@@ -77,7 +87,8 @@ def from_approved(
     for w in sorted(set(must_not_parse) - set(approved)):
         # Only guard what the baseline already gets right; a "must not parse" word that
         # parses today is an over-generation to fix, so it is a todo, not a gold line.
-        (todo if w in base and base[w].parsed else gold_entries).append(GoldEntry(w, MUST_NOT_PARSE))
+        rejected = w in base and not base[w].indeterminate and not base[w].parsed
+        (gold_entries if rejected else todo).append(GoldEntry(w, MUST_NOT_PARSE))
     return gold_entries, todo
 
 

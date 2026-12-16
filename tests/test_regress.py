@@ -139,6 +139,14 @@ def test_corpus_words_vernacular_only_case_kept_unique(tmp_path):
     assert "English" not in corpus.words(f)
 
 
+def test_corpus_joins_a_word_split_by_formatting(tmp_path):
+    f = tmp_path / "p.fwdata"
+    runs = ('<Run ws="sw">walk</Run><Run ws="sw" italic="invert">ing</Run>'
+            '<Run ws="en">x</Run><Run ws="sw">ed</Run>')
+    f.write_text(FWDATA.replace('<Run ws="sw">Kitabu WATOTO</Run>', runs), encoding="utf-8")
+    assert corpus.words(f, "beta") == ["ed", "walking"]  # another writing system still separates words
+
+
 def test_corpus_requires_vernacular_ws(tmp_path):
     f = tmp_path / "p.fwdata"
     f.write_text("<languageproject></languageproject>", encoding="utf-8")
@@ -146,7 +154,8 @@ def test_corpus_requires_vernacular_ws(tmp_path):
         corpus.words(f)
 
 
-def test_fetch_verifies_sha256(tmp_path):
+def test_fetch_verifies_sha256(tmp_path, monkeypatch):
+    monkeypatch.delenv(pangloss.ENV_VAR, raising=False)
     payload = tmp_path / "asset.bin"
     payload.write_bytes(b"not really pangloss")
     url = payload.as_uri()
@@ -224,6 +233,14 @@ def test_from_approved_guards_only_what_baseline_already_gets_right():
     assert diff.compare(base, dict(base), entries)["verdict"] == "pass"
 
 
+def test_from_approved_keeps_unconfirmed_results_out_of_gold():
+    capped = R(A, status="TIMEOUT", indet=True)  # a capped parse can still carry the approved reading
+    base = {"capped": capped, "capped_no": R(status="TIMEOUT", indet=True), "skipped": R(status="SKIPPED")}
+    entries, todo = gold.from_approved(base, {"capped": {A}, "missing": {A}}, ["capped_no", "missing_no", "skipped"])
+    assert entries == [gold.GoldEntry("skipped", gold.MUST_NOT_PARSE)]
+    assert [e.word for e in todo] == ["capped", "missing", "capped_no", "missing_no"]
+
+
 def test_tokenizer_keeps_combining_marks_and_normalizes_nfd():
     import unicodedata
     turkish = unicodedata.normalize("NFC", "İstanbul'da \u0131\u015f\u0131k")
@@ -258,7 +275,58 @@ def test_human_approved_uses_human_agent_only_and_wildcards_missing_msa(tmp_path
     f = tmp_path / "p.fwdata"
     f.write_text(APPROVED_FWDATA, encoding="utf-8")
     # w1: human-approved, second bundle has no MSA -> entry:*.  w2: only a parser approval, or no bundles -> absent.
-    assert corpus.human_approved(f) == {"watoto": {"E1:M1+E2:*"}}
+    assert corpus.human_approved(f, {}) == {"watoto": {"E1:M1+E2:*"}}
+    f.write_text(APPROVED_FWDATA.replace('"True"', '"true"'), encoding="utf-8")  # projects store either case
+    assert corpus.human_approved(f, {}) == {"watoto": {"E1:M1+E2:*"}}
+
+
+def test_human_approved_pins_match_the_engine_signature(tmp_path):
+    """Inflection types are kept (also on a missing MSA) and merged MSAs become their representative."""
+    f = tmp_path / "p.fwdata"
+    infl = '<InflType><objsur guid="T" t="r"/></InflType></rt>'
+    xml = APPROVED_FWDATA.replace('<Msa><objsur guid="M1" t="r"/></Msa></rt>',
+                                  '<Msa><objsur guid="M2" t="r"/></Msa>' + infl)
+    f.write_text(xml.replace('<objsur guid="f2" t="r"/></Morph></rt>', '<objsur guid="f2" t="r"/></Morph>' + infl),
+                 encoding="utf-8")
+    approved = corpus.human_approved(f, {"M2": "M1"})
+    assert approved == {"watoto": {"E1:M1:T+E2:*:T"}}
+    entries, todo = gold.from_approved({"watoto": R("E1:M1:T+E2:M9:T")}, approved)
+    assert [e.word for e in entries] == ["watoto"] and not todo
+    assert not gold.matches("E1:M1:T+E2:*:T", "E1:M1:T+E2:M9:U")
+
+
+def _snapshot(**params):
+    # The shape `pangloss import` v0.41.0 writes (pg-snapshot lexicon.rs / morphology.rs).
+    return {"morphology": {"parserParameters": params}, "lexicon": {
+        "entries": [{"guid": "E", "msas": [{"kind": "stem", "guid": g} for g in ("M0", "M1", "M2", "M3")],
+                     "senses": [{"guid": "s1", "msa": "M1"}, {"guid": "s2", "msa": "M2"}, {"guid": "s3"}]}],
+        "msaEquality": [{"msa": "M0", "equalTo": ["M1", "M2"]}, {"msa": "M1", "equalTo": ["M0", "M2"]},
+                        {"msa": "M2", "equalTo": ["M0", "M1"]}]}}
+
+
+def test_msa_representative_is_the_first_equal_msa_a_sense_uses():
+    # M0 comes first but no sense uses it; M3 equals nothing and stays itself.
+    assert pangloss.representatives_of(_snapshot()) == {"M0": "M1", "M2": "M1"}
+    assert pangloss.representatives_of(_snapshot(mergeMsas=False)) == {}
+
+
+def test_baseline_seeds_gold_for_a_merged_msa_approval(tmp_path, monkeypatch):
+    f = tmp_path / "p.fwdata"
+    f.write_text(APPROVED_FWDATA.replace('guid="M1"', 'guid="M2"'), encoding="utf-8")
+    words = tmp_path / "w.txt"
+    words.write_text("watoto\n", encoding="utf-8")
+
+    def fake_exec(cmd, *outputs):
+        assert cmd[1] == "import"
+        outputs[0].write_text(json.dumps(_snapshot()), encoding="utf-8")
+
+    monkeypatch.setattr(pangloss, "require", lambda root=None: tmp_path / "pangloss")
+    monkeypatch.setattr(pangloss, "_exec", fake_exec)
+    monkeypatch.setattr(cli, "_run", lambda grammar, ws, *_: {w: R("E1:M1+E2:M9") for w in ws})
+    base = ["--store", str(tmp_path / "s")]
+    assert cli.main(base + ["baseline", "--name", "n", "--grammar", str(f), "--words", str(words)]) == 0
+    assert cli.main(base + ["seed-gold", "--name", "n", "--out", str(tmp_path / "g.tsv")]) == 0
+    assert gold.load(tmp_path / "g.tsv") == [gold.GoldEntry("watoto", gold.MUST_PARSE, ("E1:M1+E2:*",))]
 
 
 def _cli_env(tmp_path, monkeypatch, behaviour):
@@ -289,11 +357,27 @@ def test_accept_refuses_a_without_whatif(tmp_path, monkeypatch, capsys):
     assert cli.main(base + ["accept", "--name", "n"]) == 2 and "what-if" in capsys.readouterr().err
 
 
+def test_accept_refuses_a_candidate_from_a_replaced_baseline(tmp_path, monkeypatch, capsys):
+    base, g = _cli_env(tmp_path, monkeypatch, lambda w, wo: R(A))
+    assert cli.main(base + ["check", "--name", "n"]) == 0
+    words = tmp_path / "w2.txt"
+    words.write_text("c\n", encoding="utf-8")
+    assert cli.main(base + ["baseline", "--name", "n", "--grammar", str(g), "--words", str(words),
+                            "--no-approved"]) == 0
+    assert cli.main(base + ["accept", "--name", "n"]) == 2 and "replaced" in capsys.readouterr().err
+    assert set(results.load(tmp_path / "s" / "n" / "baseline.json")[0]) == {"c"}
+    assert cli.main(base + ["check", "--name", "n"]) == 0 and cli.main(base + ["accept", "--name", "n"]) == 0
+
+
 def test_without_refuses_when_grammar_drifted_unless_allowed(tmp_path, monkeypatch, capsys):
     base, g = _cli_env(tmp_path, monkeypatch, lambda w, wo: R(A))
     g.write_text("changed after the baseline", encoding="utf-8")
     assert cli.main(base + ["check", "--name", "n", "--without", "guid1"]) == 2
     assert "changed since the baseline" in capsys.readouterr().err
+    other = tmp_path / "other.fwdata"
+    other.write_text("x", encoding="utf-8")
+    for explicit in (g, other):  # naming the edited file, or a different one, is drift too
+        assert cli.main(base + ["check", "--name", "n", "--grammar", str(explicit), "--without", "guid1"]) == 2
     assert cli.main(base + ["check", "--name", "n", "--without", "guid1", "--allow-drift"]) == 0
     assert cli.main(base + ["check", "--name", "n"]) == 0  # plain check of a changed file is the normal flow
     saved = json.loads((tmp_path / "s" / "n" / "last-check.json").read_text(encoding="utf-8"))

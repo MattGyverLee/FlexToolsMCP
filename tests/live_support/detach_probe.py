@@ -1895,6 +1895,12 @@ async def c6_core(change="break"):
                 fil = (lg.get("content") or {}).get("filing") or {}
                 res["filing"] = {k: fil.get(k) for k in ("state", "persisted", "counts", "error", "refusal")}
                 res["filed_words_n"] = len(fil.get("filed_words") or [])
+                stc = await L.status(confirm["run_id"])
+                res["caller_view_status"] = json.dumps(stc, default=str)[:1500]
+                res["status_error_code"] = stc.get("error_code")
+                res["status_stage"] = stc.get("stage")
+                res["pem_in_status"] = "parser_engine_mismatch" in json.dumps(stc, default=str)
+                res["pem_in_log"] = "parser_engine_mismatch" in json.dumps(lg, default=str)
                 res["caller_view_confirm"] = json.dumps(confirm, default=str)[:700]
                 res["caller_view_filing"] = json.dumps(fil, default=str)[:900]
                 res["caller_view_log_top"] = {k: (str(v)[:200]) for k, v in lg.items() if k != "content"}
@@ -2503,7 +2509,7 @@ def run_t1():
     outs = [_run_async(c6_core("parser")) for _ in range(3)]
     for o in outs:
         o["_refused"] = ((o.get("filing") or {}).get("state") in ("refused_midrun", "refused")
-                         and "parser_engine_mismatch" in json.dumps(o, default=str)
+                         and (o.get("pem_in_status") or o.get("pem_in_log"))
                          and not o.get("words_with_new_analyses") and o.get("claim_after_filing") == "None")
     add("T1 active parser switched to XAmple mid-batch, then confirmed filing: refused parser_engine_mismatch, 0 analyses, claim released",
         "refused; no analyses; claim None", json.dumps(outs, default=str), all(o["_refused"] for o in outs), "3")

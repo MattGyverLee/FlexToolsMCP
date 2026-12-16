@@ -565,8 +565,8 @@ def _no_jargon(text):
 def test_turn_refusal_is_plain_and_names_what_the_other_request_is():
     exc = pt.ProjectBusy(reason=pq.REASON_PROJECT_TURN, waited_seconds=60.2, ahead=1,
                          holder={"kind": "run_module"}, project="X")
-    assert exc.message == ("Project 'X' is being used by another request (a script). "
-                           "Waited 60 s. Nothing was run and nothing was changed. "
+    assert exc.message == ("Project 'X' is being used by a script. I waited 60 seconds. "
+                           "Your script did not run and nothing in the project was changed. "
                            "Try again in a minute.")
     _no_jargon(_all_text(exc))
     assert "queue_timeout_seconds (at most 3600)" in exc.detail["next_steps"][2]
@@ -575,12 +575,26 @@ def test_turn_refusal_is_plain_and_names_what_the_other_request_is():
 
 
 @pytest.mark.parametrize("kind,words", [
-    ("grammar_scan", "a grammar check"), ("parse", "a parse run"),
+    ("grammar_scan", "a grammar check"), ("parse", "a parse run, which can take a long time"),
     ("filing", "a run that files parse results")])
 def test_the_other_kinds_read_plainly(kind, words):
     exc = pt.ProjectBusy(reason=pq.REASON_PROJECT_TURN, waited_seconds=1, holder={"kind": kind},
                          project="X")
-    assert "({})".format(words) in exc.message
+    assert "used by {}.".format(words) in exc.message
+    assert ("Try again in a minute" in exc.message) == (kind != "parse")
+
+
+@pytest.mark.parametrize("caller,said,not_said", [
+    ("grammar_scan", "Your grammar check did not run", "Your script"),
+    ("parse", "Your parse did not start", "Your script"),
+])
+def test_the_refusal_never_says_your_script_to_another_caller(caller, said, not_said):
+    exc = pt.ProjectBusy(reason=pq.REASON_PROJECT_TURN, waited_seconds=1,
+                         holder={"kind": "parse"}, project="X", caller=caller)
+    text = _all_text(exc)
+    assert said in exc.message and not_said not in text
+    assert "queue_timeout_seconds" not in text and "Try again in a minute" not in text
+    assert exc.detail["next_steps"][0].startswith("1. A parse run is using this project.")
 
 
 def _mutex_busy(monkeypatch, project="X", mutex="X_Mutex", live=None):
@@ -591,7 +605,8 @@ def _mutex_busy(monkeypatch, project="X", mutex="X_Mutex", live=None):
 
 def test_a_project_mutex_held_by_fieldworks_says_so(monkeypatch):
     exc = _mutex_busy(monkeypatch, live={"name": "FieldWorks", "pid": 1, "fieldworks": True})
-    assert exc.message.startswith("Project 'X' is open in FieldWorks. Close it there, or work on a copy.")
+    assert exc.message.startswith("Project 'X' is open in FieldWorks and is busy right now")
+    assert "close the project in FieldWorks" in exc.detail["next_steps"][0]
     _no_jargon(_all_text(exc))
     assert exc.detail["mutex"] == "X_Mutex"  # the technical name stays in the detail
 
@@ -615,6 +630,7 @@ def test_the_machine_wide_mutex_never_says_this_project_is_open(monkeypatch):
                       live={"name": "FieldWorks", "pid": 1, "fieldworks": True})
     text = _all_text(exc)
     assert "opening or closing a FieldWorks project" in text and "Try again in a minute" in text
+    assert "holds FieldWorks' shared writing-system lock" in text
     assert "is open in" not in text and "Project 'X'" not in text
     _no_jargon(text)
 
@@ -622,7 +638,7 @@ def test_the_machine_wide_mutex_never_says_this_project_is_open(monkeypatch):
 def test_progress_text_is_plain():
     assert pt._queued_message({"reason": pq.REASON_PROJECT_TURN, "ahead": 1,
                                "holder": {"kind": "parse"}}, "X") == (
-        "Waiting for another request to finish with project X (1 ahead)")
+        "Waiting for another script or parse run to finish with project X (1 ahead of you)")
     for info in ({"reason": pq.REASON_LCM_MUTEX, "mutex": "X_Mutex"},
                  {"reason": pq.REASON_LCM_MUTEX, "mutex": pq.MACHINE_WS_MUTEX}):
         _no_jargon(pt._queued_message(info, "X"))

@@ -452,7 +452,7 @@ class WorkerTurn:
             reason=last.get("reason") or pq.REASON_PROJECT_TURN, waited_seconds=limit,
             ahead=int(last.get("ahead") or 0), holder=last.get("holder"),
             max_wait_seconds=limit, mutex=last.get("mutex"), mutex_state=last.get("state"),
-            blockers=last.get("blockers"), project=self.project_name,
+            blockers=last.get("blockers"), project=self.project_name, caller="parse",
         )
         try:
             self._emit({

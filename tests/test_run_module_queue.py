@@ -194,8 +194,8 @@ def assert_nothing_ran(runner, backup, payload):
     assert payload["error_code"] == "project_busy"
     no_writes_committed(payload)
     assert "next_steps" in payload and payload["retryable"] is True
-    assert "nothing was changed" in payload["message"].lower()
-    assert "nothing was run" in payload["message"].lower()
+    assert "nothing in the project was changed" in payload["message"].lower()
+    assert "did not run" in payload["message"].lower()
     assert runner.calls == 0 and backup.calls == 0
 
 

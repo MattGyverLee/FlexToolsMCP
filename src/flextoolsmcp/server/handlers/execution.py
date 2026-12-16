@@ -4714,7 +4714,6 @@ MODULE_CODE = {code}
                 live_peer=_live_fw_peer,
                 perform=perform_pre_write_backup,
             )
-        _runner_may_have_launched = True
         if _backup_result is not None:
             _bk_logger = get_operations_logger()
             if _backup_result.get("created"):
@@ -4738,6 +4737,9 @@ MODULE_CODE = {code}
                 write_lock = get_project_write_lock(project_name)
                 async with write_lock:
                     async with progress_heartbeat("run_module"):
+                        # Set only now, inside the scope, right before the
+                        # launch: nothing earlier can have started a runner.
+                        _runner_may_have_launched = True
                         result = await run_script_async(
                             temp_script_path,
                             timeout_seconds=timeout_seconds
@@ -4745,6 +4747,7 @@ MODULE_CODE = {code}
             else:
                 # No lock needed: read-only or metadata-only operations
                 async with progress_heartbeat("run_module"):
+                    _runner_may_have_launched = True
                     result = await run_script_async(
                         temp_script_path,
                         timeout_seconds=timeout_seconds

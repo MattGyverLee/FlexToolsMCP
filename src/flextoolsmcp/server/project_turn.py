@@ -122,6 +122,29 @@ _PARSE_HINT = (
     "flextools_parse_cancel stops it."
 )
 
+#: What did not happen, by who asked. Never "your script" to a parse or a grammar check.
+_DID_NOT = {
+    "run_module": "Your script did not run and nothing in the project was changed.",
+    "grammar_scan": "Your grammar check did not run and nothing in the project was changed.",
+    "parse": "Your parse did not start and nothing in the project was changed.",
+    "filing": "Filing the parse results did not run and nothing in the project was changed.",
+}
+_DID_NOT_DEFAULT = "Nothing was run and nothing in the project was changed."
+
+#: Callers that can usefully be told "try again in a minute" (a parse run can hold for hours).
+_RETRY_SOON = ("run_module", "grammar_scan", "filing")
+
+#: Callers that choose the wait themselves (only run_module has queue_timeout_seconds).
+_CAN_RAISE_WAIT = ("run_module",)
+
+
+def _did_not(caller: str) -> str:
+    return _DID_NOT.get(caller, _DID_NOT_DEFAULT)
+
+
+def _retry_soon(caller: str, holder: Optional[Dict[str, Any]]) -> bool:
+    return caller in _RETRY_SOON and (holder or {}).get("kind") != "parse"
+
 
 def _kind_words(holder: Optional[Dict[str, Any]]) -> str:
     kind = (holder or {}).get("kind")
@@ -160,10 +183,14 @@ def _mutex_story(project: str, mutex: Optional[str]) -> Dict[str, Any]:
 def _mutex_sentence(project: str, story: Dict[str, Any]) -> str:
     kind, who = story["kind"], story["who"]
     if kind == "machine":
-        return "A program on this computer is opening or closing a FieldWorks project."
+        return ("A program on this computer holds FieldWorks' shared writing-system lock, "
+                "which it takes while opening or closing a FieldWorks project.")
+    # The project's own lock is busy. The lock FILE names who has the project
+    # open, which need not be who holds the lock: it can be a script or a
+    # parse run of ours.
     if kind == "fieldworks":
-        return "Project '{}' is open in FieldWorks. Close it there, or work on a copy.".format(
-            project)
+        return ("Project '{}' is open in FieldWorks and is busy right now; it may be "
+                "FieldWorks, or a script or parse run working on it.".format(project))
     if kind == "named":
         return "Project '{}' is in use by {} (process {}).".format(
             project, who["name"], who["pid"])
@@ -172,38 +199,43 @@ def _mutex_sentence(project: str, story: Dict[str, Any]) -> str:
 
 
 def _next_steps(reason: str, holder: Optional[Dict[str, Any]],
-                story: Optional[Dict[str, Any]] = None) -> List[str]:
+                story: Optional[Dict[str, Any]] = None, caller: str = "run_module",
+                ) -> List[str]:
+    did_not = _did_not(caller)
+    again = "try again" if caller in _RETRY_SOON else "start it again"
+    longer = ["3. " + _WAIT_LONGER] if caller in _CAN_RAISE_WAIT else []
     if reason == pq.REASON_LCM_MUTEX:
         kind = (story or {}).get("kind", "unnamed")
         if kind == "machine":
-            first = ("1. A program on this computer is opening or closing a FieldWorks "
-                     "project. Nothing was run and nothing was changed. Try again in a minute.")
+            first = ("1. A program on this computer is holding FieldWorks' writing-system lock. "
+                     "{} If it stays busy, close any FieldWorks project that is starting or "
+                     "stuck, then {}.".format(did_not, again))
         elif kind == "fieldworks":
-            first = ("1. Close the project in FieldWorks, or work on a copy of it, then try "
-                     "again. Nothing was run and nothing was changed.")
+            first = ("1. If nothing else of yours is running on it, close the project in "
+                     "FieldWorks or work on a copy of it, then {}. {}".format(again, did_not))
         elif kind == "named":
-            first = ("1. Wait for {} to finish with the project, or close it, then try "
-                     "again. Nothing was run and nothing was changed.".format(
-                         story["who"]["name"]))
+            first = ("1. Wait for {} to finish with the project, or close it, then {}. "
+                     "{}".format(story["who"]["name"], again, did_not))
         else:
             first = ("1. Close the project in FieldWorks or FLExTools, or wait for the other "
-                     "program or AI session to finish, then try again. Nothing was run and "
-                     "nothing was changed.")
-        return [first, "2. " + _PARSE_HINT, "3. " + _WAIT_LONGER]
+                     "program or AI session to finish, then {}. {}".format(again, did_not))
+        return [first, "2. " + _PARSE_HINT] + longer
     if reason == "queue_error":
         return [
-            "1. Nothing was run and nothing was changed. Try again.",
+            "1. {} {}.".format(did_not, "Try again" if caller in _RETRY_SOON else "Start it again"),
             "2. If it keeps failing, check that the queue folder is writable "
             "(FLEXTOOLSMCP_QUEUE_DIR) and restart this MCP server.",
         ]
-    what = _kind_words(holder)
-    who = " ({})".format(what) if what else ""
+    if (holder or {}).get("kind") == "parse":
+        first = ("1. A parse run is using this project. flextools_parse_status shows it; "
+                 "flextools_parse_cancel stops it. {}".format(did_not))
+        return [first] + longer
+    what = _kind_words(holder) or "another script or parse run"
+    retry = " Try again in a minute." if _retry_soon(caller, holder) else ""
     return [
-        "1. Another request{} is using this project. Nothing was run and nothing was "
-        "changed. Try again in a minute.".format(who),
+        "1. {} is using this project. {}{}".format(what[0].upper() + what[1:], did_not, retry),
         "2. " + _PARSE_HINT,
-        "3. " + _WAIT_LONGER,
-    ]
+    ] + longer
 
 
 class TurnReleasedError(RuntimeError):
@@ -225,25 +257,27 @@ class ProjectBusy(Exception):
                  mutex: Optional[str] = None, mutex_state: Optional[str] = None,
                  blockers: Optional[List[str]] = None,
                  warnings: Optional[List[str]] = None, project: str = "",
-                 error: Optional[str] = None):
+                 error: Optional[str] = None, caller: str = "run_module"):
         self.reason = reason
         story = _mutex_story(project, mutex) if reason == pq.REASON_LCM_MUTEX else None
-        tail = " Waited {:.0f} s. Nothing was run and nothing was changed.".format(waited_seconds)
+        tail = " I waited {:.0f} seconds. {}".format(waited_seconds, _did_not(caller))
+        retry = " Try again in a minute." if _retry_soon(caller, holder) else ""
         if reason == pq.REASON_LCM_MUTEX:
             self.message = _mutex_sentence(project, story) + tail + (
-                " Try again in a minute." if story["kind"] in ("machine", "named", "unnamed")
-                else "")
+                retry if story["kind"] in ("machine", "named", "unnamed") else "")
         elif reason == "queue_error":
             self.message = (
-                "Project '{}': the access queue failed ({}), so it is unknown whether another "
-                "request is using the project. Nothing was run and nothing was changed."
-            ).format(project, error or "unknown error")
+                "Project '{}': the access queue failed ({}), so it is unknown whether "
+                "something else is using the project. {}"
+            ).format(project, error or "unknown error", _did_not(caller))
         else:
-            what = _kind_words(holder)
-            self.message = (
-                "Project '{}' is being used by another request{}.{} Try again in a minute."
-            ).format(project, " ({})".format(what) if what else "", tail)
-        steps = _next_steps(reason, holder, story)
+            if (holder or {}).get("kind") == "parse":
+                what = "a parse run, which can take a long time"
+            else:
+                what = _kind_words(holder) or "another script or parse run"
+            self.message = "Project '{}' is being used by {}.{}{}".format(
+                project, what, tail, retry)
+        steps = _next_steps(reason, holder, story, caller)
         self.detail: Dict[str, Any] = {
             "error_code": "project_busy",
             "reason": reason,
@@ -397,7 +431,7 @@ def _queued_message(info: Dict[str, Any], project: str = "") -> str:
             return ("Waiting for a program on this computer that is opening or closing a "
                     "FieldWorks project")
         return "Waiting for another program to finish with project {}".format(project)
-    return "Waiting for another request to finish with project {} ({} ahead)".format(
+    return "Waiting for another script or parse run to finish with project {} ({} ahead of you)".format(
         project, info.get("ahead") or 0)
 
 
@@ -444,13 +478,14 @@ async def acquire_project_turn(
         raise ProjectBusy(
             reason=pq.REASON_PROJECT_TURN, waited_seconds=time.monotonic() - start,
             ahead=int(d.get("ahead") or 0), holder=d.get("holder"),
-            max_wait_seconds=max_wait, project=project,
+            max_wait_seconds=max_wait, project=project, caller=kind,
         ) from exc
     except pq.QueueError as exc:
         if write:
             raise ProjectBusy(
                 reason="queue_error", waited_seconds=time.monotonic() - start,
                 max_wait_seconds=max_wait, project=project, error=str(exc),
+                caller=kind,
             ) from exc
         warnings.append(
             "project queue failed ({}); this read goes ahead without waiting for its "
@@ -477,7 +512,7 @@ async def acquire_project_turn(
                 ahead=0, holder=d.get("holder"), max_wait_seconds=max_wait,
                 mutex=d.get("mutex"), mutex_state=d.get("state"),
                 blockers=d.get("blockers"), warnings=warnings + list(d.get("warnings") or []),
-                project=project,
+                project=project, caller=kind,
             ) from exc
         warnings.extend(res.get("warnings") or [])
         for cleared_name in res.get("cleared") or []:

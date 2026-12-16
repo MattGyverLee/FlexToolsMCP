@@ -224,7 +224,7 @@ GOLDEN_FIXTURES: dict[str, dict] = {
     },
     # project-access-queue D5 (#499). Never carries writes_committed.
     "project_busy": {
-        "message": "Project 'Demo' is in use by another request (held by parse) after 60s (1 ahead in line). Nothing was executed.",
+        "message": "Project 'Demo' is being used by another request (a parse run). Waited 60 s. Nothing was run and nothing was changed. Try again in a minute.",
         "reason": "project_turn",
         "holder": {
             "server_pid": 4321,
@@ -242,11 +242,11 @@ GOLDEN_FIXTURES: dict[str, dict] = {
         "blockers": [],
         "warnings": [],
         "retryable": True,
-        "guidance": "1. Another request (parse) holds this project's turn. Nothing was executed and nothing was written. Re-submit the same call in a moment.",
+        "guidance": "1. Another request (a parse run) is using this project. Nothing was run and nothing was changed. Try again in a minute.",
         "next_steps": [
-            "1. Another request (parse) holds this project's turn. Nothing was executed and nothing was written. Re-submit the same call in a moment.",
-            "2. If it is a parse run, flextools_parse_status shows it and flextools_parse_cancel stops it.",
-            "3. Raise queue_timeout_seconds (up to 3600) to wait longer.",
+            "1. Another request (a parse run) is using this project. Nothing was run and nothing was changed. Try again in a minute.",
+            "2. If a parse run is using the project, flextools_parse_status shows it and flextools_parse_cancel stops it.",
+            "3. To wait longer, raise queue_timeout_seconds (at most 3600).",
         ],
     },
     "project_drive_unavailable": {

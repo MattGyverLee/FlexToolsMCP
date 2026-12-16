@@ -543,3 +543,94 @@ def test_write_opened_marker_is_atomic_and_never_raises(tmp_path, monkeypatch):
     monkeypatch.delenv(sh.ENV_OPENED_MARKER, raising=False)
     assert pt.write_opened_marker("detached") is False
     assert pt.write_opened_marker("x", str(tmp_path / "nope" / "m")) is False
+
+
+# ---------------------------------------------------------------------------
+# T099: wording for a linguist; the technical names stay in the detail fields
+# ---------------------------------------------------------------------------
+
+JARGON = ("turn", "LCM mutex", "ahead in line", "held by")
+
+
+def _all_text(exc):
+    return " ".join([exc.message] + list(exc.detail["next_steps"]) + [exc.detail["guidance"]])
+
+
+def _no_jargon(text):
+    low = text.lower()
+    for word in JARGON:
+        assert word.lower() not in low, (word, text)
+
+
+def test_turn_refusal_is_plain_and_names_what_the_other_request_is():
+    exc = pt.ProjectBusy(reason=pq.REASON_PROJECT_TURN, waited_seconds=60.2, ahead=1,
+                         holder={"kind": "run_module"}, project="X")
+    assert exc.message == ("Project 'X' is being used by another request (a script). "
+                           "Waited 60 s. Nothing was run and nothing was changed. "
+                           "Try again in a minute.")
+    _no_jargon(_all_text(exc))
+    assert "queue_timeout_seconds (at most 3600)" in exc.detail["next_steps"][2]
+    assert "flextools_parse_status" in exc.detail["next_steps"][1]
+    assert exc.detail["holder"]["kind"] == "run_module" and exc.detail["ahead"] == 1
+
+
+@pytest.mark.parametrize("kind,words", [
+    ("grammar_scan", "a grammar check"), ("parse", "a parse run"),
+    ("filing", "a run that files parse results")])
+def test_the_other_kinds_read_plainly(kind, words):
+    exc = pt.ProjectBusy(reason=pq.REASON_PROJECT_TURN, waited_seconds=1, holder={"kind": kind},
+                         project="X")
+    assert "({})".format(words) in exc.message
+
+
+def _mutex_busy(monkeypatch, project="X", mutex="X_Mutex", live=None):
+    monkeypatch.setattr(pt, "_live_lock_holder", lambda name: live)
+    return pt.ProjectBusy(reason=pq.REASON_LCM_MUTEX, waited_seconds=60, mutex=mutex,
+                          mutex_state="busy", project=project)
+
+
+def test_a_project_mutex_held_by_fieldworks_says_so(monkeypatch):
+    exc = _mutex_busy(monkeypatch, live={"name": "FieldWorks", "pid": 1, "fieldworks": True})
+    assert exc.message.startswith("Project 'X' is open in FieldWorks. Close it there, or work on a copy.")
+    _no_jargon(_all_text(exc))
+    assert exc.detail["mutex"] == "X_Mutex"  # the technical name stays in the detail
+
+
+def test_a_project_mutex_held_by_another_named_program_names_it(monkeypatch):
+    exc = _mutex_busy(monkeypatch, live={"name": "python", "pid": 77, "fieldworks": False})
+    assert "in use by python (process 77)" in exc.message
+    assert "wait" in exc.message.lower() or "wait" in exc.detail["next_steps"][0].lower()
+    _no_jargon(_all_text(exc))
+
+
+def test_an_unnamed_holder_gets_both_remedies(monkeypatch):
+    exc = _mutex_busy(monkeypatch, live=None)
+    assert "another program, such as FieldWorks or FLExTools, or by another AI session" in exc.message
+    step = exc.detail["next_steps"][0].lower()
+    assert "close" in step and "wait" in step
+
+
+def test_the_machine_wide_mutex_never_says_this_project_is_open(monkeypatch):
+    exc = _mutex_busy(monkeypatch, mutex=pq.MACHINE_WS_MUTEX,
+                      live={"name": "FieldWorks", "pid": 1, "fieldworks": True})
+    text = _all_text(exc)
+    assert "opening or closing a FieldWorks project" in text and "Try again in a minute" in text
+    assert "is open in" not in text and "Project 'X'" not in text
+    _no_jargon(text)
+
+
+def test_progress_text_is_plain():
+    assert pt._queued_message({"reason": pq.REASON_PROJECT_TURN, "ahead": 1,
+                               "holder": {"kind": "parse"}}, "X") == (
+        "Waiting for another request to finish with project X (1 ahead)")
+    for info in ({"reason": pq.REASON_LCM_MUTEX, "mutex": "X_Mutex"},
+                 {"reason": pq.REASON_LCM_MUTEX, "mutex": pq.MACHINE_WS_MUTEX}):
+        _no_jargon(pt._queued_message(info, "X"))
+
+
+def test_queue_timeout_description_is_short_and_leads_with_one_plain_sentence():
+    from flextoolsmcp.server.models import RunModuleInput
+    text = RunModuleInput.model_fields["queue_timeout_seconds"].description
+    assert text.startswith("How many seconds to wait for other work on the same project")
+    assert "WILL still run" in text and "300" in text and "60" in text
+    assert len(text) < 520

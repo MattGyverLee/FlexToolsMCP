@@ -108,30 +108,101 @@ def _default_mutex_checker() -> Optional[Callable[..., List[Dict[str, Any]]]]:
 # The error at the limit
 # ---------------------------------------------------------------------------
 
-def _next_steps(reason: str, holder: Optional[Dict[str, Any]]) -> List[str]:
+#: How a holder's ``kind`` reads to a linguist (the raw kind stays in ``detail["holder"]``).
+_KIND_WORDS = {
+    "run_module": "a script",
+    "grammar_scan": "a grammar check",
+    "parse": "a parse run",
+    "filing": "a run that files parse results",
+}
+
+_WAIT_LONGER = "To wait longer, raise queue_timeout_seconds (at most 3600)."
+_PARSE_HINT = (
+    "If a parse run is using the project, flextools_parse_status shows it and "
+    "flextools_parse_cancel stops it."
+)
+
+
+def _kind_words(holder: Optional[Dict[str, Any]]) -> str:
+    kind = (holder or {}).get("kind")
+    return _KIND_WORDS.get(kind) or ""
+
+
+def _live_lock_holder(project: str) -> Optional[Dict[str, Any]]:
+    """``{"name", "pid"}`` of a LIVE process named in the project's lock file, else None.
+
+    Never raises: an unreadable or stale lock file is "cannot be named".
+    """
+    try:
+        from . import project_access
+
+        holder = project_access.read_lock_holder(project)
+        if holder is None or not holder.pid or not holder.process_name:
+            return None
+        if not project_access._pid_is_alive(holder.pid):
+            return None
+        return {"name": holder.process_name, "pid": holder.pid,
+                "fieldworks": project_access._is_fieldworks_process_name(holder.process_name)}
+    except Exception:  # noqa: BLE001 - naming is a courtesy
+        return None
+
+
+def _mutex_story(project: str, mutex: Optional[str]) -> Dict[str, Any]:
+    """What to tell the user about a busy mutex: ``{"kind", "who"}`` (who for a named process)."""
+    if mutex == pq.MACHINE_WS_MUTEX:
+        return {"kind": "machine", "who": None}
+    who = _live_lock_holder(project)
+    if who is None:
+        return {"kind": "unnamed", "who": None}
+    return {"kind": "fieldworks" if who["fieldworks"] else "named", "who": who}
+
+
+def _mutex_sentence(project: str, story: Dict[str, Any]) -> str:
+    kind, who = story["kind"], story["who"]
+    if kind == "machine":
+        return "A program on this computer is opening or closing a FieldWorks project."
+    if kind == "fieldworks":
+        return "Project '{}' is open in FieldWorks. Close it there, or work on a copy.".format(
+            project)
+    if kind == "named":
+        return "Project '{}' is in use by {} (process {}).".format(
+            project, who["name"], who["pid"])
+    return ("Project '{}' is in use by another program, such as FieldWorks or FLExTools, "
+            "or by another AI session.".format(project))
+
+
+def _next_steps(reason: str, holder: Optional[Dict[str, Any]],
+                story: Optional[Dict[str, Any]] = None) -> List[str]:
     if reason == pq.REASON_LCM_MUTEX:
-        return [
-            "1. Another program has the project open, or left one of its locks behind. A running "
-            "parse may be what is attached: check flextools_parse_status, and cancel it with "
-            "flextools_parse_cancel if you do not need it.",
-            "2. Otherwise close FieldWorks or FLExTools for this project (or wait for them), "
-            "then re-submit the same call. Nothing was executed and nothing was written.",
-            "3. Raise queue_timeout_seconds (up to 3600) to wait longer.",
-        ]
+        kind = (story or {}).get("kind", "unnamed")
+        if kind == "machine":
+            first = ("1. A program on this computer is opening or closing a FieldWorks "
+                     "project. Nothing was run and nothing was changed. Try again in a minute.")
+        elif kind == "fieldworks":
+            first = ("1. Close the project in FieldWorks, or work on a copy of it, then try "
+                     "again. Nothing was run and nothing was changed.")
+        elif kind == "named":
+            first = ("1. Wait for {} to finish with the project, or close it, then try "
+                     "again. Nothing was run and nothing was changed.".format(
+                         story["who"]["name"]))
+        else:
+            first = ("1. Close the project in FieldWorks or FLExTools, or wait for the other "
+                     "program or AI session to finish, then try again. Nothing was run and "
+                     "nothing was changed.")
+        return [first, "2. " + _PARSE_HINT, "3. " + _WAIT_LONGER]
     if reason == "queue_error":
         return [
-            "1. Nothing was executed and nothing was written. Re-submit the same call.",
-            "2. If it keeps failing, check that the queue directory is writable "
+            "1. Nothing was run and nothing was changed. Try again.",
+            "2. If it keeps failing, check that the queue folder is writable "
             "(FLEXTOOLSMCP_QUEUE_DIR) and restart this MCP server.",
         ]
-    kind = (holder or {}).get("kind")
-    who = " ({})".format(kind) if kind else ""
+    what = _kind_words(holder)
+    who = " ({})".format(what) if what else ""
     return [
-        "1. Another request{} holds this project's turn. Nothing was executed and nothing "
-        "was written. Re-submit the same call in a moment.".format(who),
-        "2. If it is a parse run, flextools_parse_status shows it and flextools_parse_cancel "
-        "stops it.",
-        "3. Raise queue_timeout_seconds (up to 3600) to wait longer.",
+        "1. Another request{} is using this project. Nothing was run and nothing was "
+        "changed. Try again in a minute.".format(who),
+        "2. " + _PARSE_HINT,
+        "3. " + _WAIT_LONGER,
     ]
 
 
@@ -156,25 +227,23 @@ class ProjectBusy(Exception):
                  warnings: Optional[List[str]] = None, project: str = "",
                  error: Optional[str] = None):
         self.reason = reason
-        who = ""
-        if holder and holder.get("kind"):
-            who = " (held by {})".format(holder["kind"])
+        story = _mutex_story(project, mutex) if reason == pq.REASON_LCM_MUTEX else None
+        tail = " Waited {:.0f} s. Nothing was run and nothing was changed.".format(waited_seconds)
         if reason == pq.REASON_LCM_MUTEX:
-            self.message = (
-                "Project '{}' is in use by another program (LCM mutex {} is {}) after {:.0f}s. "
-                "Nothing was executed and nothing was written."
-            ).format(project, mutex or "?", mutex_state or "busy", waited_seconds)
+            self.message = _mutex_sentence(project, story) + tail + (
+                " Try again in a minute." if story["kind"] in ("machine", "named", "unnamed")
+                else "")
         elif reason == "queue_error":
             self.message = (
                 "Project '{}': the access queue failed ({}), so it is unknown whether another "
-                "request holds the project. Nothing was executed and nothing was written."
+                "request is using the project. Nothing was run and nothing was changed."
             ).format(project, error or "unknown error")
         else:
+            what = _kind_words(holder)
             self.message = (
-                "Project '{}' is in use by another request{} after {:.0f}s "
-                "({} ahead in line). Nothing was executed and nothing was written."
-            ).format(project, who, waited_seconds, ahead)
-        steps = _next_steps(reason, holder)
+                "Project '{}' is being used by another request{}.{} Try again in a minute."
+            ).format(project, " ({})".format(what) if what else "", tail)
+        steps = _next_steps(reason, holder, story)
         self.detail: Dict[str, Any] = {
             "error_code": "project_busy",
             "reason": reason,
@@ -322,14 +391,14 @@ class ProjectTurn:
 # Acquire
 # ---------------------------------------------------------------------------
 
-def _queued_message(info: Dict[str, Any]) -> str:
+def _queued_message(info: Dict[str, Any], project: str = "") -> str:
     if info.get("reason") == pq.REASON_LCM_MUTEX:
-        return "Waiting for another program to release the project ({})".format(
-            info.get("mutex") or "LCM lock")
-    ahead = info.get("ahead") or 0
-    holder = (info.get("holder") or {}).get("kind")
-    return "Queued for the project: {} ahead{}".format(
-        ahead, " (held by {})".format(holder) if holder else "")
+        if info.get("mutex") == pq.MACHINE_WS_MUTEX:
+            return ("Waiting for a program on this computer that is opening or closing a "
+                    "FieldWorks project")
+        return "Waiting for another program to finish with project {}".format(project)
+    return "Waiting for another request to finish with project {} ({} ahead)".format(
+        project, info.get("ahead") or 0)
 
 
 async def acquire_project_turn(
@@ -362,7 +431,7 @@ async def acquire_project_turn(
     async def _on_wait(info: Dict[str, Any]) -> None:
         # One clock for both phases, so the value never falls (T014).
         value = round(time.monotonic() - start, 1)
-        await reporter.report(value, None, _queued_message(info))
+        await reporter.report(value, None, _queued_message(info, project))
         reporter.raise_floor(value)
 
     on_wait = _on_wait if reporter.enabled else None

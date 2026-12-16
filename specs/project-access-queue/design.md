@@ -350,6 +350,12 @@ killed while Master; real FLEx as the other process.
 index, so the writing-system script was not recognised as a write and passed a gate that
 would have refused it. Every live run_module test must load the index first.
 
+**Separate fault found, not part of this feature.** Even with the index loaded, the
+exclusive-access gate recognises `project.WritingSystems.Ensure` but not the singular
+`project.WritingSystem.Ensure`, which flexicon also accepts. Such a script passes the gate
+while FLEx has the project open. flexicon's own run-time guard may still stop it; not
+tested. It needs its own issue.
+
 Branch route: built here as commits that touch no queue file and apply cleanly to
 origin/main. If the user agrees they are cherry-picked to main and this branch merges main;
 if not, they ship with this branch. Nothing else in the plan changes.

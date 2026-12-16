@@ -27,8 +27,11 @@ from .lcm_storer import SHARED_STORER_NAME, read_commit_state
 
 #: The caller-facing sentence. One text for every surface that reports it.
 PROJECT_CHANGED_WARNING = (
-    "The project changed after it was opened; this result describes it as it "
-    "was at the open."
+    "This result may be out of date: the project has changes this run did not "
+    "see, for example an edit made in FieldWorks after the run opened it. A "
+    "rule or entry you have just fixed may not be counted here. To test your "
+    "fix, wait until no parse is running on this project (or cancel the one "
+    "that is), then try again."
 )
 
 #: What `.fwdata` looked like: (size in bytes, mtime in ns).

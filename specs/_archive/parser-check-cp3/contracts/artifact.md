@@ -96,7 +96,7 @@ whole state or the other, never a half-written file.
 
 **CP4 additions** (additive, parser-check CP4): `filing`.
 
-**CP5 additions** (additive, parser-check CP5): `spine`, `sandbox`. Later, additive (#500): `project_changed_since_open` -- true when the project changed after the worker opened it (any run).
+**CP5 additions** (additive, parser-check CP5): `spine`, `sandbox`. Later, additive (#500): `project_changed_since_open` -- true when the project changed after the worker opened it (any run); null when no change was seen or it could not be checked (never false).
 
 Field meanings are in [`../data-model.md`](../data-model.md) sections 3 and 4.
 As shipped (`record.RunMeta`):

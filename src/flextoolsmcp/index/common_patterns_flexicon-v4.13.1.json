@@ -215,8 +215,8 @@
     "ILexExampleSentence": [
       {
         "class": "ExampleOperations",
-        "code": "exampleOps = ExampleOperations(project)\nentry = project.LexiconAllEntries().__next__()\nsense = entry.SensesOS[0]\nexample = exampleOps.Create(sense, \"The dog barked loudly.\")\n# Add audio recording\nmedia = exampleOps.AddMediaFile(\n    example,\n    \"/path/to/audio.wav\",\n    label=\"Native speaker pronunciation\"\n)\nprint(f\"Added media file\")\n            Added media file\n\n# Verify the media was added\ncount = exampleOps.GetMediaCount(example)\nprint(f\"Example now has {count} media file(s)\")\n            Example now has 1 media file(s)",
-        "description": "Add a media file (typically audio) to an example sentence.",
+        "code": "exampleOps = ExampleOperations(project)\nentry = project.LexiconAllEntries().__next__()\nsense = entry.SensesOS[0]\nexample = exampleOps.Create(sense, \"The dog barked loudly.\")\ntry:\n    exampleOps.AddMediaFile(example, \"/path/to/audio.wav\")\nexcept FP_ParameterError:\n    print(\"Withdrawn: write the audio writing-system alternative instead\")\n            Withdrawn: write the audio writing-system alternative instead",
+        "description": "Withdrawn: always raises FP_ParameterError.",
         "method": "AddMediaFile",
         "object_type": "ILexExampleSentence",
         "operation": "create",
@@ -620,7 +620,7 @@
       {
         "class": "AllomorphOperations",
         "code": "entry = project.LexEntry.Find(\"run\")\nallomorphs = project.Allomorphs.GetAll(entry)\nverb = project.POS.Find(\"Verb\")\nstrong = project.POS.GetInflectionClasses(verb)[0]\nproject.Allomorphs.AddInflectionClass(allomorphs[0], strong)",
-        "description": "Add an inflection class to a stem allomorph.",
+        "description": "Add an inflection class to an affix allomorph's restriction set.",
         "method": "AddInflectionClass",
         "object_type": "IMoForm",
         "operation": "create",
@@ -1143,7 +1143,7 @@
       {
         "class": "AllomorphOperations",
         "code": "entry = project.LexEntry.Find(\"run\")\nallomorphs = project.Allomorphs.GetAll(entry)\nverb = project.POS.Find(\"Verb\")\nstrong = project.POS.GetInflectionClasses(verb)[0]\nproject.Allomorphs.AddInflectionClass(allomorphs[0], strong)",
-        "description": "Add an inflection class to a stem allomorph.",
+        "description": "Add an inflection class to an affix allomorph's restriction set.",
         "method": "AddInflectionClass",
         "object_type": "IMoForm",
         "operation": "create",
@@ -1277,8 +1277,8 @@
       },
       {
         "class": "ConstChartClauseMarkerOperations",
-        "code": "# Create main clause marker\nmain_marker = project.ConstChartClauseMarkers.Create(row, main_wg)\n\n# Create dependent clause marker\ndep_marker = project.ConstChartClauseMarkers.Create(row, dep_wg)\n\n# Add as dependent\nproject.ConstChartClauseMarkers.AddDependentClause(\n    main_marker, dep_marker)",
-        "description": "Add a dependent clause to a clause marker.",
+        "code": "main_marker = project.ConstChartClauseMarkers.Create(row, main_wg)\ndep_row = project.ConstChartRows.Find(chart, 1)\nproject.ConstChartClauseMarkers.AddDependentClause(\n    main_marker, dep_row)\n\n        Warning:\n            This method writes ONLY ``DependentClausesRS``. FLEx also sets\n            each referenced row's ``ClauseType`` (Dependent, Speech or Song)\n            and the ``StartDependentClauseGroup`` / ``EndDependentClauseGroup``\n            flags on the first and last row of a group. A row left Normal\n            with both flags False is a state FLEx essentially never\n            produces, and a warning is logged for it. Until the FLEx-faithful\n            helper arrives (planned for 4.14.0), set those row fields\n            yourself through raw LCM (``IConstChartRow.ClauseType`` etc.).",
+        "description": "Add a dependent clause row to a clause marker's DependentClausesRS.",
         "method": "AddDependentClause",
         "object_type": "general",
         "operation": "create",
@@ -1415,7 +1415,7 @@
       {
         "class": "AllomorphOperations",
         "code": "entry = project.LexEntry.Find(\"run\")\nallomorphs = project.Allomorphs.GetAll(entry)\nclasses = project.Allomorphs.GetInflectionClasses(allomorphs[0])\nif classes:\n    project.Allomorphs.RemoveInflectionClass(allomorphs[0], classes[0])",
-        "description": "Remove an inflection class from a stem allomorph.",
+        "description": "Remove an inflection class from an affix allomorph's restriction set.",
         "method": "RemoveInflectionClass",
         "object_type": "IMoForm",
         "operation": "delete",
@@ -1487,7 +1487,7 @@
       {
         "class": "ConstChartClauseMarkerOperations",
         "code": "project.ConstChartClauseMarkers.RemoveDependentClause(main, 0)\n\n        See Also:\n            InsertDependentClause, AddDependentClause, GetDependentClauses",
-        "description": "Remove the dependent clause marker at a given index from DependentClausesRS.",
+        "description": "Remove the dependent clause row at a given index from DependentClausesRS.",
         "method": "RemoveDependentClause",
         "object_type": "general",
         "operation": "delete",
@@ -1648,8 +1648,8 @@
       },
       {
         "class": "ExampleOperations",
-        "code": "exampleOps = ExampleOperations(project)\nentry = project.LexiconAllEntries().__next__()\nsense = entry.SensesOS[0]\nexamples = list(exampleOps.GetAll(sense))\nif examples:\n    media_files = exampleOps.GetMediaFiles(examples[0])\n    if media_files:\n        exampleOps.RemoveMediaFile(examples[0], media_files[0])\n        print(\"Media file removed\")\n            Media file removed",
-        "description": "Remove a media file from an example sentence.",
+        "code": "exampleOps = ExampleOperations(project)\nentry = project.LexiconAllEntries().__next__()\nsense = entry.SensesOS[0]\nexamples = list(exampleOps.GetAll(sense))\nif examples:\n    try:\n        exampleOps.RemoveMediaFile(examples[0], 0)\n    except FP_ParameterError:\n        print(\"Withdrawn\")\n            Withdrawn",
+        "description": "Withdrawn: always raises FP_ParameterError.",
         "method": "RemoveMediaFile",
         "object_type": "ILexExampleSentence",
         "operation": "delete",
@@ -2350,7 +2350,7 @@
       {
         "class": "AllomorphOperations",
         "code": "entry = project.LexEntry.Find(\"run\")\nallomorphs = project.Allomorphs.GetAll(entry)\nclasses = project.Allomorphs.GetInflectionClasses(allomorphs[0])\nfor ic in classes:\n    print(project.InflectionFeatures.InflectionClassGetName(ic))\n            Strong Verbs",
-        "description": "Get the inflection classes of a stem allomorph.",
+        "description": "Get the inflection classes an affix allomorph is restricted to.",
         "method": "GetInflectionClasses",
         "object_type": "IMoForm",
         "operation": "read",
@@ -2576,8 +2576,8 @@
       },
       {
         "class": "ExampleOperations",
-        "code": "exampleOps = ExampleOperations(project)\nentry = project.LexiconAllEntries().__next__()\nsense = entry.SensesOS[0]\n# Get two examples from the sense\nexamples = list(exampleOps.GetAll(sense))\nif len(examples) >= 2:\n    example1 = examples[0]\n    example2 = examples[1]\n\n    # Get media from first example\n    media_files = exampleOps.GetMediaFiles(example1)\n    if media_files:\n        # Move the first audio file\n        moved = exampleOps.MoveMediaFile(media_files[0], example1, example2)\n        if moved:\n            print(\"Media file moved successfully\")\n\n        # Verify the move\n        count1 = exampleOps.GetMediaCount(example1)\n        count2 = exampleOps.GetMediaCount(example2)\n        print(f\"Example 1 media: {count1}\")\n        print(f\"Example 2 media: {count2}\")\n            Media file moved successfully\n            Example 1 media: 0\n            Example 2 media: 1\n\n# Can also move between different senses\nother_sense = entry.SensesOS[1] if entry.SensesOS.Count > 1 else None\nif other_sense:\n    other_examples = list(exampleOps.GetAll(other_sense))\n    if other_examples:\n        other_example = other_examples[0]\n        media_files = exampleOps.GetMediaFiles(example2)\n        if media_files:\n            exampleOps.MoveMediaFile(media_files[0], example2, other_example)",
-        "description": "Move a media file from one example sentence to another example sentence.",
+        "code": "exampleOps = ExampleOperations(project)\nentry = project.LexiconAllEntries().__next__()\nsense = entry.SensesOS[0]\nexamples = list(exampleOps.GetAll(sense))\nif len(examples) >= 2:\n    try:\n        exampleOps.MoveMediaFile(None, examples[0], examples[1])\n    except FP_ParameterError:\n        print(\"Withdrawn\")\n            Withdrawn",
+        "description": "Withdrawn: always raises FP_ParameterError.",
         "method": "MoveMediaFile",
         "object_type": "ILexExampleSentence",
         "operation": "reorder",
@@ -3031,7 +3031,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -3057,7 +3057,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -3168,7 +3168,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -3195,7 +3195,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -3541,7 +3541,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "preflight"
       }
     },
@@ -3567,7 +3567,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4016,7 +4016,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4043,7 +4043,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4069,7 +4069,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4301,7 +4301,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "preflight"
       }
     },
@@ -4845,7 +4845,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4871,7 +4871,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4897,7 +4897,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -4923,7 +4923,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5026,7 +5026,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5131,7 +5131,7 @@
       "requires_write": true,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "preflight"
       }
     },
@@ -5312,7 +5312,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5338,7 +5338,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5363,7 +5363,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5389,7 +5389,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5416,7 +5416,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5441,7 +5441,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -5466,7 +5466,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -6417,7 +6417,7 @@
       "requires_write": false,
       "source": "curated",
       "verified_against": {
-        "flexicon": "4.12.0",
+        "flexicon": "4.13.0",
         "verified_by": "eval-corpus"
       }
     },
@@ -7001,7 +7001,7 @@
       "reorder",
       "merge"
     ],
-    "total_patterns": 1269,
+    "total_patterns": 1271,
     "unique_patterns": 123
   }
 }

@@ -99,6 +99,17 @@ sorted position, not the top). Changes without an issue go under Other.
   rises to `>=4.13.0` to match; main's CI had gone red on the floor/index
   agreement tests once 4.13.0 published. LibLCM v11.0.0 and flexlibs 1.2.8
   unchanged; `FLEXICON_VERIFIED_VERSION` follows to 4.13.0.
+- **Reindexed against Flexicon 4.13.1** (bundled index 4.13.0 -> 4.13.1:
+  125 entities unchanged, 1660 -> 1662 methods -- `TextOperations` gains
+  `GetSource` / `SetSource`). The `pyflexicon` floor rises to `>=4.13.1` and
+  `FLEXICON_VERIFIED_VERSION` follows; main's CI had gone red on the
+  floor/index agreement tests once 4.13.1 published. Scripts may notice three
+  changes in Flexicon itself: `Examples.AddMediaFile` and
+  `Examples.MoveMediaFile` now always raise (they could never attach a file),
+  `Pronunciations.AddMediaFile` returns an `ICmMedia` instead of an `ICmFile`,
+  and the clause-marker `AddDependentClause` / `InsertDependentClause` take a
+  chart row instead of a clause marker. No shipped recipe uses any of them.
+  LibLCM v11.0.0 and flexlibs 1.2.8 unchanged.
 
 ## [2.15.0] - 2026-10-04
 

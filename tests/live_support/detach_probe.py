@@ -171,6 +171,7 @@ def child_reader(a) -> None:
     log("READY")
     last_state = time.time()
     busy_n = 0
+    parse_words = None
     while not (work / a.stop_name).exists():
         pf = work / a.probe_name
         if pf.exists():
@@ -187,7 +188,27 @@ def child_reader(a) -> None:
                 log(f"PROBE FAILED {type(exc).__name__}: {str(exc)[:200]}")
             if a.parse:
                 _parse_probe(p)
-        if a.mode == "busy":
+        if a.mode == "parse":
+            # A real parse loop through the parser facade (grammar load, then
+            # one wordform after another), the work a parse worker does.
+            if parse_words is None:
+                parse_words = []
+                for w in p.Wordforms.GetAll():
+                    f = p.Wordforms.GetForm(w)
+                    if f:
+                        parse_words.append(f)
+                    if len(parse_words) >= 400:
+                        break
+            try:
+                p.Parser.ParseWord(parse_words[busy_n % len(parse_words)])
+            except Exception as exc:  # noqa: BLE001
+                log(f"PARSELOOP FAILED {type(exc).__name__}: {str(exc)[:160]}")
+                time.sleep(1)
+            busy_n += 1
+            if time.time() - last_state > 5:
+                log(f"PARSELOOP words={busy_n}")
+                last_state = time.time()
+        elif a.mode == "busy":
             # Long read loop over every entry (a parse is impractical here; the
             # real-parse case is A6). Keeps the LCM data structures hot.
             from SIL.LCModel import ILexEntryRepository
@@ -578,7 +599,7 @@ def collect_timings(*procs) -> None:
 
 # ---- tests ---------------------------------------------------------------
 
-REPEATS = 3
+REPEATS = int(os.environ.get("DP_REPEATS", "3"))
 
 
 def t_sanity() -> None:
@@ -649,13 +670,41 @@ def a_core(kill_after, mode="idle", third=False, tag="A", pre_idle=0.0):
         return res
 
 
+def a1_core(pre: float):
+    """R idle (ON, no detach). Two writers in a row; when does each marker land?"""
+    with Scenario(True, "A1") as s:
+        r = s.reader("R", detach=False)
+        time.sleep(pre)  # R's age decides where W's commit falls in the save cycle
+        res = {"pre_idle_s": pre}
+        marks = []
+        for k in (1, 2):
+            w, guid, ok, t_end = s.run_writer(f"W{k}")
+            t_edit = w.epoch("EDIT done")
+            at_end = has_marker(s.name, w.marker)
+            t0 = time.time()
+            got = wait_marker_in_fwdata(s.name, w.marker, 45)
+            t_land = None if got is None else t0 + got
+            marks.append({"k": k, "marker_at_w_process_end": at_end,
+                          "lands_s_after_commit": None if t_land is None else round(t_land - t_edit, 1),
+                          "t_land": t_land})
+        res["markers"] = marks
+        if all(m["t_land"] for m in marks):
+            res["gap_between_saves_s"] = round(marks[1]["t_land"] - marks[0]["t_land"], 1)
+        for m in marks:
+            m.pop("t_land")
+        r.signal("stop")
+        r.wait_exit(120)
+        collect_timings(r)
+        return res
+
+
 def run_a1():
-    out = [a_core(None, tag="A1") for _ in range(REPEATS)]
-    add("A1 control, ON, no detach, R idle: marker in .fwdata at W exit?",
-        "No at exit; appears later via R idle-save",
+    out = [a1_core(pre) for pre in (0.0, 3.0, 6.0)]
+    add("A1 control, ON, no detach, R idle: when does W's marker reach .fwdata?",
+        "not necessarily at W exit; lands via R's idle-save",
         json.dumps(out, default=str),
-        all((not o["marker_at_w_exit"]) and o["appears_s_after_w_exit"] is not None for o in out),
-        str(REPEATS))
+        all(m["lands_s_after_commit"] is not None for o in out for m in o["markers"]),
+        "3")
 
 
 def _killtest(name, expect, kill_after, mode="idle", third=False, pre=(0.0, 4.0, 7.0)):
@@ -677,8 +726,8 @@ def run_a3():
 
 
 def run_a4():
-    _killtest("A4a kill R 0.3s after W exit (busy loop)", "marker survives", 0.3, mode="busy")
-    _killtest("A4b kill R >20s after W exit (busy loop)", "marker survives", 22, mode="busy")
+    _killtest("A4a kill R 0.3s after W exit (real parse loop)", "marker survives", 0.3, mode="parse")
+    _killtest("A4b kill R >20s after W exit (real parse loop)", "marker survives", 22, mode="parse")
 
 
 def run_a5():
@@ -687,46 +736,67 @@ def run_a5():
 
 
 def run_a6():
+    """Real worker: HC made the active parser on the copy so parses really run."""
     import asyncio
-    from flextoolsmcp.server.parse.worker_client import (
-        ParseWorkerClient)
     import logging
+    from lcm_writer import run_lcm
+    from flextoolsmcp.server.parse.worker_client import ParseWorkerClient
     out = []
     for i in range(REPEATS):
         pre = (0.0, 4.0, 7.0)[i % 3]  # worker age decides where W's commit falls
         with Scenario(True, "A6") as s:
+            seed = run_lcm(s.name, (
+                "lp.MorphologicalDataOA.ActiveParser = 'HC'\n"
+                "out['seeded'] = 1"), write=True)
+            check = run_lcm(s.name, "out['ap'] = str(lp.MorphologicalDataOA.ActiveParser)")
+            if check.get("ap") != "HC":
+                raise RuntimeError(f"setup: could not make HC the active parser: {seed} {check}")
+
             async def go(pre=pre, s=s):
                 warns: list = []
+                stderr: list = []
+                t00 = time.time()
 
                 class _H(logging.Handler):
                     def emit(self, rec):
                         warns.append(rec.getMessage()[:90])
                 logging.getLogger("flextoolsmcp.server.parse.worker_client").addHandler(_H())
-                c = ParseWorkerClient(s.name)
+                c = ParseWorkerClient(
+                    s.name, stderr_sink=lambda ln: stderr.append(f"+{time.time() - t00:.1f}s {ln[:110]}"))
                 await c.start()
-                res = {"worker_pid": c.worker_pid}
-                task = asyncio.create_task(c.parse_word(
-                    request_id="r1", run_id="run1", wordform="a"))
+                res = {"worker_pid": c.worker_pid, "pre_idle_s": pre}
+                launcher = c.pid
+                # First request on its own: proves a parse really returns a result.
+                first = await c.parse_word(request_id="p0", run_id="run1", wordform="kubvuna")
+                res["first_parse_type"] = first.get("type") if isinstance(first, dict) else str(type(first))
+                tasks = [asyncio.create_task(c.parse_word(
+                    request_id=f"p{k}", run_id="run1", wordform=f"kubvuna{k}x" * 3))
+                    for k in range(1, 31)]
                 await asyncio.sleep(1.0 + pre)
                 loop = asyncio.get_running_loop()
                 w, guid, ok, t_exit = await loop.run_in_executor(None, s.run_writer, "W")
-                res.update(w_ok=ok, marker_at_w_exit=has_marker(s.name, w.marker))
+                res.update(w_ok=ok, marker_at_w_exit=has_marker(s.name, w.marker),
+                           lock_after_w=project_files(s.name)["lock"].exists(),
+                           parses_done_at_aclose=sum(t.done() for t in tasks))
                 t0 = time.time()
                 await c.aclose()
                 res["aclose_s"] = round(time.time() - t0, 2)
-                res["pre_idle_s"] = pre
                 res["kill_fired"] = any("did not exit" in w for w in warns)
                 res["exit_code"] = c.exit_code
                 res["worker_gone"] = (not pid_alive(c.worker_pid)) if c.worker_pid else None
-                if not task.done():
-                    task.cancel()
+                res["launcher_gone"] = (not pid_alive(launcher)) if launcher else None
+                res["lock_after_aclose"] = project_files(s.name)["lock"].exists()
+                res["worker_stderr_tail"] = stderr[-4:]
+                for t in tasks:
+                    if not t.done():
+                        t.cancel()
                 await asyncio.sleep(0.5)
                 res["marker_in_fwdata"] = has_marker(s.name, w.marker)
                 inmem, err = await loop.run_in_executor(None, s.fresh_has_marker, guid, w.marker)
                 res["fresh_open_has_marker"] = inmem
                 return res
             out.append(asyncio.run(go()))
-    add("A6 real ParseWorkerClient worker parsing, W edits, aclose()",
+    add("A6 real ParseWorkerClient (HC active) parsing, W edits, aclose()",
         "edit survives; close vs 5 s kill noted", json.dumps(out, default=str),
         all(o["marker_in_fwdata"] and o["fresh_open_has_marker"] for o in out if o.get("w_ok")),
         str(REPEATS))

@@ -1,0 +1,954 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Cycle 2 live probe (project-access-queue, T008): #500 and "detach".
+
+Two questions, answered against real LCM in separate real processes:
+
+  (1) #500: can killing a read-only process that is the shared-project Master
+      lose edits another process already saved?
+  (2) detach: can a read-only process, right after OpenProject, call
+      IUndoStackManager.StopSaveTimer() then ProjectLockingService.
+      UnlockCurrentProject(cache), and keep reading from memory, in both
+      sharing modes?
+
+Everything runs on disposable `CP4-Scratch-DP-*` copies of "Sena 3" (made with
+make_disposable, deleted at the end). Never Target, Sena 3 in place, or
+Claude-Swahili. Not collected by pytest (no test_ names, not test_*.py).
+
+    FLEXLIBS_REQUIRE_LIVE=1 python tests/live_support/detach_probe.py            # all
+    FLEXLIBS_REQUIRE_LIVE=1 python tests/live_support/detach_probe.py A1 B3 D    # some
+    python tests/live_support/detach_probe.py --list
+
+Roles (spawned by the orchestrator; each prints "T=<epoch> message" lines):
+  reader   read-only open like the parse worker, optional --detach, then idles
+           or runs a busy read loop until a stop file appears
+  writer   writable open, one marked edit, close (or --hold to stay open)
+  opener   read-only open, report whether the marker is readable, close
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve()
+REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "src"))
+sys.path.insert(0, str(HERE.parent))
+
+from make_disposable import (  # noqa: E402
+    delete_disposable,
+    make_disposable,
+    projects_dir,
+    require_disposable,
+)
+
+SOURCE = "Sena 3"
+PREFIX = "CP4-Scratch-DP-"
+
+
+def log(msg: str) -> None:
+    print(f"T={time.time():.3f} {msg}", flush=True)
+
+
+# =========================================================================
+# Child roles (run inside their own process)
+# =========================================================================
+
+def _lcm_init(project_name: str):
+    require_disposable(project_name)
+    from flexicon import FLExInitialize, FLExProject, HeadlessLcmUI
+    log(f"pid={os.getpid()}")
+    FLExInitialize()
+    return FLExProject, HeadlessLcmUI
+
+
+def _service(cache, iface):
+    import clr
+    return cache.ServiceLocator.GetService(clr.GetClrType(iface))
+
+
+def _storer_state(cache) -> dict:
+    """Backend type, own peer id, Master and generations, by reflection."""
+    out: dict = {}
+    try:
+        import System
+        # IDataStorer is internal: look it up by name, not by import.
+        itype = cache.GetType().Assembly.GetType("SIL.LCModel.Infrastructure.IDataStorer")
+        ds = cache.ServiceLocator.GetService(itype)
+        t = ds.GetType()
+        out["storer"] = t.Name
+        BF = System.Reflection.BindingFlags
+        flags = BF.NonPublic | BF.Instance | BF.Public | BF.Static
+        f_peer = t.GetField("m_peerID", flags)
+        f_meta = t.GetField("m_commitLogMetadata", flags)
+        if f_peer is None or f_meta is None:
+            return out
+        peer = f_peer.GetValue(ds)
+        out["peer"] = str(peer)[:8]
+        mm = f_meta.GetValue(ds)
+        if mm is None:
+            return out
+        stream = mm.CreateViewStream()
+        try:
+            gm = t.GetMethod("GetMetadata", flags)
+            md = gm.Invoke(None, [stream])
+            mt = md.GetType()
+            master = mt.GetField("Master").GetValue(md)
+            out["master"] = str(master)[:8]
+            out["i_am_master"] = str(master) == str(peer)
+            for prop in ("CurrentGeneration", "FileGeneration"):
+                out[prop] = int(mt.GetField(prop).GetValue(md))
+            peers = mt.GetField("Peers").GetValue(md)
+            out["peer_count"] = int(peers.Count)
+        finally:
+            stream.Dispose()
+    except Exception as exc:  # noqa: BLE001
+        out["state_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+    return out
+
+
+def _state_line(cache, fwdata: Path, tag: str) -> None:
+    st = _storer_state(cache)
+    st["lock_file"] = Path(str(fwdata) + ".lock").exists()
+    try:
+        st["fwdata_mtime"] = round(fwdata.stat().st_mtime, 2)
+    except OSError:
+        pass
+    log(f"STATE {tag} {json.dumps(st)}")
+
+
+def _marker_in_memory(cache, guid: str, marker: str) -> dict:
+    import System
+    from SIL.LCModel import ICmObjectRepository
+    from SIL.LCModel import ILexEntry
+    obj = ILexEntry(_service(cache, ICmObjectRepository).GetObject(System.Guid(guid)))
+    ws = cache.DefaultAnalWs
+    text = obj.Bibliography.get_String(ws).Text
+    return {"in_memory": text == marker, "text": text}
+
+
+def _entry_count(cache) -> int:
+    from SIL.LCModel import ILexEntryRepository
+    return int(_service(cache, ILexEntryRepository).Count)
+
+
+def child_reader(a) -> None:
+    FLExProject, HeadlessLcmUI = _lcm_init(a.project)
+    fw = projects_dir() / a.project / f"{a.project}.fwdata"
+    p = FLExProject()
+    t = time.time()
+    log("OPEN begin")
+    p.OpenProject(projectName=a.project, writeEnabled=False, undoable=False,
+                  ui=HeadlessLcmUI())
+    log(f"OPEN done dt={time.time() - t:.2f}")
+    cache = p.project
+    _state_line(cache, fw, "after_open")
+    if a.detach:
+        from SIL.LCModel import IUndoStackManager
+        from SIL.LCModel.DomainServices import ProjectLockingService
+        usm = _service(cache, IUndoStackManager)
+        t = time.time()
+        usm.StopSaveTimer()
+        log(f"DETACH stop_save_timer dt={time.time() - t:.3f}")
+        t = time.time()
+        try:
+            ProjectLockingService.UnlockCurrentProject(cache)
+            log(f"DETACH unlock dt={time.time() - t:.3f}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"DETACH unlock FAILED {type(exc).__name__}: {str(exc)[:200]}")
+        _state_line(cache, fw, "after_detach")
+    work = Path(a.work)
+    log("READY")
+    last_state = time.time()
+    busy_n = 0
+    while not (work / a.stop_name).exists():
+        pf = work / a.probe_name
+        if pf.exists():
+            guid, marker = pf.read_text().split(",")
+            try:
+                pf.unlink()
+            except OSError:
+                pass
+            try:
+                info = _marker_in_memory(cache, guid, marker)
+                info["entries"] = _entry_count(cache)
+                log(f"PROBE {json.dumps(info)}")
+            except Exception as exc:  # noqa: BLE001
+                log(f"PROBE FAILED {type(exc).__name__}: {str(exc)[:200]}")
+            if a.parse:
+                _parse_probe(p)
+        if a.mode == "busy":
+            # Long read loop over every entry (a parse is impractical here; the
+            # real-parse case is A6). Keeps the LCM data structures hot.
+            from SIL.LCModel import ILexEntryRepository
+            n = 0
+            for e in _service(cache, ILexEntryRepository).AllInstances():
+                n += len(e.HeadWord.Text or "")
+            busy_n += 1
+            if time.time() - last_state > 5:
+                log(f"BUSY loops={busy_n}")
+                last_state = time.time()
+        else:
+            time.sleep(0.2)
+    t = time.time()
+    log("CLOSE begin")
+    try:
+        p.CloseProject()
+    except Exception as exc:  # noqa: BLE001
+        log(f"CLOSE FAILED {type(exc).__name__}: {str(exc)[:200]}")
+    log(f"CLOSE done dt={time.time() - t:.2f}")
+    try:
+        from flexicon import FLExCleanup
+        FLExCleanup()
+    except Exception:  # noqa: BLE001
+        pass
+    log("EXIT")
+
+
+def _parse_probe(p) -> None:
+    """Parse one existing wordform through flexicon's parser facade."""
+    try:
+        wf = None
+        for w in p.Wordforms.GetAll():
+            wf = p.Wordforms.GetForm(w)
+            if wf:
+                break
+        t = time.time()
+        res = p.Parser.ParseWord(wf)
+        log(f"PARSE ok word={wf!r} result={'None' if res is None else type(res).__name__} "
+            f"dt={time.time() - t:.2f}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"PARSE FAILED {type(exc).__name__}: {str(exc)[:200]}")
+
+
+def child_writer(a) -> None:
+    FLExProject, HeadlessLcmUI = _lcm_init(a.project)
+    fw = projects_dir() / a.project / f"{a.project}.fwdata"
+    p = FLExProject()
+    t = time.time()
+    log("OPEN begin")
+    try:
+        p.OpenProject(projectName=a.project, writeEnabled=True, ui=HeadlessLcmUI())
+    except Exception as exc:  # noqa: BLE001
+        log(f"OPEN FAILED {type(exc).__name__}: {str(exc)[:200]}")
+        return
+    log(f"OPEN done dt={time.time() - t:.2f}")
+    cache = p.project
+    _state_line(cache, fw, "writer_open")
+    work = Path(a.work)
+    if a.hold:
+        log("READY")
+        while not (work / a.go_name).exists():
+            time.sleep(0.2)
+    from SIL.LCModel import ILexEntryRepository
+    from SIL.LCModel.Infrastructure import NonUndoableUnitOfWorkHelper
+    import System
+    # The held peer P edits the SECOND entry's Comment so that its edit never
+    # conflicts with W's (first entry, Bibliography): a same-object clash would
+    # be a plain concurrent-edit conflict, not what these tests measure.
+    entries = iter(_service(cache, ILexEntryRepository).AllInstances())
+    entry = next(entries)
+    if a.field == "comment":
+        entry = next(entries)
+    guid = str(entry.Guid)
+
+    def body():
+        from SIL.LCModel.Core.Text import TsStringUtils
+        ws = cache.DefaultAnalWs
+        field = entry.Comment if a.field == "comment" else entry.Bibliography
+        field.set_String(ws, TsStringUtils.MakeString(a.marker, ws))
+
+    t = time.time()
+    try:
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, System.Action(body))
+        log(f"EDIT done guid={guid} marker={a.marker} dt={time.time() - t:.2f}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"EDIT FAILED {type(exc).__name__}: {str(exc)[:300]}")
+    _state_line(cache, fw, "writer_after_edit")
+    if a.hold:
+        log("HELD")
+        while not (work / a.stop_name).exists():
+            time.sleep(0.2)
+    t = time.time()
+    log("CLOSE begin")
+    try:
+        p.CloseProject()
+        log(f"CLOSE done dt={time.time() - t:.2f}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"CLOSE FAILED {type(exc).__name__}: {str(exc)[:200]}")
+    try:
+        from flexicon import FLExCleanup
+        FLExCleanup()
+    except Exception:  # noqa: BLE001
+        pass
+    log("EXIT")
+
+
+def child_opener(a) -> None:
+    FLExProject, HeadlessLcmUI = _lcm_init(a.project)
+    p = FLExProject()
+    t = time.time()
+    try:
+        p.OpenProject(projectName=a.project, writeEnabled=False, undoable=False,
+                      ui=HeadlessLcmUI())
+    except Exception as exc:  # noqa: BLE001
+        log(f"OPEN FAILED {type(exc).__name__}: {str(exc)[:250]}")
+        return
+    log(f"OPEN done dt={time.time() - t:.2f}")
+    if a.guid:
+        try:
+            log(f"PROBE {json.dumps(_marker_in_memory(p.project, a.guid, a.marker))}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"PROBE FAILED {type(exc).__name__}: {str(exc)[:200]}")
+    p.CloseProject()
+    log("CLOSE done")
+    log("EXIT")
+
+
+# =========================================================================
+# Orchestrator
+# =========================================================================
+
+WORK = Path(tempfile.mkdtemp(prefix="detach_probe_"))
+ENV = dict(os.environ)
+ENV["PYTHONPATH"] = str(REPO / "src")
+ENV["FLEXLIBS_REQUIRE_LIVE"] = "1"
+ENV["FLEXTOOLSMCP_QUEUE_DIR"] = str(WORK / "queue")
+ENV["PYTHONIOENCODING"] = "utf-8"
+ENV["PYTHONUNBUFFERED"] = "1"
+os.makedirs(ENV["FLEXTOOLSMCP_QUEUE_DIR"], exist_ok=True)
+
+SPAWNED: list = []
+RESULTS: list = []
+TIMINGS: dict = {}
+
+
+def pid_alive(pid: int) -> bool:
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                         capture_output=True, text=True).stdout
+    return str(pid) in out
+
+
+class Proc:
+    def __init__(self, role: str, project: str, label: str, extra: list | None = None):
+        self.label = label
+        self.log_path = WORK / f"{label}-{uuid.uuid4().hex[:6]}.log"
+        self.work = WORK / f"{label}-{uuid.uuid4().hex[:6]}"
+        self.work.mkdir(exist_ok=True)
+        cmd = [sys.executable, str(HERE), "--child", role, "--project", project,
+               "--work", str(self.work)] + (extra or [])
+        self.fh = open(self.log_path, "w", encoding="utf-8")
+        self.p = subprocess.Popen(cmd, stdout=self.fh, stderr=subprocess.STDOUT, env=ENV)
+        self.t_spawn = time.time()
+        SPAWNED.append(self)
+
+    def text(self) -> str:
+        return self.log_path.read_text(encoding="utf-8", errors="replace")
+
+    def lines(self, token: str) -> list:
+        return [ln for ln in self.text().splitlines() if token in ln]
+
+    def wait_for(self, token: str, timeout: float = 240) -> bool:
+        end = time.time() + timeout
+        while time.time() < end:
+            if self.lines(token):
+                return True
+            if self.p.poll() is not None:
+                return bool(self.lines(token))
+            time.sleep(0.2)
+        return False
+
+    def real_pid(self) -> int | None:
+        for ln in self.lines("pid="):
+            return int(ln.split("pid=")[1].split()[0])
+        return None
+
+    def epoch(self, token: str) -> float | None:
+        ls = self.lines(token)
+        return float(ls[0].split()[0][2:]) if ls else None
+
+    def dt(self, token: str) -> float | None:
+        for ln in self.lines(token):
+            if " dt=" in ln:
+                return float(ln.split(" dt=")[1].split()[0])
+        return None
+
+    def signal(self, name: str, content: str = "1") -> None:
+        (self.work / name).write_text(content)
+
+    def wait_exit(self, timeout: float = 120) -> bool:
+        try:
+            self.p.wait(timeout=timeout)
+            return True
+        except subprocess.TimeoutExpired:
+            return False
+
+    def kill(self) -> dict:
+        """Hard-kill the real worker pid and the whole launcher tree; verify."""
+        rp, lp = self.real_pid(), self.p.pid
+        t = time.time()
+        if rp:
+            try:
+                os.kill(rp, 9)  # TerminateProcess on the real worker, immediately
+            except OSError:
+                pass
+        res_t = time.time() - t
+        for pid in [x for x in (rp, lp) if x]:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                           capture_output=True, text=True)
+        for _ in range(50):
+            if not any(pid_alive(x) for x in (rp, lp) if x):
+                break
+            time.sleep(0.2)
+        gone = not any(pid_alive(x) for x in (rp, lp) if x)
+        return {"real_pid": rp, "launcher_pid": lp, "gone": gone,
+                "terminate_ms": round(res_t * 1000),
+                "tree_gone_ms": round((time.time() - t) * 1000)}
+
+    def cleanup(self) -> None:
+        if self.p.poll() is None:
+            self.kill()
+        self.fh.close()
+
+
+def cleanup_all() -> None:
+    for pr in SPAWNED:
+        try:
+            pr.cleanup()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def project_files(name: str) -> dict:
+    base = projects_dir() / name
+    return {"fwdata": base / f"{name}.fwdata", "lock": base / f"{name}.fwdata.lock"}
+
+
+def fwdata_sig(name: str) -> dict:
+    f = project_files(name)["fwdata"]
+    return {"sha": hashlib.sha1(f.read_bytes()).hexdigest()[:12],
+            "mtime": round(f.stat().st_mtime, 2)}
+
+
+def has_marker(name: str, marker: str) -> bool:
+    return marker.encode() in project_files(name)["fwdata"].read_bytes()
+
+
+def wait_marker_in_fwdata(name: str, marker: str, timeout: float, poll: float = 0.25):
+    """Seconds until `marker` is in .fwdata (re-read only when mtime changes)."""
+    f = project_files(name)["fwdata"]
+    t0, last = time.time(), None
+    while time.time() - t0 < timeout:
+        m = f.stat().st_mtime
+        if m != last:
+            last = m
+            if marker.encode() in f.read_bytes():
+                return time.time() - t0
+        time.sleep(poll)
+    return None
+
+
+def settings_sig(name: str) -> dict:
+    """Hashes of the WritingSystemStore and SharedSettings trees."""
+    out = {}
+    base = projects_dir() / name
+    for sub in ("WritingSystemStore", "SharedSettings"):
+        for fp in sorted((base / sub).rglob("*")) if (base / sub).exists() else []:
+            if fp.is_file():
+                out[f"{sub}/{fp.relative_to(base / sub)}"] = (
+                    hashlib.sha1(fp.read_bytes()).hexdigest()[:10], round(fp.stat().st_mtime, 1))
+    return out
+
+
+def new_copy(shared: bool, tag: str) -> str:
+    sena_lock = projects_dir() / SOURCE / f"{SOURCE}.fwdata.lock"
+    if sena_lock.exists():
+        raise RuntimeError(f"{SOURCE} is held by another process ({sena_lock}); not copying.")
+    name = f"{PREFIX}{tag}-{uuid.uuid4().hex[:5]}"
+    cp = make_disposable(SOURCE, name=name)
+    if shared:
+        from shared_mode import make_shared
+        make_shared(cp.name)
+    return cp.name
+
+
+def drop_copy(name: str) -> None:
+    for _ in range(10):
+        try:
+            delete_disposable(name)
+            return
+        except Exception:  # noqa: BLE001
+            time.sleep(1)
+
+
+class Scenario:
+    """A fresh copy plus helpers; torn down (processes killed, copy deleted)."""
+
+    def __init__(self, shared: bool, tag: str):
+        self.shared = shared
+        self.name = new_copy(shared, tag)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        cleanup_all()
+        SPAWNED.clear()
+        drop_copy(self.name)
+
+    def reader(self, label="R", detach=False, mode="idle", parse=False):
+        extra = ["--mode", mode]
+        if detach:
+            extra.append("--detach")
+        if parse:
+            extra.append("--parse")
+        r = Proc("reader", self.name, label, extra)
+        if not r.wait_for("READY"):
+            raise RuntimeError(f"{label} never ready:\n{r.text()[-1500:]}")
+        return r
+
+    def writer(self, label="W", hold=False, marker=None):
+        marker = marker or f"CP4MARK-{uuid.uuid4().hex[:10]}"
+        # P (the held peer) edits a DIFFERENT field so its edit cannot mask W's.
+        extra = ["--marker", marker, "--field", "comment" if hold else "bib"] + (
+            ["--hold"] if hold else [])
+        w = Proc("writer", self.name, label, extra)
+        w.marker = marker
+        return w
+
+    def opener(self, label="O", guid=None, marker=None):
+        extra = (["--guid", guid, "--marker", marker] if guid else [])
+        o = Proc("opener", self.name, label, extra)
+        o.wait_exit(180)
+        return o
+
+    def run_writer(self, label="W", strict=True):
+        """Writer opens, edits, closes. Returns (proc, guid, ok, exit_epoch).
+
+        strict: a writer that did not edit and close is a SETUP failure and
+        raises with its log, so it can never be read as a result.
+        """
+        w = self.writer(label)
+        ok = w.wait_exit(240)
+        w.t_end = time.time()  # the process has really ended (not just logged EXIT)
+        edit = w.lines("EDIT done")
+        guid = edit[0].split("guid=")[1].split()[0] if edit else None
+        closed = bool(w.lines("CLOSE done"))
+        if strict and not (edit and closed and ok):
+            raise RuntimeError("setup: writer failed:\n" + w.text()[-1500:])
+        return w, guid, bool(edit) and closed and ok, w.t_end
+
+    def fresh_has_marker(self, guid, marker):
+        o = self.opener("OF", guid, marker)
+        ls = o.lines("PROBE {")
+        if not ls:
+            return None, o.text()[-400:]
+        return json.loads(ls[0].split("PROBE ", 1)[1]).get("in_memory"), None
+
+
+def add(test: str, expected: str, observed: str, ok, repeats: str, **extra) -> None:
+    RESULTS.append(dict(test=test, expected=expected, observed=observed, ok=ok,
+                        repeats=repeats, **extra))
+    print(f"[{'PASS' if ok else 'FAIL' if ok is False else 'INFO'}] {test}: {observed[:1500]}",
+          flush=True)
+
+
+def note_timing(kind: str, v) -> None:
+    if v is not None:
+        TIMINGS.setdefault(kind, []).append(v)
+
+
+def collect_timings(*procs) -> None:
+    for pr in procs:
+        note_timing("open_s", pr.dt("OPEN done"))
+        note_timing("detach_stop_timer_s", pr.dt("DETACH stop_save_timer"))
+        note_timing("detach_unlock_s", pr.dt("DETACH unlock"))
+        note_timing("close_s", pr.dt("CLOSE done"))
+
+
+# ---- tests ---------------------------------------------------------------
+
+REPEATS = 3
+
+
+def t_sanity() -> None:
+    """Backend type per copy and the Sena 3 sharing flag, before anything else."""
+    from flextoolsmcp.server.project_access import is_project_sharing_enabled
+    flag = is_project_sharing_enabled(SOURCE)
+    for shared in (False, True):
+        with Scenario(shared, "san") as s:
+            r = s.reader("R")
+            sts = r.lines("STATE after_open")
+            r.signal("stop")
+            r.wait_exit(120)
+            collect_timings(r)
+            add("setup", f"{'Shared' if shared else 'plain'} XML backend",
+                f"Sena3.projectSharing={flag}; "
+                f"{sts[0].split('STATE ', 1)[1] if sts else r.text()[-300:]}",
+                None, "1")
+
+
+def a_core(kill_after, mode="idle", third=False, tag="A", pre_idle=0.0):
+    """R (sharing ON, no detach) opens first; W edits and exits; kill R."""
+    with Scenario(True, tag) as s:
+        p3 = None
+        r = s.reader("R", detach=False, mode=mode)
+        if third:
+            p3 = s.writer("P", hold=True)
+            if not p3.wait_for("READY"):
+                raise RuntimeError("P never ready " + p3.text()[-500:])
+        time.sleep(pre_idle)  # R's age decides where W's commit falls in the save cycle
+        w, guid, ok, t_exit = s.run_writer("W")
+        marker = w.marker
+        res = {"w_ok": ok, "pre_idle_s": pre_idle, "marker_at_w_exit": has_marker(s.name, marker)}
+        t_w_exit = t_exit or time.time()
+        r.signal("probe", f"{guid},{marker}")
+        if kill_after is None:
+            t0 = time.time()
+            got = wait_marker_in_fwdata(s.name, marker, 75)
+            res["appears_s_after_w_exit"] = (None if got is None
+                                             else round(got + (t0 - t_w_exit), 1))
+            r.signal("stop")
+            r.wait_exit(120)
+            collect_timings(r, w)
+            res["marker_in_fwdata_final"] = has_marker(s.name, marker)
+            res["r_state_lines"] = [x.split("STATE ", 1)[1] for x in r.lines("STATE")]
+            return res
+        wait = kill_after - (time.time() - t_w_exit)
+        if wait > 0:
+            time.sleep(wait)
+        res["marker_before_kill"] = has_marker(s.name, marker)
+        res["kill_started_s_after_w_exit"] = round(time.time() - t_w_exit, 1)
+        res["kill"] = r.kill()
+        collect_timings(w)
+        if p3 is not None:
+            p3.signal("go")
+            p3.wait_for("EDIT", 60)
+            res["p_edit"] = (p3.lines("EDIT")[0].split("EDIT ", 1)[1][:200]
+                             if p3.lines("EDIT") else None)
+            p3.signal("stop")
+            p3.wait_exit(120)
+            res["p_marker_in_fwdata"] = has_marker(s.name, p3.marker)
+            res["p_close_ok"] = bool(p3.lines("CLOSE done"))
+            res["p_close_fail"] = [x[-200:] for x in p3.lines("CLOSE FAILED")]
+        res["marker_in_fwdata_final"] = has_marker(s.name, marker)
+        inmem, err = s.fresh_has_marker(guid, marker)
+        res["fresh_open_has_marker"] = inmem
+        if err:
+            res["fresh_open_err"] = err
+        return res
+
+
+def run_a1():
+    out = [a_core(None, tag="A1") for _ in range(REPEATS)]
+    add("A1 control, ON, no detach, R idle: marker in .fwdata at W exit?",
+        "No at exit; appears later via R idle-save",
+        json.dumps(out, default=str),
+        all((not o["marker_at_w_exit"]) and o["appears_s_after_w_exit"] is not None for o in out),
+        str(REPEATS))
+
+
+def _killtest(name, expect, kill_after, mode="idle", third=False, pre=(0.0, 4.0, 7.0)):
+    out = [a_core(kill_after, mode=mode, third=third, tag=name[:2], pre_idle=pre[i % len(pre)])
+           for i in range(REPEATS)]
+    survived = [bool(o["marker_in_fwdata_final"] and o.get("fresh_open_has_marker")) for o in out]
+    add(name, expect, json.dumps(out, default=str),
+        all(survived) if all(o["w_ok"] for o in out) else None, str(REPEATS))
+
+
+def run_a2():
+    _killtest("A2 kill R 0.3s after W exit (idle)", "marker survives (else #500 reproduces)", 0.3)
+    _killtest("A2b as A2, R idle 6-8 s before W starts", "marker survives (else #500 reproduces)",
+              0.3, pre=(6.0, 7.0, 8.0))
+
+
+def run_a3():
+    _killtest("A3 kill R >20s after W exit (idle)", "marker survives", 22)
+
+
+def run_a4():
+    _killtest("A4a kill R 0.3s after W exit (busy loop)", "marker survives", 0.3, mode="busy")
+    _killtest("A4b kill R >20s after W exit (busy loop)", "marker survives", 22, mode="busy")
+
+
+def run_a5():
+    _killtest("A5 as A2 (kill 0.3 s) with third process P attached", "marker survives; P saves normally",
+              0.3, third=True)
+
+
+def run_a6():
+    import asyncio
+    from flextoolsmcp.server.parse.worker_client import (
+        ParseWorkerClient)
+    import logging
+    out = []
+    for i in range(REPEATS):
+        pre = (0.0, 4.0, 7.0)[i % 3]  # worker age decides where W's commit falls
+        with Scenario(True, "A6") as s:
+            async def go(pre=pre, s=s):
+                warns: list = []
+
+                class _H(logging.Handler):
+                    def emit(self, rec):
+                        warns.append(rec.getMessage()[:90])
+                logging.getLogger("flextoolsmcp.server.parse.worker_client").addHandler(_H())
+                c = ParseWorkerClient(s.name)
+                await c.start()
+                res = {"worker_pid": c.worker_pid}
+                task = asyncio.create_task(c.parse_word(
+                    request_id="r1", run_id="run1", wordform="a"))
+                await asyncio.sleep(1.0 + pre)
+                loop = asyncio.get_running_loop()
+                w, guid, ok, t_exit = await loop.run_in_executor(None, s.run_writer, "W")
+                res.update(w_ok=ok, marker_at_w_exit=has_marker(s.name, w.marker))
+                t0 = time.time()
+                await c.aclose()
+                res["aclose_s"] = round(time.time() - t0, 2)
+                res["pre_idle_s"] = pre
+                res["kill_fired"] = any("did not exit" in w for w in warns)
+                res["exit_code"] = c.exit_code
+                res["worker_gone"] = (not pid_alive(c.worker_pid)) if c.worker_pid else None
+                if not task.done():
+                    task.cancel()
+                await asyncio.sleep(0.5)
+                res["marker_in_fwdata"] = has_marker(s.name, w.marker)
+                inmem, err = await loop.run_in_executor(None, s.fresh_has_marker, guid, w.marker)
+                res["fresh_open_has_marker"] = inmem
+                return res
+            out.append(asyncio.run(go()))
+    add("A6 real ParseWorkerClient worker parsing, W edits, aclose()",
+        "edit survives; close vs 5 s kill noted", json.dumps(out, default=str),
+        all(o["marker_in_fwdata"] and o["fresh_open_has_marker"] for o in out if o.get("w_ok")),
+        str(REPEATS))
+
+
+def b_core(mode, p_first=False, tag="B"):
+    with Scenario(True, tag) as s:
+        p3 = None
+        if p_first:
+            p3 = s.writer("P", hold=True)
+            if not p3.wait_for("READY"):
+                raise RuntimeError("P never ready " + p3.text()[-500:])
+        r = s.reader("R", detach=True)
+        res = {"states": [x.split("STATE ", 1)[1] for x in r.lines("STATE")],
+               "stop_timer_s": r.dt("DETACH stop_save_timer"),
+               "unlock_s": r.dt("DETACH unlock"),
+               "detach_failed": r.lines("DETACH unlock FAILED")}
+        res["lock_after_detach"] = project_files(s.name)["lock"].exists()
+        if mode == "B1":
+            time.sleep(30)
+            res["lock_after_30s"] = project_files(s.name)["lock"].exists()
+            r.signal("stop")
+            r.wait_exit(120)
+            collect_timings(r)
+            return res
+        w, guid, ok, t_exit = s.run_writer("W")
+        marker = w.marker
+        res.update(w_ok=ok, marker_at_w_exit=has_marker(s.name, marker))
+        if mode == "B2":
+            res["appears_after_s"] = wait_marker_in_fwdata(s.name, marker, 25)
+            r.signal("probe", f"{guid},{marker}")
+            time.sleep(1.5)
+            res["probe"] = [x.split("PROBE ", 1)[1] for x in r.lines("PROBE")]
+            r.signal("stop")
+            r.wait_exit(120)
+            collect_timings(r, w)
+            return res
+        t_w_exit = t_exit or time.time()
+        wait = mode - (time.time() - t_w_exit)
+        if wait > 0:
+            time.sleep(wait)
+        res["marker_before_kill"] = has_marker(s.name, marker)
+        res["kill_started_s_after_w_exit"] = round(time.time() - t_w_exit, 1)
+        res["kill"] = r.kill()
+        collect_timings(w)
+        if p3 is not None:
+            p3.signal("go")
+            p3.wait_for("EDIT", 60)
+            res["p_edit"] = (p3.lines("EDIT")[0].split("EDIT ", 1)[1][:200]
+                             if p3.lines("EDIT") else None)
+            p3.signal("stop")
+            p3.wait_exit(120)
+            res["p_marker_in_fwdata"] = has_marker(s.name, p3.marker)
+            res["p_close_fail"] = [x[-200:] for x in p3.lines("CLOSE FAILED")]
+        res["marker_in_fwdata_final"] = has_marker(s.name, marker)
+        inmem, err = s.fresh_has_marker(guid, marker)
+        res["fresh_open_has_marker"] = inmem
+        return res
+
+
+def run_b1():
+    out = [b_core("B1", tag="B1") for _ in range(REPEATS)]
+    add("B1 ON, detach: .fwdata.lock gone after detach and after 30 s?",
+        "gone both times, Master cleared", json.dumps(out, default=str),
+        all((not o["lock_after_detach"]) and (not o["lock_after_30s"]) for o in out), str(REPEATS))
+
+
+def run_b2():
+    out = [b_core("B2", tag="B2") for _ in range(REPEATS)]
+    add("B2 ON, detach, R attached: W's marker in .fwdata when W exits?",
+        "yes (W became Master)", json.dumps(out, default=str),
+        all(o.get("marker_at_w_exit") for o in out if o.get("w_ok")), str(REPEATS))
+
+
+def run_b3():
+    out = [b_core(0.3, tag="B3") for _ in range(REPEATS)]
+    out2 = [b_core(22, tag="B3") for _ in range(REPEATS)]
+    add("B3 ON, detach, kill R at 0.3 s and 22 s after W exit", "marker survives",
+        json.dumps({"0.3s": out, "22s": out2}, default=str),
+        all(o["marker_in_fwdata_final"] and o["fresh_open_has_marker"] for o in out + out2),
+        str(2 * REPEATS))
+
+
+def run_b4():
+    out = [b_core(0.3, p_first=True, tag="B4") for _ in range(REPEATS)]
+    add("B4 ON: P is Master before R opens+detaches; can P save normally?",
+        "P's own edit saves; marker(s) survive", json.dumps(out, default=str),
+        all(o.get("p_edit") and "FAILED" not in (o.get("p_edit") or "") for o in out),
+        str(REPEATS))
+
+
+def c_core(detach: bool, tag="C"):
+    with Scenario(False, tag) as s:
+        r = s.reader("R", detach=detach)
+        res = {"lock_after_open": project_files(s.name)["lock"].exists(),
+               "states": [x.split("STATE ", 1)[1] for x in r.lines("STATE")]}
+        o = s.opener("O2")
+        res["second_ro_open_ok"] = bool(o.lines("OPEN done"))
+        res["second_ro_err"] = [x[-200:] for x in o.lines("OPEN FAILED")]
+        w, guid, ok, _ = s.run_writer("W", strict=False)
+        res["w_open_ok"] = bool(w.lines("OPEN done"))
+        res["w_ok"] = ok
+        res["w_err"] = [x[-200:] for x in w.lines("OPEN FAILED") + w.lines("EDIT FAILED")]
+        if ok:
+            res["marker_in_fwdata"] = has_marker(s.name, w.marker)
+            r.signal("probe", f"{guid},{w.marker}")
+            time.sleep(2)
+            res["r_probe"] = [x.split("PROBE ", 1)[1] for x in r.lines("PROBE")]
+        r.signal("stop")
+        r.wait_exit(120)
+        collect_timings(r)
+        return res
+
+
+def run_c():
+    out = [c_core(True, "C1") for _ in range(REPEATS)]
+    add("C1/C2 OFF, detach, R alive: second RO open ok, W opens+saves, R still reads",
+        "all succeed; R keeps its snapshot (in_memory False = stale snapshot)",
+        json.dumps(out, default=str),
+        all(o["second_ro_open_ok"] and o["w_ok"] and o.get("marker_in_fwdata") and o.get("r_probe")
+            for o in out), str(REPEATS))
+    ctl = [c_core(False, "C3") for _ in range(REPEATS)]
+    add("C3 control OFF, no detach", "both the second RO open and W open fail",
+        json.dumps(ctl, default=str),
+        all((not o["second_ro_open_ok"]) and (not o["w_open_ok"]) for o in ctl), str(REPEATS))
+
+
+def run_c2_parse():
+    """C2 with a real parse through the parser facade in a detached reader."""
+    with Scenario(False, "C2P") as s:
+        r = s.reader("R", detach=True, parse=True)
+        w, guid, ok, _ = s.run_writer("W")
+        r.signal("probe", f"{guid},{w.marker}")
+        time.sleep(40)
+        res = {"w_ok": ok, "probe": [x.split("PROBE ", 1)[1] for x in r.lines("PROBE")],
+               "parse": [x.split("PARSE ", 1)[1][:250] for x in r.lines("PARSE")]}
+        r.signal("stop")
+        r.wait_exit(120)
+        add("C2b OFF, detach, W saved, R parses a wordform from memory",
+            "parse returns normally", json.dumps(res, default=str),
+            bool(res["parse"]) and "FAILED" not in res["parse"][0], "1")
+
+
+def d_core(shared: bool, tag="D"):
+    with Scenario(shared, tag) as s:
+        r = s.reader("R", detach=True)
+        w, guid, ok, _ = s.run_writer("W")
+        marker = w.marker
+        time.sleep(1)
+        before = fwdata_sig(s.name)
+        sbefore = settings_sig(s.name)
+        r.signal("stop")
+        r.wait_exit(120)
+        collect_timings(r)
+        after = fwdata_sig(s.name)
+        safter = settings_sig(s.name)
+        changed = sorted(k for k in set(sbefore) | set(safter) if sbefore.get(k) != safter.get(k))
+        return {"w_ok": ok, "before": before, "after": after,
+                "fwdata_unchanged": before == after,
+                "marker_in_fwdata": has_marker(s.name, marker),
+                "settings_changed": changed, "r_closed": bool(r.lines("CLOSE done")),
+                "r_close_failed": r.lines("CLOSE FAILED")}
+
+
+def run_d():
+    for shared in (False, True):
+        out = [d_core(shared, "D") for _ in range(REPEATS)]
+        add(f"D sharing {'ON' if shared else 'OFF'}, detach, W edits, R closes normally",
+            ".fwdata hash+mtime unchanged by R's close; marker survives; settings unchanged",
+            json.dumps(out, default=str),
+            all(o["fwdata_unchanged"] and o["marker_in_fwdata"] and not o["settings_changed"]
+                for o in out), str(REPEATS))
+
+
+TESTS = {"sanity": t_sanity, "A1": run_a1, "A2": run_a2, "A3": run_a3, "A4": run_a4,
+         "A5": run_a5, "A6": run_a6, "B1": run_b1, "B2": run_b2, "B3": run_b3,
+         "B4": run_b4, "C": run_c, "C2P": run_c2_parse, "D": run_d}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("tests", nargs="*")
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--child")
+    ap.add_argument("--project")
+    ap.add_argument("--work")
+    ap.add_argument("--detach", action="store_true")
+    ap.add_argument("--mode", default="idle")
+    ap.add_argument("--parse", action="store_true")
+    ap.add_argument("--hold", action="store_true")
+    ap.add_argument("--field", default="bib")
+    ap.add_argument("--marker", default="")
+    ap.add_argument("--guid", default="")
+    ap.add_argument("--stop-name", default="stop")
+    ap.add_argument("--probe-name", default="probe")
+    ap.add_argument("--go-name", default="go")
+    a = ap.parse_args()
+    if a.list:
+        print(" ".join(TESTS))
+        return 0
+    if a.child:
+        {"reader": child_reader, "writer": child_writer, "opener": child_opener}[a.child](a)
+        return 0
+    if os.environ.get("FLEXLIBS_REQUIRE_LIVE") != "1":
+        print("[FAIL] set FLEXLIBS_REQUIRE_LIVE=1")
+        return 2
+    chosen = a.tests or list(TESTS)
+    try:
+        for name in chosen:
+            print(f"=== {name}", flush=True)
+            TESTS[name]()
+    finally:
+        cleanup_all()
+        out = {"results": RESULTS, "timings": {
+            k: {"n": len(v), "min": round(min(v), 3), "max": round(max(v), 3),
+                "mean": round(sum(v) / len(v), 3)} for k, v in TIMINGS.items()}}
+        dest = Path(os.environ.get("DETACH_PROBE_OUT", WORK / "results.json"))
+        dest.write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+        print("RESULTS_FILE", dest)
+        print(json.dumps(out["timings"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

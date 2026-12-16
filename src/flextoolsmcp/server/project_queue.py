@@ -87,6 +87,12 @@ _SUSTAINED_BUSY_READS = 2
 _TURN_FILE = "turn.lock"
 _HOLDER_FILE = "holder.json"
 _TICKET_SUFFIX = ".ticket"
+_READER_SUFFIX = ".reader"
+
+ENV_STALLED_SECONDS = "FLEXTOOLSMCP_QUEUE_STALLED_SECONDS"
+#: A waiter with no limit and two or more tickets ahead is told the queue is
+#: "stalled" once the turn has been FREE this long (design D1).
+STALLED_SECONDS = 60.0
 
 
 # ---------------------------------------------------------------------------
@@ -205,6 +211,16 @@ def _frozen_head_seconds() -> float:
         except ValueError:
             pass
     return FROZEN_HEAD_SECONDS
+
+
+def _stalled_seconds() -> float:
+    raw = os.environ.get(ENV_STALLED_SECONDS)
+    if raw:
+        try:
+            return max(0.0, float(raw))
+        except ValueError:
+            pass
+    return STALLED_SECONDS
 
 
 # ---------------------------------------------------------------------------
@@ -692,6 +708,7 @@ def _acquire_blocking(
     had_to_wait = False  # any pass that did not get the turn
     last_progress = 0.0
     frozen = _frozen_head_seconds()
+    stalled_after = _stalled_seconds()
     turn_native = None
     try:
         while True:
@@ -762,12 +779,20 @@ def _acquire_blocking(
                 if not continue_poll and on_wait is not None and (
                     not announced or now - last_progress >= PROGRESS_INTERVAL
                 ):
-                    _safe_callback(on_wait, {
+                    info = {
                         "event": "queued" if not announced else "waiting",
                         "waited_seconds": round(waited, 3),
                         "ahead": ahead,
                         "holder": holder,
-                    })
+                    }
+                    # D1: no limit, two or more ahead, the turn free for a long
+                    # time: those ahead are not taking it. We still never skip two.
+                    if (
+                        max_wait is None and ahead >= 2 and free_since is not None
+                        and now - free_since >= stalled_after
+                    ):
+                        info["stalled"] = True
+                    _safe_callback(on_wait, info)
                     announced = True
                     last_progress = now
                 transient = 0  # a whole pass worked
@@ -982,6 +1007,122 @@ def others_waiting(project: str, *, fwdata_path: Optional[Any] = None) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Registry of detached readers (T026, design D4)
+# ---------------------------------------------------------------------------
+
+class ReaderRegistration:
+    """A detached reader's entry in the project's queue directory.
+
+    ``registered`` is False when the file could not be made (``warning`` says
+    why); the caller carries on: an unregistered reader only blocks clearing.
+    ``close()`` is idempotent. The file also vanishes with the process.
+    """
+
+    def __init__(self, registered: bool, path: Optional[Path] = None,
+                 handle: Any = None, warning: Optional[str] = None):
+        self.registered = registered
+        self.path = path
+        self.warning = warning
+        self._handle = handle
+
+    def close(self) -> None:
+        h, self._handle = self._handle, None
+        if h is None:
+            return
+        try:
+            if _IS_WIN:
+                _native_close(h)  # DELETE_ON_CLOSE removes the file
+            else:
+                if self.path is not None:
+                    try:
+                        os.unlink(str(self.path))
+                    except OSError:
+                        pass
+                _native_close(h)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _reader_pid(name: str) -> Optional[int]:
+    if not name.endswith(_READER_SUFFIX):
+        return None
+    try:
+        pid = int(name.split("-", 1)[0])
+    except ValueError:
+        return None
+    return pid if pid > 0 else None
+
+
+def register_detached_reader(
+    project: str, fwdata_path: Optional[Any] = None
+) -> ReaderRegistration:
+    """Say "this process is attached to the project but holds no lock" (T026).
+
+    Creates ``<pid>-<rand>.reader`` in the project's queue directory, opened
+    with FILE_FLAG_DELETE_ON_CLOSE so it disappears with the process. A parse
+    worker calls this AFTER it has detached. Never raises: on failure the
+    returned object has ``registered=False`` and a ``warning``.
+    """
+    try:
+        qdir, _warn = _queue_dir_checked(project, fwdata_path)
+        qdir.mkdir(parents=True, exist_ok=True)
+        for _ in range(8):
+            name = "{}-{}{}".format(os.getpid(), secrets.token_hex(3), _READER_SUFFIX)
+            path = qdir / name
+            if _IS_WIN:
+                h, err = _create_file(
+                    path, _GENERIC_READ | _GENERIC_WRITE | _DELETE,
+                    _FILE_SHARE_READ | _FILE_SHARE_DELETE, _CREATE_NEW,
+                    _FILE_FLAG_DELETE_ON_CLOSE,
+                )
+                if h is not None:
+                    return ReaderRegistration(True, path, h)
+                if err != _ERR_FILE_EXISTS:
+                    raise OSError(err, "CreateFileW(reader) failed: winerror {}".format(err))
+            else:
+                try:
+                    fd = os.open(str(path), os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+                except FileExistsError:
+                    continue
+                return ReaderRegistration(True, path, fd)
+        raise OSError("could not create a unique reader file")
+    except Exception as exc:  # noqa: BLE001
+        return ReaderRegistration(
+            False, warning="could not register as a detached reader ({}: {}); "
+            "a mutex left abandoned stays uncleared while this process is attached".format(
+                type(exc).__name__, exc))
+
+
+def registered_reader_pids(
+    project: str, *, fwdata_path: Optional[Any] = None,
+    pid_alive: Optional[Callable[[int], bool]] = None,
+) -> List[int]:
+    """Pids of the live registered detached readers of this project; never raises.
+
+    Creates nothing. A file whose pid is no longer alive (POSIX leftovers, a
+    reused name) is not counted.
+    """
+    try:
+        qdir, _warn = _queue_dir_checked(project, fwdata_path)
+        if not qdir.is_dir():
+            return []
+        alive = pid_alive or _default_pid_alive
+        pids = set()
+        for n in os.listdir(qdir):
+            pid = _reader_pid(n)
+            if pid is not None and alive(pid):
+                pids.add(pid)
+        return sorted(pids)
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _default_pid_alive(pid: int) -> bool:
+    from .project_access import _pid_is_alive
+    return _pid_is_alive(pid)
+
+
+# ---------------------------------------------------------------------------
 # Named-mutex check (D4)
 # ---------------------------------------------------------------------------
 
@@ -1091,6 +1232,8 @@ async def check_mutexes_async(
 
 BLOCKER_SECTION_PRESENT = "commit_log_section_present"
 BLOCKER_SECTION_UNKNOWN = "commit_log_section_unknown"
+#: The section decoded, and a live process that is not a registered reader is attached.
+BLOCKER_ATTACHED = "commit_log_attached_processes"
 BLOCKER_LOCK_HOLDER_ALIVE = "lock_holder_alive"
 BLOCKER_LOCK_HOLDER_UNKNOWN = "lock_holder_unknown"
 BLOCKER_FWDATA_MISSING = "fwdata_missing"
@@ -1225,6 +1368,51 @@ def _default_lock_holder_state(project: str) -> str:
         return "unknown"
 
 
+def _attached_blockers(
+    project: str,
+    fwdata_path: Optional[Any],
+    section: str,
+    metadata_reader: Optional[Callable[[str], Any]],
+    reader_pids: Optional[Callable[[], List[int]]],
+    pid_alive: Optional[Callable[[int], bool]],
+):
+    """``(attached_pids, blocking_pids)`` for a present section.
+
+    ``attached_pids`` is None when the metadata could not be read in full (then
+    nothing is known and the caller blocks). ``blocking_pids`` are the attached
+    pids that are alive (or unknown, or 0) and not registered readers.
+    """
+    try:
+        if metadata_reader is None:
+            from .commit_log_reader import read_commit_log_metadata
+            metadata_reader = read_commit_log_metadata
+        meta = metadata_reader(section)
+        if meta is None:
+            return None, []
+        pids = [int(p.pid) for p in meta.peers]
+        alive_fn = pid_alive or _default_pid_alive
+        try:
+            registered = set(
+                reader_pids() if reader_pids is not None
+                else registered_reader_pids(project, fwdata_path=fwdata_path)
+            )
+        except Exception:  # noqa: BLE001 - unreadable registry: nobody is registered
+            registered = set()
+        blocking = []
+        for pid in pids:
+            if pid > 0 and pid in registered:
+                continue
+            try:
+                dead = pid > 0 and not alive_fn(pid)
+            except Exception:  # noqa: BLE001 - unknown counts as alive
+                dead = False
+            if not dead:
+                blocking.append(pid)
+        return pids, blocking
+    except Exception:  # noqa: BLE001
+        return None, []
+
+
 def project_mutex_clear_decision(
     project: str,
     *,
@@ -1232,6 +1420,9 @@ def project_mutex_clear_decision(
     section_check: Optional[Callable[[str], Optional[bool]]] = None,
     lock_holder_state: Optional[Callable[[str], str]] = None,
     open_name: str,
+    metadata_reader: Optional[Callable[[str], Any]] = None,
+    reader_pids: Optional[Callable[[], List[int]]] = None,
+    pid_alive: Optional[Callable[[int], bool]] = None,
 ) -> Dict[str, Any]:
     """May an ABANDONED ``<project>_Mutex`` be cleared? (design D4, rule 2).
 
@@ -1244,9 +1435,15 @@ def project_mutex_clear_decision(
     * the ``.fwdata.lock`` holder is dead (or there is no lock file);
     * the ``.fwdata`` file exists.
 
-    A section whose state cannot be read blocks. If the section exists the
-    answer is no, even when the process attached is one of our own readers:
-    that exception is for the lead to rule on.
+    A section whose state cannot be read blocks. A PRESENT section no longer
+    blocks when its metadata decodes in full (``commit_log_reader``) AND every
+    attached pid is dead or a registered detached reader of ours
+    (:func:`register_detached_reader`, any session). Otherwise it blocks:
+    ``commit_log_attached_processes`` (``blocking_pids`` says who) or, when the
+    bytes do not decode, ``commit_log_section_present`` (``attached_pids`` is
+    None). A pid that is 0 or whose state is unknown counts as alive.
+    ``metadata_reader(section_name)``, ``reader_pids()`` and
+    ``pid_alive(pid)`` are injectable for tests.
 
     ``section_check(name) -> True/False/None`` and
     ``lock_holder_state(project) -> 'none'|'dead'|'alive'|'unknown'`` are
@@ -1265,8 +1462,15 @@ def project_mutex_clear_decision(
         present = (section_check or _section_present)(section)
     except Exception:
         present = None
+    attached_pids: Optional[List[int]] = None
+    blocking_pids: List[int] = []
     if present is True:
-        blockers.append(BLOCKER_SECTION_PRESENT)
+        attached_pids, blocking_pids = _attached_blockers(
+            project, fwdata_path, section, metadata_reader, reader_pids, pid_alive)
+        if attached_pids is None:
+            blockers.append(BLOCKER_SECTION_PRESENT)  # could not be read
+        elif blocking_pids:
+            blockers.append(BLOCKER_ATTACHED)
     elif present is None:
         blockers.append(BLOCKER_SECTION_UNKNOWN)
 
@@ -1304,6 +1508,8 @@ def project_mutex_clear_decision(
         "fwdata_missing_with_bak": missing_with_bak,
         "commit_log_section": section,
         "commit_log_section_present": present,
+        "attached_pids": attached_pids,
+        "blocking_pids": blocking_pids,
         "lock_holder": lock_state,
     }
 

@@ -1275,3 +1275,195 @@ def test_parse_side_project_resolution_opens_with_the_on_disk_spelling(tmp_path,
     monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda n: (n, None))
     name, err = common._resolve_project("myproj")
     assert err is None and name == "MyProj"
+
+
+# ---------------------------------------------------------------------------
+# T026: registry of detached readers
+# ---------------------------------------------------------------------------
+
+_READER_SCRIPT = r'''
+import importlib.util, sys, os
+spec = importlib.util.spec_from_file_location("pq_reader_child", sys.argv[1])
+pq = importlib.util.module_from_spec(spec); sys.modules[spec.name] = pq
+spec.loader.exec_module(pq)
+reg = pq.register_detached_reader(sys.argv[2], sys.argv[4] if len(sys.argv) > 4 else None)
+open(sys.argv[3], "a").write("registered=%s pid=%s\n" % (reg.registered, os.getpid()))
+sys.stdin.read()
+'''
+PQ_FILE = str(Path(SRC) / "flextoolsmcp" / "server" / "project_queue.py")
+
+
+def _spawn_reader(kids, project, out, fwdata_path=None):
+    env = dict(os.environ)
+    env["PYTHONPATH"] = SRC + os.pathsep + env.get("PYTHONPATH", "")
+    proc = subprocess.Popen(
+        [sys.executable, "-c", _READER_SCRIPT, PQ_FILE, project, str(out)]
+        + ([str(fwdata_path)] if fwdata_path else []),
+        stdin=subprocess.PIPE, env=env,
+    )
+    kids.procs.append(proc)
+    wait_until(lambda: out.exists() and "registered=" in out.read_text(), "reader registered")
+    return proc
+
+
+def test_registered_reader_is_listed_and_vanishes_with_its_process(qenv, project, kids, out):
+    assert pq.registered_reader_pids(project) == []  # creates nothing
+    assert not qenv.exists()
+    proc = _spawn_reader(kids, project, out)
+    assert "registered=True" in out.read_text()
+    pid = int(out.read_text().split("pid=")[1].split()[0])  # the real interpreter
+    assert pq.registered_reader_pids(project) == [pid]
+    qdir = pq.project_queue_dir(project)
+    assert any(n.endswith(".reader") and n.startswith("{}-".format(pid))
+               for n in os.listdir(qdir))
+    proc.stdin.close()
+    proc.wait(timeout=60)
+    wait_until(lambda: pq.registered_reader_pids(project) == [], "reader file gone with its process")
+    assert not any(n.endswith(".reader") for n in os.listdir(qdir))
+
+
+def test_killed_reader_leaves_no_registration(qenv, project, kids, out):
+    proc = _spawn_reader(kids, project, out)
+    assert len(pq.registered_reader_pids(project)) == 1
+    _kill_pid(proc.pid)  # a process this test started
+    wait_until(lambda: pq.registered_reader_pids(project) == [], "killed reader unregistered")
+
+
+def test_reader_files_are_not_tickets_and_not_waiters(qenv, project, kids, out):
+    _spawn_reader(kids, project, out)
+    st = pq.queue_status(project)
+    assert st["waiting"] == 0 and st["held"] is False
+    assert pq.others_waiting(project) is False
+    qdir = pq.project_queue_dir(project)
+    assert pq._native_list_tickets(qdir) == []
+    with pq.acquire_turn_sync(project, max_wait=BOUND) as h:
+        assert h.held and h.ahead_at_start == 0
+
+
+def test_register_close_is_idempotent_and_own_registration_lists_our_pid(qenv, project):
+    reg = pq.register_detached_reader(project)
+    assert reg.registered is True and reg.warning is None
+    assert pq.registered_reader_pids(project) == [os.getpid()]
+    reg.close()
+    reg.close()
+    assert pq.registered_reader_pids(project) == []
+
+
+def test_failed_registration_says_so_and_carries_on(tmp_path, project, monkeypatch):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a regular file")
+    monkeypatch.setenv("FLEXTOOLSMCP_QUEUE_DIR", str(blocker / "sub"))
+    reg = pq.register_detached_reader(project)
+    assert reg.registered is False and "could not register" in reg.warning
+    reg.close()  # harmless
+    assert pq.registered_reader_pids(project) == []  # never raises
+
+
+def test_registered_pid_that_is_dead_is_not_listed(qenv, project):
+    qdir = pq.project_queue_dir(project)
+    qdir.mkdir(parents=True)
+    (qdir / "4-abc.reader").write_text("")  # a leftover whose pid is not alive
+    (qdir / "garbage.reader").write_text("")
+    assert pq.registered_reader_pids(project, pid_alive=lambda p: False) == []
+    assert pq.registered_reader_pids(project, pid_alive=lambda p: True) == [4]
+
+
+def test_clear_decision_uses_the_real_registry_and_real_liveness(qenv, tmp_path, project, kids, out):
+    """A real registered reader is attached per the (decoded) metadata: clearing is allowed."""
+    from types import SimpleNamespace as NS
+    fw = tmp_path / "{}.fwdata".format(project)
+    fw.write_text("x")
+    proc = _spawn_reader(kids, project, out, fw)  # keyed like the decision: by the .fwdata path
+    pid = int(out.read_text().split("pid=")[1].split()[0])
+
+    def decide(pids):
+        meta = NS(peers=[NS(pid=p) for p in pids])
+        return pq.project_mutex_clear_decision(
+            project, fwdata_path=fw, open_name=project,
+            section_check=lambda n: True, lock_holder_state=lambda p: "none",
+            metadata_reader=lambda n: meta)
+
+    assert decide([pid])["may_clear"] is True
+    # Our own (live, unregistered) pid is attached too: blocked, and named.
+    r = decide([pid, os.getpid()])
+    assert r["may_clear"] is False and r["blocking_pids"] == [os.getpid()]
+    # Once the reader is gone (not registered, not alive) it no longer matters.
+    proc.stdin.close()
+    proc.wait(timeout=60)
+    wait_until(lambda: decide([pid])["may_clear"], "dead reader no longer blocks")
+
+
+# ---------------------------------------------------------------------------
+# T022 (part): the `stalled` notice
+# ---------------------------------------------------------------------------
+
+def _wait_infos(project, kids, monkeypatch, *, max_wait, stalled="1", secs=6.0):
+    """Two frozen tickets ahead of us; collect on_wait infos for `secs`."""
+    import threading
+    monkeypatch.setenv("FLEXTOOLSMCP_QUEUE_FROZEN_HEAD_SECONDS", "3600")
+    monkeypatch.setenv("FLEXTOOLSMCP_QUEUE_STALLED_SECONDS", stalled)
+    monkeypatch.setattr(pq, "PROGRESS_INTERVAL", 0.2)
+    base = Path(os.environ["FLEXTOOLSMCP_QUEUE_DIR"]).parent
+    kids.spawn("ticket-only", project, base / "f1.txt")
+    wait_until(lambda: has_line(base / "f1.txt", "ticket"), "first frozen ticket")
+    kids.spawn("ticket-only", project, base / "f2.txt")
+    wait_until(lambda: has_line(base / "f2.txt", "ticket"), "second frozen ticket")
+    wait_waiting(project, 2)
+    infos, cancel = [], threading.Event()
+
+    def run():
+        try:
+            pq.acquire_turn_sync(project, max_wait=max_wait, on_wait=infos.append,
+                                 cancel_event=cancel)
+        except (pq.QueueCancelled, pq.QueueTimeout):
+            pass
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    time.sleep(secs)
+    cancel.set()
+    t.join(timeout=30)
+    return infos
+
+
+def test_stalled_is_reported_to_an_unlimited_waiter_behind_two_frozen_tickets(
+        qenv, project, kids, monkeypatch):
+    infos = _wait_infos(project, kids, monkeypatch, max_wait=None)
+    assert infos and all(i["ahead"] == 2 for i in infos)
+    assert infos[0].get("stalled") is not True  # the turn had not been free for 1 s yet
+    assert any(i.get("stalled") is True for i in infos), infos
+    assert pq.queue_status(project)["waiting"] == 2  # we never skipped two
+
+
+def test_stalled_waits_for_the_free_time_and_never_with_a_limit(
+        qenv, project, kids, monkeypatch):
+    infos = _wait_infos(project, kids, monkeypatch, max_wait=None, stalled="3600")
+    assert infos and not any("stalled" in i for i in infos)
+
+
+def test_no_stalled_notice_when_a_max_wait_is_given(qenv, project, kids, monkeypatch):
+    infos = _wait_infos(project, kids, monkeypatch, max_wait=BOUND)
+    assert infos and not any("stalled" in i for i in infos)
+
+
+def test_no_stalled_notice_with_only_one_ticket_ahead(qenv, project, kids, out, monkeypatch):
+    import threading
+    monkeypatch.setenv("FLEXTOOLSMCP_QUEUE_FROZEN_HEAD_SECONDS", "3600")
+    monkeypatch.setenv("FLEXTOOLSMCP_QUEUE_STALLED_SECONDS", "1")
+    monkeypatch.setattr(pq, "PROGRESS_INTERVAL", 0.2)
+    kids.spawn("ticket-only", project, out)
+    wait_until(lambda: has_line(out, "ticket"), "frozen ticket")
+    infos, cancel = [], threading.Event()
+
+    def run():
+        try:
+            pq.acquire_turn_sync(project, max_wait=None, on_wait=infos.append, cancel_event=cancel)
+        except (pq.QueueCancelled, pq.QueueTimeout):
+            pass
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    time.sleep(4.0)
+    cancel.set()
+    t.join(timeout=30)
+    assert infos and all(i["ahead"] == 1 and "stalled" not in i for i in infos)

@@ -218,6 +218,12 @@ gate, `shared_mode`, the backup's `live_peer` and the own-worker step.
   is kept until the runner exits. The runner cannot release the turn itself: the venv launcher would
   keep an inherited copy open. If the server dies during those seconds the turn
   frees early; the worst case is one failed read open.
+- **The detach code is embedded in the runner script**, like the teardown and output helpers.
+  The text is taken with `inspect.getsource` from the #500 functions, so there is one copy.
+  Importing their module in the runner would add about 1.1 s to every read and load the
+  server's own packages into the user's script.
+- Warnings from the queue, the spelling lookup (D1) and the mutex wait go into the run's
+  `warnings`. Nothing else reports a spelling that could not be confirmed.
 - `validate_only` never waits; it reports the queue state.
 
 ## D4. The mutexes: a check, not a second queue (question 1)

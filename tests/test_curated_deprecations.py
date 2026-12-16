@@ -418,11 +418,16 @@ class TestMisplacedIsAbstract:
 @pytest.fixture(scope="module")
 def real_index():
     from flextoolsmcp.server import APIIndex, get_index_dir
+
+    prev_index = kernel.get_api_index()
     kernel.initialize_kernel()
     idx = APIIndex.load(get_index_dir())
     idx.ensure_liblcm_loaded()
     idx.ensure_casting_index_loaded()
-    return idx
+    try:
+        yield idx
+    finally:
+        kernel.api_index = prev_index
 
 
 @pytest.fixture

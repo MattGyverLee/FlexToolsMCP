@@ -205,13 +205,13 @@ def _reset_parse_runner_between_tests():
 
 @pytest.fixture(autouse=True)
 def _restore_kernel_api_index_after_test():
-    """#481: many fixtures call ``set_api_index()``; restore the prior index
-    after every test so module-shuffled runs do not poison canonical_intents."""
+    """#481: many fixtures call ``set_api_index()`` / ``initialize_kernel()``;
+    leave the global index unset after every test so shuffled runs do not
+    poison canonical_intents (which falls back to ``get_api_index()``)."""
     from flextoolsmcp.server import kernel
 
-    prev_index = kernel.get_api_index()
     yield
-    kernel.api_index = prev_index
+    kernel.api_index = None
 
 
 @pytest.fixture

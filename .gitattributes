@@ -1,0 +1,2 @@
+# Run by bash on Windows CI runners too; CRLF would break it.
+*.sh text eol=lf

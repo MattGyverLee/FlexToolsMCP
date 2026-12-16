@@ -5,6 +5,13 @@
 Issue-linked Fixed bullets are sorted ascending by issue number (insert at the
 sorted position, not the top). Changes without an issue go under Other.
 
+### Added
+
+- **Parse regression CLI (`python -m flextoolsmcp.regress`)**: baseline a
+  grammar and check a change against it over every text word in seconds, using
+  the optional PanGloss engine (pinned, sha256-verified download). Gold list,
+  lost/gained/ambiguity verdict, no model tokens. See `docs/PARSE-REGRESSION.md`.
+
 ### Fixed
 
 - **Backup store size/age pruning (#218)**: count-based `backup_retention`
@@ -117,11 +124,21 @@ sorted position, not the top). Changes without an issue go under Other.
   `error_type` `CommitLogFilling`), keeps the results so far, and asks the
   user to wait a minute and start the run again, so other programs' saves are
   not blocked.
+- **`report.Result()` is no longer rejected on write runs (#501)**: preflight
+  took it for `IScrCheckRun.Result` and returned `casting_issues_detected` with
+  advice to cast `report`. The runner's reporter is now exempt from the casting
+  check, as it already was from the reflection check.
 - **A hung parse worker no longer blocks every project on the machine**: a
   read-only parse worker that cannot close its project within 60 seconds now
   exits, freeing SIL's machine-wide writing-system lock. Previously it held
   the lock indefinitely and every `flextools_run_module` and parse call timed
   out. Workers also clear a lock left by a dead process before opening.
+- **`effect_check` no longer calls a writing-system change a no-op (#502)**:
+  LCM does not count writing-system or custom-field definition changes as
+  undoable actions, so a successful one reported `no_observable_effect`. Those
+  runs now get the verdict `effect_unconfirmed`, which asks the caller to read
+  the value back before re-running. Zero actions on any other mutating script
+  still reports `no_observable_effect` (#143).
 
 ### Added
 
@@ -159,6 +176,13 @@ sorted position, not the top). Changes without an issue go under Other.
   and the clause-marker `AddDependentClause` / `InsertDependentClause` take a
   chart row instead of a clause marker. No shipped recipe uses any of them.
   LibLCM v11.0.0 and flexlibs 1.2.8 unchanged.
+- **Reindexed against Flexicon 4.14.0, ahead of its release** (bundled index
+  4.13.1 -> 4.14.0: 125 -> 129 entities, 1662 -> 1681 methods, e.g.
+  `MorphRules.CreateAdhocProhibition` and the variant type sync methods). The
+  `pyflexicon` floor rises to `>=4.14.0` and `FLEXICON_VERIFIED_VERSION`
+  follows. Until 4.14.0 is on PyPI, install Flexicon from its main branch
+  first; CI does this through `scripts/ci_install.sh`, except on release tags,
+  which still require PyPI to satisfy the floor.
 
 ## [2.15.0] - 2026-10-04
 

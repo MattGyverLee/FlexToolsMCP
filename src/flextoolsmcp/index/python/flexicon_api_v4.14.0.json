@@ -3,7 +3,7 @@
   "_source": {
     "description": "Flexicon - Deep Python wrapper for LibLCM (~90% coverage)",
     "type": "flexicon",
-    "version": "4.13.1"
+    "version": "4.14.0"
   },
   "categories": {
     "discourse": {
@@ -32,6 +32,7 @@
         "FP_ConflictingSaveError",
         "FP_DeduplicationError",
         "FP_ExclusiveAccessRequiredError",
+        "FP_FieldWorksNotFoundError",
         "FP_FileLockedError",
         "FP_FileNotFoundError",
         "FP_MigrationRequired",
@@ -46,8 +47,10 @@
         "FilterTypes",
         "HeadlessLcmUI",
         "LCMObjectWrapper",
+        "LcmInterfaces",
         "MediaOperations",
         "MediaType",
+        "Members",
         "NC",
         "OperationsMethod",
         "ParserAvailability",
@@ -61,6 +64,7 @@
         "_FLExUndoableOperation",
         "_LCMNativeCatalogImportMixin",
         "_NestingAwareTransaction",
+        "_ProjectObjects",
         "_UndoRedoNotSupportedError",
         "wrap_enumerable"
       ]
@@ -188,14 +192,14 @@
         "LCMObjectWrapper"
       ],
       "category": "grammar",
-      "description": "Wrapper for ad hoc morphosyntactic prohibition objects.\n\nHandles the three concrete types of prohibitions (MoAdhocProhibGr,\nMoAdhocProhibMorph, MoAdhocProhibAllomorph) transparently, providing\ncommon properties and capability checks without exposing ClassName\nor casting.\n\nAttributes:\n_obj: The base interface object (IMoAdhocProhib)\n_concrete: The concrete type object (IMoAdhocProhibGr,\nIMoAdhocProhibMorph, or IMoAdhocProhibAllomorph)\n",
-      "example": "        prohib = morphRuleOps.GetAllAdhocCoProhibitions()[0]\n        wrapped = AdhocProhibition(prohib)\n        print(wrapped.prohibition_type)\n        if wrapped.is_grammatical_prohibition:\n            print(\"This is a grammatical feature prohibition\")",
+      "description": "Wrapper for ad hoc morphosyntactic prohibition objects.\n\nHandles the three concrete types of prohibitions (MoAdhocProhibGr,\nMoMorphAdhocProhib, MoAlloAdhocProhib) transparently, providing\ncommon properties and capability checks without exposing ClassName\nor casting.\n\nAttributes:\n_obj: The base interface object (IMoAdhocProhib)\n_concrete: The concrete type object (IMoAdhocProhibGr,\nIMoMorphAdhocProhib, or IMoAlloAdhocProhib)\n",
+      "example": "        for raw in project.MorphRules.GetAllAdhocCoProhibitions():\n            wrapped = AdhocProhibition(raw)\n            print(wrapped.prohibition_type, len(wrapped.items))",
       "id": "AdhocProhibition",
       "lcm_dependencies": [],
       "methods": [
         {
           "description": "Initialize wrapper with an IMoAdhocProhib object.\n",
-          "example": "            prohib = collection[0]\n            wrapped = AdhocProhibition(prohib)",
+          "example": "            raw = next(iter(project.MorphRules.GetAllAdhocCoProhibitions()))\n            wrapped = AdhocProhibition(raw)",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -223,8 +227,8 @@
           "usage_hint": null
         },
         {
-          "description": "Cast to allomorph prohibition type if applicable.\n\nFor advanced users who need to access allomorph-specific properties\ndirectly via the C# interface.\n",
-          "example": "            concrete = wrapped.as_allomorph_prohibition()\n            if concrete:\n                allo = concrete.AllomorphRA\n                prohibited = concrete.ProhibitedAllomorphRA",
+          "description": "Return the concrete IMoAlloAdhocProhib interface, if applicable.\n\nFor advanced users who need the C# interface directly.\n",
+          "example": "            concrete = wrapped.as_allomorph_prohibition()\n            if concrete:\n                first = concrete.FirstAllomorphRA\n                rest = list(concrete.RestOfAllosRS)",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -235,21 +239,21 @@
             "failure": [],
             "notes": [],
             "success": {
-              "description": "IMoAdhocProhibAllomorph: The concrete interface if this is an allomorph prohibition, None otherwise.",
-              "type": "IMoAdhocProhibAllomorph"
+              "description": "IMoAlloAdhocProhib: The concrete interface if this is an allomorph prohibition, None otherwise.",
+              "type": "IMoAlloAdhocProhib"
             }
           },
           "parameters": [],
           "raises": [],
-          "return_type": "IMoAdhocProhibAllomorph",
-          "returns": "IMoAdhocProhibAllomorph: The concrete interface if this is an allomorph prohibition, None otherwise. ",
+          "return_type": "IMoAlloAdhocProhib",
+          "returns": "IMoAlloAdhocProhib: The concrete interface if this is an allomorph prohibition, None otherwise. ",
           "signature": "as_allomorph_prohibition()",
-          "summary": "Cast to allomorph prohibition type if applicable.",
+          "summary": "Return the concrete IMoAlloAdhocProhib interface, if applicable.",
           "usage_hint": "enumeration"
         },
         {
-          "description": "Cast to grammatical prohibition type if applicable.\n\nFor advanced users who need to access grammatical-specific properties\ndirectly via the C# interface.\n",
-          "example": "            concrete = wrapped.as_grammatical_prohibition()\n            if concrete:\n                feature = concrete.FeatureRA\n                feature_value = concrete.FeatureValueRA",
+          "description": "Return the concrete IMoAdhocProhibGr interface, if applicable.\n\nFor advanced users who need the C# interface directly.\n",
+          "example": "            concrete = wrapped.as_grammatical_prohibition()\n            if concrete:\n                print(concrete.MembersOC.Count)",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -269,12 +273,12 @@
           "return_type": "IMoAdhocProhibGr",
           "returns": "IMoAdhocProhibGr: The concrete interface if this is a grammatical prohibition, None otherwise. ",
           "signature": "as_grammatical_prohibition()",
-          "summary": "Cast to grammatical prohibition type if applicable.",
+          "summary": "Return the concrete IMoAdhocProhibGr interface, if applicable.",
           "usage_hint": null
         },
         {
-          "description": "Cast to morpheme prohibition type if applicable.\n\nFor advanced users who need to access morpheme-specific properties\ndirectly via the C# interface.\n",
-          "example": "            concrete = wrapped.as_morpheme_prohibition()\n            if concrete:\n                morpheme = concrete.MorphemeRA\n                prohibited = concrete.ProhibitedMorphemeRA",
+          "description": "Return the concrete IMoMorphAdhocProhib interface, if applicable.\n\nFor advanced users who need the C# interface directly.\n",
+          "example": "            concrete = wrapped.as_morpheme_prohibition()\n            if concrete:\n                first = concrete.FirstMorphemeRA\n                rest = list(concrete.RestOfMorphsRS)",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -285,16 +289,16 @@
             "failure": [],
             "notes": [],
             "success": {
-              "description": "IMoAdhocProhibMorph: The concrete interface if this is a morpheme prohibition, None otherwise.",
-              "type": "IMoAdhocProhibMorph"
+              "description": "IMoMorphAdhocProhib: The concrete interface if this is a morpheme prohibition, None otherwise.",
+              "type": "IMoMorphAdhocProhib"
             }
           },
           "parameters": [],
           "raises": [],
-          "return_type": "IMoAdhocProhibMorph",
-          "returns": "IMoAdhocProhibMorph: The concrete interface if this is a morpheme prohibition, None otherwise. ",
+          "return_type": "IMoMorphAdhocProhib",
+          "returns": "IMoMorphAdhocProhib: The concrete interface if this is a morpheme prohibition, None otherwise. ",
           "signature": "as_morpheme_prohibition()",
-          "summary": "Cast to morpheme prohibition type if applicable.",
+          "summary": "Return the concrete IMoMorphAdhocProhib interface, if applicable.",
           "usage_hint": null
         }
       ],
@@ -351,7 +355,7 @@
           "usage_hint": null
         },
         {
-          "description": "Get a human-readable type identifier for this prohibition.\n\nReturns the prohibition type as a friendly string:\n- \"Grammatical\" for MoAdhocProhibGr\n- \"Morpheme\" for MoAdhocProhibMorph\n- \"Allomorph\" for MoAdhocProhibAllomorph\n- \"Unknown\" if type is not recognized\n",
+          "description": "Get a human-readable type identifier for this prohibition.\n\nReturns the prohibition type as a friendly string:\n- \"Grammatical\" for MoAdhocProhibGr\n- \"Morpheme\" for MoMorphAdhocProhib\n- \"Allomorph\" for MoAlloAdhocProhib\n- \"Unknown\" if type is not recognized\n",
           "example": "            print(wrapped.prohibition_type)  # \"Morpheme\"",
           "is_classmethod": false,
           "is_mutating": false,
@@ -398,8 +402,8 @@
           "usage_hint": null
         },
         {
-          "description": "Check if this is a grammatical feature prohibition.\n\nGrammatical prohibitions restrict which feature values can combine.\n",
-          "example": "            if wrapped.is_grammatical_prohibition:\n                feature = wrapped.FeatureRA",
+          "description": "Check if this is a grammatical prohibition group (MoAdhocProhibGr).\n\nA group has a Name and Description and owns other prohibitions in\nMembersOC; it has no morpheme or allomorph items of its own.\n",
+          "example": "            if wrapped.is_grammatical_prohibition:\n                print(wrapped.name, len(wrapped.members))",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": true,
@@ -412,7 +416,13 @@
             "param_usage": {},
             "properties_accessed": [],
             "repositories_used": [],
-            "transformations": [],
+            "transformations": [
+              {
+                "description": "Converts to int",
+                "pattern": "int",
+                "type": "type_conversion"
+              }
+            ],
             "utilities_used": []
           },
           "name": "is_grammatical_prohibition",
@@ -430,12 +440,12 @@
           "return_type": "bool",
           "returns": "bool: True if this is a MoAdhocProhibGr, False otherwise. ",
           "signature": "is_grammatical_prohibition()",
-          "summary": "Check if this is a grammatical feature prohibition.",
+          "summary": "Check if this is a grammatical prohibition group (MoAdhocProhibGr).",
           "usage_hint": "validation"
         },
         {
           "description": "Check if this is a morpheme co-occurrence prohibition.\n\nMorpheme prohibitions restrict which morphemes can combine together.\n",
-          "example": "            if wrapped.is_morpheme_prohibition:\n                morph = wrapped.MorphemeRA\n                prohibited = wrapped.ProhibitedMorphemeRA",
+          "example": "            if wrapped.is_morpheme_prohibition:\n                first_msa = wrapped.first_item\n                all_msas = wrapped.items",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": true,
@@ -457,21 +467,21 @@
             "failure": [],
             "notes": [],
             "success": {
-              "description": "bool: True if this is a MoAdhocProhibMorph, False otherwise.",
+              "description": "bool: True if this is a MoMorphAdhocProhib, False otherwise.",
               "type": "bool"
             }
           },
           "parameters": [],
           "raises": [],
           "return_type": "bool",
-          "returns": "bool: True if this is a MoAdhocProhibMorph, False otherwise. ",
+          "returns": "bool: True if this is a MoMorphAdhocProhib, False otherwise. ",
           "signature": "is_morpheme_prohibition()",
           "summary": "Check if this is a morpheme co-occurrence prohibition.",
           "usage_hint": "validation"
         },
         {
-          "description": "Check if this is an allomorph variant prohibition.\n\nAllomorph prohibitions restrict which allomorph variants can combine.\n",
-          "example": "            if wrapped.is_allomorph_prohibition:\n                allo = wrapped.AllomorphRA\n                prohibited = wrapped.ProhibitedAllomorphRA",
+          "description": "Check if this is an allomorph co-occurrence prohibition.\n\nAllomorph prohibitions restrict which allomorphs can combine.\n",
+          "example": "            if wrapped.is_allomorph_prohibition:\n                first_form = wrapped.first_item\n                all_forms = wrapped.items",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": true,
@@ -493,16 +503,339 @@
             "failure": [],
             "notes": [],
             "success": {
-              "description": "bool: True if this is a MoAdhocProhibAllomorph, False otherwise.",
+              "description": "bool: True if this is a MoAlloAdhocProhib, False otherwise.",
               "type": "bool"
             }
           },
           "parameters": [],
           "raises": [],
           "return_type": "bool",
-          "returns": "bool: True if this is a MoAdhocProhibAllomorph, False otherwise. ",
+          "returns": "bool: True if this is a MoAlloAdhocProhib, False otherwise. ",
           "signature": "is_allomorph_prohibition()",
-          "summary": "Check if this is an allomorph variant prohibition.",
+          "summary": "Check if this is an allomorph co-occurrence prohibition.",
+          "usage_hint": "enumeration"
+        },
+        {
+          "description": "Get the adjacency setting (LCM ``Adjacency``, an int).\n\nPresent on all three concrete classes.\n",
+          "example": "            print(wrapped.adjacency)",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": true,
+          "is_staticmethod": false,
+          "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
+            "factories_used": [],
+            "mapping_type": "pure_python",
+            "methods_called": [],
+            "param_usage": {},
+            "properties_accessed": [],
+            "repositories_used": [],
+            "transformations": [
+              {
+                "description": "Converts to int",
+                "pattern": "int",
+                "type": "type_conversion"
+              }
+            ],
+            "utilities_used": []
+          },
+          "name": "adjacency",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {
+              "description": "int: The adjacency value.",
+              "type": "int"
+            }
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "int",
+          "returns": "int: The adjacency value. ",
+          "signature": "adjacency()",
+          "summary": "Get the adjacency setting (LCM ``Adjacency``, an int).",
+          "usage_hint": null
+        },
+        {
+          "description": "Check whether this prohibition is disabled (LCM ``Disabled``).\n\nPresent on all three concrete classes.\n",
+          "example": "            active = [p for p in prohibitions if not p.disabled]",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": true,
+          "is_staticmethod": false,
+          "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
+            "factories_used": [],
+            "mapping_type": "pure_python",
+            "methods_called": [],
+            "param_usage": {},
+            "properties_accessed": [],
+            "repositories_used": [],
+            "transformations": [
+              {
+                "description": "Converts to bool",
+                "pattern": "bool",
+                "type": "type_conversion"
+              }
+            ],
+            "utilities_used": []
+          },
+          "name": "disabled",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {
+              "description": "bool: True if the prohibition is disabled.",
+              "type": "bool"
+            }
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "bool",
+          "returns": "bool: True if the prohibition is disabled. ",
+          "signature": "disabled()",
+          "summary": "Check whether this prohibition is disabled (LCM ``Disabled``).",
+          "usage_hint": "validation"
+        },
+        {
+          "description": "Get the best analysis name of a grammatical prohibition group.\n\nOnly MoAdhocProhibGr has a Name; morpheme and allomorph\nprohibitions return \"\".\n",
+          "example": "            print(wrapped.name)",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": true,
+          "is_staticmethod": false,
+          "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
+            "factories_used": [],
+            "mapping_type": "pure_python",
+            "methods_called": [],
+            "param_usage": {},
+            "properties_accessed": [],
+            "repositories_used": [],
+            "transformations": [
+              {
+                "description": "Returns empty string instead of None",
+                "pattern": "or ''",
+                "type": "null_coalesce"
+              },
+              {
+                "description": "Converts to int",
+                "pattern": "int",
+                "type": "type_conversion"
+              }
+            ],
+            "utilities_used": []
+          },
+          "name": "name",
+          "output_behavior": {
+            "empty": {
+              "description": "Empty string when field is not set",
+              "value": "\"\""
+            },
+            "failure": [],
+            "notes": [
+              "Flexicon handles '***' placeholder automatically, returns ''"
+            ],
+            "success": {
+              "description": "str: The name, or \"\" if unset or not a group.",
+              "type": "str"
+            }
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "str",
+          "returns": "str: The name, or \"\" if unset or not a group. ",
+          "signature": "name()",
+          "summary": "Get the best analysis name of a grammatical prohibition group.",
+          "usage_hint": null
+        },
+        {
+          "description": "Get the best analysis description of a grammatical prohibition group.\n\nOnly MoAdhocProhibGr has a Description; morpheme and allomorph\nprohibitions return \"\".\n",
+          "example": "            print(wrapped.description)",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": true,
+          "is_staticmethod": false,
+          "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
+            "factories_used": [],
+            "mapping_type": "pure_python",
+            "methods_called": [],
+            "param_usage": {},
+            "properties_accessed": [],
+            "repositories_used": [],
+            "transformations": [
+              {
+                "description": "Returns empty string instead of None",
+                "pattern": "or ''",
+                "type": "null_coalesce"
+              },
+              {
+                "description": "Converts to int",
+                "pattern": "int",
+                "type": "type_conversion"
+              }
+            ],
+            "utilities_used": []
+          },
+          "name": "description",
+          "output_behavior": {
+            "empty": {
+              "description": "Empty string when field is not set",
+              "value": "\"\""
+            },
+            "failure": [],
+            "notes": [
+              "Flexicon handles '***' placeholder automatically, returns ''"
+            ],
+            "success": {
+              "description": "str: The description, or \"\" if unset or not a group.",
+              "type": "str"
+            }
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "str",
+          "returns": "str: The description, or \"\" if unset or not a group. ",
+          "signature": "description()",
+          "summary": "Get the best analysis description of a grammatical prohibition group.",
+          "usage_hint": null
+        },
+        {
+          "description": "Get the prohibitions owned by a grammatical prohibition group.\n\nReads MoAdhocProhibGr.MembersOC and wraps each member. Morpheme and\nallomorph prohibitions own nothing and return an empty list.\n",
+          "element_source_property": "MembersOC",
+          "example": "            for child in wrapped.members:\n                print(child.prohibition_type)",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": true,
+          "is_staticmethod": false,
+          "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
+            "factories_used": [],
+            "mapping_type": "direct",
+            "methods_called": [],
+            "param_usage": {},
+            "properties_accessed": [
+              "MembersOC (OwningCollection)"
+            ],
+            "repositories_used": [],
+            "transformations": [
+              {
+                "description": "Converts to int",
+                "pattern": "int",
+                "type": "type_conversion"
+              }
+            ],
+            "utilities_used": []
+          },
+          "name": "members",
+          "output_behavior": {
+            "empty": {
+              "description": "Empty list/iterator when no items",
+              "value": "[]"
+            },
+            "failure": [],
+            "notes": [],
+            "success": {
+              "description": "list[AdhocProhibition]: The owned prohibitions, wrapped.",
+              "type": "list[AdhocProhibition]"
+            }
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "list[AdhocProhibition]",
+          "returns": "list[AdhocProhibition]: The owned prohibitions, wrapped. ",
+          "signature": "members()",
+          "summary": "Get the prohibitions owned by a grammatical prohibition group.",
+          "usage_hint": null
+        },
+        {
+          "description": "Get the first morpheme or allomorph of the prohibition.\n\nReads FirstMorphemeRA (an IMoMorphSynAnalysis) on a morpheme\nprohibition, or FirstAllomorphRA (an IMoForm) on an allomorph\nprohibition. A grammatical group has no items and returns None.\n",
+          "example": "            first = wrapped.first_item",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": true,
+          "is_staticmethod": false,
+          "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
+            "factories_used": [],
+            "mapping_type": "pure_python",
+            "methods_called": [],
+            "param_usage": {},
+            "properties_accessed": [],
+            "repositories_used": [],
+            "transformations": [
+              {
+                "description": "Conditional logic for handling special cases",
+                "type": "conditional"
+              }
+            ],
+            "utilities_used": []
+          },
+          "name": "first_item",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "",
+          "returns": "The MSA or form, or None if unset or not applicable. ",
+          "signature": "first_item()",
+          "summary": "Get the first morpheme or allomorph of the prohibition.",
+          "usage_hint": null
+        },
+        {
+          "description": "Get every morpheme or allomorph in the prohibition, in order.\n\nReturns the first item followed by the rest: FirstMorphemeRA +\nRestOfMorphsRS for a morpheme prohibition, FirstAllomorphRA +\nRestOfAllosRS for an allomorph prohibition. This is the same list\n``CreateAdhocProhibition(kind, items=...)`` takes. A grammatical\ngroup has no items and returns an empty list.\n",
+          "example": "            for msa in wrapped.items:\n                print(msa.Hvo)",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": true,
+          "is_staticmethod": false,
+          "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
+            "factories_used": [],
+            "mapping_type": "pure_python",
+            "methods_called": [],
+            "param_usage": {},
+            "properties_accessed": [],
+            "repositories_used": [],
+            "transformations": [
+              {
+                "description": "Conditional logic for handling special cases",
+                "type": "conditional"
+              },
+              {
+                "description": "Converts to int",
+                "pattern": "int",
+                "type": "type_conversion"
+              }
+            ],
+            "utilities_used": []
+          },
+          "name": "items",
+          "output_behavior": {
+            "empty": {
+              "description": "Empty list/iterator when no items",
+              "value": "[]"
+            },
+            "failure": [],
+            "notes": [],
+            "success": {
+              "description": "list: The MSAs (morpheme) or forms (allomorph).",
+              "type": "list"
+            }
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "list",
+          "returns": "list: The MSAs (morpheme) or forms (allomorph). ",
+          "signature": "items()",
+          "summary": "Get every morpheme or allomorph in the prohibition, in order.",
           "usage_hint": "enumeration"
         }
       ],
@@ -3940,7 +4273,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "Target allomorph (already created + owned + GUID- assigned by the caller), or its HVO (int) -- resolved and cast via ``__GetAllomorphObject`` (C2).",
+              "description": "Target allomorph (already created + owned + GUID- assigned by the caller), or its HVO (int) -- resolved and cast via ``_Resolve`` (C2).",
               "name": "item",
               "type": ""
             },
@@ -4656,7 +4989,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "The IMoForm object (allomorph), or its HVO (int) -- resolved and cast via ``__GetAllomorphObject`` (contract C2).",
+              "description": "The IMoForm object (allomorph), or its HVO (int) -- resolved and cast via ``_Resolve`` (contract C2).",
               "name": "item",
               "type": ""
             }
@@ -5899,6 +6232,7 @@
             "param_usage": {},
             "properties_accessed": [
               "BeginObjectRA (ReferenceAtomic)",
+              "ClassName",
               "Hvo",
               "ResponsesOS (OwningSequence)"
             ],
@@ -9651,7 +9985,7 @@
       ],
       "methods": [
         {
-          "description": "Apply a syncable-properties dict (from GetSyncableProperties) onto an\nitem. Inverse of GetSyncableProperties.\n\nUsed by cross-project transfer workflows (e.g. GramTrans Phase 0):\nextract syncable props from a source item, create a target item via\nthe appropriate factory + add to owner + assign Guid, then call\nApplySyncableProperties to copy the syncable fields. Caller handles\ncreation and identity; this method only sets values.\n\nThe default implementation handles two value shapes returned by\ncanonical GetSyncableProperties implementations:\n\n- **dict[str, str]** — a multilingual string field, keyed by source\nwriting-system Id. Each value is applied to the target object's\nmatching multistring field via set_String(), with writing-system\nhandles resolved on the target side. If ws_map is provided, source\nId is translated via that mapping; otherwise identity match by Id.\n- **str** — a plain string attribute. Set directly via setattr.\n\nSubclasses MAY override to handle category-specific shapes\n(object references that need cross-project resolution, owning\ncollections, etc.). Subclass overrides typically delegate to\nsuper().ApplySyncableProperties for the multistring/string case and\nthen add their own per-field logic.\n",
+          "description": "Apply a syncable-properties dict (from GetSyncableProperties) onto an\nitem. Inverse of GetSyncableProperties.\n\nUsed by cross-project transfer workflows (e.g. GramTrans Phase 0):\nextract syncable props from a source item, create a target item via\nthe appropriate factory + add to owner + assign Guid, then call\nApplySyncableProperties to copy the syncable fields. Caller handles\ncreation and identity; this method only sets values.\n\nThe default implementation handles these value shapes returned by\ncanonical GetSyncableProperties implementations:\n\n- **dict[str, str]** — a multilingual string field, keyed by source\nwriting-system Id. Each value is applied to the target object's\nmatching multistring field via set_String(), with writing-system\nhandles resolved on the target side. If ws_map is provided, source\nId is translated via that mapping; otherwise identity match by Id.\nA single-string (ITsString) field such as a sense's ``Source``\nuses the same shape with one entry, and is written in that\nwriting system (#957).\n- **str under a key ending in ``RA``** — an atomic reference given\nas a GUID string. It is resolved in the target project and\nassigned (#955). A GUID the target lacks, an object of the wrong\ntype, a stem/affix morph-type mismatch on an allomorph, or an MSA\nof another entry is skipped with a WARNING.\n- **str** — a plain string attribute. Set directly via setattr.\nA plain str for an ITsString field (the legacy shape) goes to the\ntarget's default analysis writing system.\n- **bool / int** — set directly.\n\n``None`` values are skipped: they never clear the target.\n\nSubclasses MAY override to handle category-specific shapes\n(object references that need cross-project resolution, owning\ncollections, etc.). Subclass overrides typically delegate to\nsuper().ApplySyncableProperties for the multistring/string case and\nthen add their own per-field logic.\n",
           "example": "            >>> src_pos = source.POS.Find(\"Verb\")\n            >>> props = source.POS.GetSyncableProperties(src_pos)\n            >>> # Create target POS via raw factory pattern.\n            >>> factory = target.GetService(IPartOfSpeechFactory)\n            >>> new_pos = factory.Create()\n            >>> target.Cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(new_pos)\n            >>> new_pos.Guid = source_guid  # GUID preservation\n            >>> target.POS.ApplySyncableProperties(new_pos, props)",
           "is_classmethod": false,
           "is_mutating": true,
@@ -10933,6 +11267,39 @@
           "returns": "EnumerableWrapper[ICmPossibility]: Each check type object ",
           "signature": "GetAllCheckTypes()",
           "summary": "Get all consistency check types in the project.",
+          "usage_hint": "retrieval"
+        },
+        {
+          "description": "Return the project's consistency-check possibility list, if any.\n\nCheck types are stored as ``ICmPossibility`` items on an\n``ICmPossibilityList`` registered in ``LangProject.CheckListsOC``.\n",
+          "example": "            >>> check_list = project.Checks.GetCheckList()\n            >>> if check_list:\n            ...     print(check_list.PossibilitiesOS.Count)\n\n        See Also:\n            GetAllCheckTypes, CreateCheckType, DeleteCheckType",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "GetCheckList",
+          "output_behavior": {
+            "empty": {
+              "description": "Empty list when no items",
+              "value": "[]"
+            },
+            "failure": [
+              {
+                "exception": "FP_ParameterError",
+                "when": "Invalid parameter (e.g., wrong type, invalid HVO)"
+              }
+            ],
+            "notes": [],
+            "success": {
+              "description": "ICmPossibilityList or None: The check list when the project has at least one registered list; otherwise None.",
+              "type": "ICmPossibilityList or None"
+            }
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "ICmPossibilityList or None",
+          "returns": "ICmPossibilityList or None: The check list when the project has at least one registered list; otherwise None. ",
+          "signature": "GetCheckList()",
+          "summary": "Return the project's consistency-check possibility list, if any.",
           "usage_hint": "retrieval"
         },
         {
@@ -23317,7 +23684,7 @@
           "usage_hint": "creation"
         },
         {
-          "description": "Apply a syncable-properties dict onto an ILexExampleSentence item.\n\nExtends the base implementation to handle:\n- Reference: ITsString (not IMultiString) -- set via default analysis WS.\n- TranslationsOC: owned collection of ICmTranslation objects. Strategy is\nclear-and-rebuild (v1 choice: simpler than index-based reconciliation;\nacceptable because the diff layer identifies examples by GUID and replaces\nthem as a unit). A comment marks where v2 could do smarter merging.\n",
+          "description": "Apply a syncable-properties dict onto an ILexExampleSentence item.\n\nExtends the base implementation to handle:\n- TranslationsOC: owned collection of ICmTranslation objects. The target\nends up with exactly the payload's translations, matched by GUID: one\nthe example already owns is updated in place, a missing one is created\nwith the source GUID (#985), and any other is removed.\n",
           "example": "",
           "is_classmethod": false,
           "is_mutating": true,
@@ -23326,7 +23693,16 @@
           "name": "ApplySyncableProperties",
           "output_behavior": {
             "empty": null,
-            "failure": [],
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If a translation cannot be kept as given. The"
+              },
+              {
+                "exception": "Add",
+                "when": "the type first, or set the row's ``TypeRA`` to None to"
+              }
+            ],
             "notes": [],
             "success": {}
           },
@@ -23351,12 +23727,21 @@
             },
             {
               "default": false,
-              "description": "When True, only write fields whose current target value is empty/absent; passed through to BaseOperations. Reference/TranslationsOC are always applied regardless (domain has not ruled on them).",
+              "description": "When True, only write fields whose current target value is empty/absent; passed through to BaseOperations. TranslationsOC is always applied regardless (domain has not ruled on it).",
               "name": "fill_gaps",
               "type": "bool"
             }
           ],
-          "raises": [],
+          "raises": [
+            "FP_ParameterError: If a translation cannot be kept as given. The",
+            "example and its translations are left unchanged when:",
+            "- its type is not in this project's translation types (#986).",
+            "Add the type first, or set the row's ``TypeRA`` to None to",
+            "keep the text without a type;",
+            "- its ``Guid`` is malformed, repeated, or already used by an",
+            "object outside this example (#985). To copy an example",
+            "within one project, remove the ``Guid`` keys first."
+          ],
           "return_type": "",
           "returns": "",
           "signature": "ApplySyncableProperties(item, props, ws_map=None, fill_gaps=False)",
@@ -23463,6 +23848,12 @@
               "description": "Optional writing system handle. Defaults to vernacular WS.",
               "name": "wsHandle",
               "type": ""
+            },
+            {
+              "default": null,
+              "description": "GUID for the new example (``System.Guid`` or string), e.g. to keep a source example's identity when importing it (#973). None (default) mints a new one. If LCM refuses it, a WARNING is logged and a new GUID is used.",
+              "name": "guid",
+              "type": "optional"
             }
           ],
           "raises": [
@@ -23472,7 +23863,7 @@
           ],
           "return_type": "ILexExampleSentence",
           "returns": "ILexExampleSentence: The newly created example object. ",
-          "signature": "Create(sense_or_hvo, example_text, wsHandle=None)",
+          "signature": "Create(sense_or_hvo, example_text, wsHandle=None, guid=None)",
           "summary": "Create a new example sentence for a lexical sense.",
           "usage_hint": "creation"
         },
@@ -23987,7 +24378,7 @@
             ],
             "notes": [],
             "success": {
-              "description": "dict: Dictionary mapping property names to their values: - MultiString properties as dicts {ws: text} - Atomic properties as simple values - Does NOT include Owning Sequence (OS) properties (translations)",
+              "description": "dict: Dictionary mapping property names to their values: - MultiString properties as dicts {ws: text} - Atomic properties as simple values - TranslationsOC: list of dicts, one per owned ICmTranslation: ``{\"Guid\": str, \"Translation\": {ws: text}, \"TypeRA\": str or None}``. ``TypeRA`` is None for a translation with no type.",
               "type": "dict"
             }
           },
@@ -24001,7 +24392,7 @@
           ],
           "raises": [],
           "return_type": "dict",
-          "returns": "dict: Dictionary mapping property names to their values: - MultiString properties as dicts {ws: text} - Atomic properties as simple values - Does NOT include Owning Sequence (OS) properties (translations)",
+          "returns": "dict: Dictionary mapping property names to their values: - MultiString properties as dicts {ws: text} - Atomic properties as simple values - TranslationsOC: list of dicts, one per owned ICmTranslation: ``{\"Guid\": str, \"Translation\": {ws: text}, \"TypeRA\": str or None}``. ``TypeRA`` is None for a translation with no type.",
           "signature": "GetSyncableProperties(item)",
           "summary": "Get all syncable properties of an example sentence for comparison.",
           "usage_hint": "retrieval"
@@ -28249,7 +28640,7 @@
           "usage_hint": null
         },
         {
-          "description": "Return a context manager for labelling and nesting a group of writes.\n\nMode-dependent semantics (read this before relying on it for safety):\n\n* ``undoable=False`` (the legacy opt-out mode; the default is\n``undoable=True`` since 4.4.0): **there is no rollback.**\nliblcm exposes no reachable \"roll back to a mark\" primitive in\nthis mode (issue #236; confirmed by reflection over\n`SIL.LCModel.dll` -- see `specs/_archive/closed/write-path-transactions/spec.md`\nsection 2 and D1 for the specific API name checked and confirmed\nabsent). ``Transaction()`` still opens and closes cleanly, and nested\n``with`` blocks (including the per-method\n``BaseOperations._TransactionCM`` blocks used internally by\nOperations methods) still compose without error, but no exception\nraised inside the block undoes anything. The atomicity unit in\nthis mode is the **whole session**: a mid-operation exception\nleaves every mutation applied up to that point sitting in the\nin-memory cache, and it will be written to disk on the next\n``SaveChanges()``/``CloseProject()``. A per-session warning to this\neffect is logged once per ``OpenProject()`` call (not once per\nprocess or per instance -- a second ``OpenProject()`` call in the\nsame session re-logs it), rather than on every ``Transaction()``\ncall. See\n`docs/EXCEPTION_HANDLING.md`.\n* ``undoable=True``: this method itself is unchanged by the B1\nrewrite -- calling ``project.Transaction(label)`` directly still\nalways returns the Phase 1, no-rollback ``_FLExTransaction``\nabove (see ``test_transaction_body_always_passes_none_none``,\nwhich locks this). What changed under B1 is the internal\n``BaseOperations._TransactionCM()`` wrapper that most Operations\nmethods use: it no longer calls this method at all in\n``undoable=True`` mode, and instead delegates to\n``_NestingAwareTransaction``, which is genuinely transactional --\nbacked directly by liblcm's ``UndoableUnitOfWorkHelper``, an\nexception rolls back everything written inside the block. See\n``UndoableOperation()`` for the equivalent public, directly\ncallable entry point in this mode.\n\nThe name is kept (see D4 in `specs/_archive/closed/write-path-transactions/tasks.md`):\nan earlier draft of this spec preferred renaming this method to\navoid over-promising, but once the ``undoable=True`` rewrite lands\nthe name is accurate for the mode this project is migrating\ntowards, so renaming it away would make the name wrong exactly\nwhere it will soon be right.\n",
+          "description": "Return a context manager that groups a series of writes.\n\nUnder ``undoable=True`` (the default) on a write-enabled project the\ngroup is a real unit of work: one Ctrl+Z step, rolled back as a\nwhole if an exception leaves the block. Otherwise it only labels\nand nests the writes, with no rollback.\n\nMode-dependent semantics (read this before relying on it for safety):\n\n* ``undoable=False`` (the legacy opt-out mode; the default is\n``undoable=True`` since 4.4.0): **there is no rollback.**\nliblcm exposes no reachable \"roll back to a mark\" primitive in\nthis mode (issue #236; confirmed by reflection over\n`SIL.LCModel.dll` -- see `specs/_archive/closed/write-path-transactions/spec.md`\nsection 2 and D1 for the specific API name checked and confirmed\nabsent). ``Transaction()`` still opens and closes cleanly, and nested\n``with`` blocks (including the per-method\n``BaseOperations._TransactionCM`` blocks used internally by\nOperations methods) still compose without error, but no exception\nraised inside the block undoes anything. The atomicity unit in\nthis mode is the **whole session**: a mid-operation exception\nleaves every mutation applied up to that point sitting in the\nin-memory cache, and it will be written to disk on the next\n``SaveChanges()``/``CloseProject()``. A per-session warning to this\neffect is logged once per ``OpenProject()`` call (not once per\nprocess or per instance -- a second ``OpenProject()`` call in the\nsame session re-logs it), rather than on every ``Transaction()``\ncall. See\n`docs/EXCEPTION_HANDLING.md`.\n* ``undoable=True`` (the default) on a write-enabled project: this\nopens a real liblcm unit of work (``UndoableUnitOfWorkHelper``,\nvia ``_NestingAwareTransaction``), like ``UndoableOperation()``.\nThe block commits as ONE named operation in the FLEx Ctrl+Z menu\nwhen it exits cleanly, and an exception raised inside it rolls\nback everything written inside the block before re-raising. A\n``Transaction()`` entered while a unit of work is already open\n(inside another ``Transaction()``/``UndoableOperation()`` block\nor an Operations method) joins it; rollback authority belongs to\nthe outermost block. Earlier versions returned the no-rollback\nlabel here, so a raw LCM write inside ``with\nproject.Transaction(...)`` failed with ``InvalidOperationException:\nNot in the right state to register a change``. On a read-only\nproject the block opens nothing. `strict_transactions` is not\nconsulted on this path; it applies only to the no-rollback class above.\n\nThe name is kept (see D4 in `specs/_archive/closed/write-path-transactions/tasks.md`):\nan earlier draft of this spec preferred renaming this method to\navoid over-promising, but once the ``undoable=True`` rewrite lands\nthe name is accurate for the mode this project is migrating\ntowards, so renaming it away would make the name wrong exactly\nwhere it will soon be right.\n",
           "example": "            project = FLExProject()\n            project.OpenProject(\"MyProject\", writeEnabled=True)\n            with project.Transaction(\"import batch\"):\n                for word, gloss in data:\n                    entry = project.LexEntry.Create(word, \"stem\")\n                    project.Senses.Create(entry, gloss, \"en\")\n            project.CloseProject()\n\n        See Also:\n            UndoableOperation() - the ``undoable=True`` path; adds to FLEx Ctrl+Z menu.",
           "is_classmethod": false,
           "is_mutating": false,
@@ -28266,8 +28657,8 @@
             ],
             "notes": [],
             "success": {
-              "description": "_FLExTransaction: Context manager",
-              "type": "_FLExTransaction"
+              "description": "Context manager: ``_NestingAwareTransaction`` when undoable and write-enabled, otherwise ``_FLExTransaction``.",
+              "type": "Context manager"
             }
           },
           "parameters": [
@@ -28281,10 +28672,10 @@
           "raises": [
             "FP_ReadOnlyError: If project is not open (raised at write time, not here)"
           ],
-          "return_type": "_FLExTransaction",
-          "returns": "_FLExTransaction: Context manager ",
+          "return_type": "Context manager",
+          "returns": "Context manager: ``_NestingAwareTransaction`` when undoable and write-enabled, otherwise ``_FLExTransaction``. ",
           "signature": "Transaction(label='transaction')",
-          "summary": "Return a context manager for labelling and nesting a group of writes.",
+          "summary": "Return a context manager that groups a series of writes.",
           "usage_hint": null
         },
         {
@@ -31550,6 +31941,90 @@
       "type": "class",
       "usage_hint": "Class for working with general data in FieldWorks"
     },
+    "FP_FieldWorksNotFoundError": {
+      "base_classes": [
+        "FP_ProjectError"
+      ],
+      "category": "general",
+      "description": "FieldWorks could not be located or is not usable.\n\nRaised during initialisation when no FieldWorks 9 installation can be\nfound, or when ``FLEXICON_FW_DIR`` / the registry ``RootCodeDir`` names\na directory that does not exist, cannot be read, or is not a FieldWorks\nbuild.\n\nAttributes:\n- message -- explanation of the error, with a fix hint\n- path -- the directory that was tried (``None`` if none was found)\n- source -- where the path came from: ``\"FLEXICON_FW_DIR\"``,\n``\"registry\"`` or ``None``",
+      "example": "",
+      "id": "FP_FieldWorksNotFoundError",
+      "instance_attributes": [
+        {
+          "access_path": "project.path",
+          "defined_in": "__init__",
+          "description": "Instance attribute set during __init__().",
+          "kind": "instance_attr",
+          "name": "path",
+          "type": "path"
+        },
+        {
+          "access_path": "project.source",
+          "defined_in": "__init__",
+          "description": "Instance attribute set during __init__().",
+          "kind": "instance_attr",
+          "name": "source",
+          "type": "source"
+        }
+      ],
+      "lcm_dependencies": [],
+      "methods": [
+        {
+          "description": "Performs __init__ operation with reason, path=None",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "__init__",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "reason",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "path",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "source",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "hint",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "__init__(reason, path=None, source=None, hint=None)",
+          "summary": "Performs __init__ operation with reason, path=None",
+          "usage_hint": null
+        }
+      ],
+      "name": "FP_FieldWorksNotFoundError",
+      "namespace": "flexicon.code.exceptions",
+      "properties": [],
+      "source_file": "exceptions",
+      "summary": "FieldWorks could not be located or is not usable.",
+      "tags": [
+        "general"
+      ],
+      "top_level_importable": true,
+      "type": "class",
+      "usage_hint": "Class for working with general data in FieldWorks"
+    },
     "FP_FileLockedError": {
       "base_classes": [
         "FP_ProjectError"
@@ -34084,6 +34559,36 @@
           "usage_hint": "creation"
         },
         {
+          "description": "Delete a symbolic value (IFsSymFeatVal) under a closed inflection feature.\n\nRemoves the value from its owning feature's ValuesOC.",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": true,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "DeleteValue",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [
+              "Destructive operation - requires write access"
+            ],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "value_or_hvo",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "DeleteValue(value_or_hvo)",
+          "summary": "Delete a symbolic value (IFsSymFeatVal) under a closed inflection feature.",
+          "usage_hint": "deletion"
+        },
+        {
           "description": "Render a feature structure as a short human-readable string\n(READ-ONLY, display only).\n\nThe MSA feature getters (``project.MSA.GetFeatures`` and the\nper-class ``GetStemFeatures`` / ``GetInflAffFeatures`` /\n``GetDerivFromFeatures`` / ``GetDerivToFeatures``, issue #544)\nreturn GUID-keyed specs so they round-trip safely through\n``MakeFeatStruc``. This method turns such a spec -- or a live\n``IFsFeatStruc`` -- into abbreviated bracket notation, e.g.\n``\"[nc: 1/2; num: sg]\"``, with complex values nested:\n``\"[agr: [pers: 3; num: pl]]\"``.\n",
           "example": "            >>> spec = project.MSA.GetFeatures(sense)\n            >>> print(project.InflectionFeatures.DescribeFeatStruc(spec))\n            [nc: 1/2; num: sg]\n            >>> project.InflectionFeatures.DescribeFeatStruc(deriv_msa,\n            ...                                              slot=\"To\")\n            '[gen: f]'\n",
           "is_classmethod": false,
@@ -35627,6 +36132,49 @@
       "type": "class",
       "usage_hint": "Class for working with general data in FieldWorks"
     },
+    "LcmInterfaces": {
+      "base_classes": [],
+      "category": "general",
+      "description": "The live ClassName -> concrete interface lookup.\n\nCalling it with a class name returns the ``SIL.LCModel`` interface type,\nor ``None`` when there is none (or ``SIL.LCModel`` cannot be imported).\nResults are cached per name and per ``SIL.LCModel`` module object, so\na test that swaps in a stub module never leaves its answers behind.",
+      "example": "",
+      "id": "LcmInterfaces",
+      "lcm_dependencies": [],
+      "methods": [
+        {
+          "description": "__init__ operation",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "__init__",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "__init__()",
+          "summary": "__init__ operation",
+          "usage_hint": null
+        }
+      ],
+      "name": "LcmInterfaces",
+      "namespace": "flexicon.code.Shared.object_resolution",
+      "properties": [],
+      "source_file": "Shared/object_resolution",
+      "summary": "The live ClassName -> concrete interface lookup.",
+      "tags": [
+        "general"
+      ],
+      "top_level_importable": false,
+      "type": "class",
+      "usage_hint": "Class for working with general data in FieldWorks"
+    },
     "LexEntryOperations": {
       "access_path": "project.LexEntry",
       "base_classes": [
@@ -35912,7 +36460,7 @@
           "usage_hint": "creation"
         },
         {
-          "description": "Apply a syncable-properties dict onto a LexEntry item.\n\nExtends the base implementation to handle the two reference-collection\nfields (DoNotPublishInRC, DoNotShowMainEntryInRC) which are serialized\nas frozensets of GUID strings by GetSyncableProperties. All other fields\ndelegate to the base class.\n\nDomain ruling: under fill_gaps=True the RC fields are skipped entirely\nbecause an empty frozenset is a complete intended value (\"publish\neverywhere\"), not a gap. Under fill_gaps=False the existing\nclear-and-rebuild behavior is unchanged.\n",
+          "description": "Apply a syncable-properties dict onto a LexEntry item.\n\nExtends the base implementation to handle the two reference-collection\nfields (DoNotPublishInRC, DoNotShowMainEntryInRC) which are serialized\nas frozensets of GUID strings by GetSyncableProperties, and the\n``LexemeForm`` key (#956). All other fields delegate to the base class.\n\n``LexemeForm`` ({ws_id: text}) is not an ILexEntry attribute: it is\nwritten to the entry's lexeme-form allomorph (``LexemeFormOA.Form``),\nper writing system, honouring ``ws_map`` and ``fill_gaps`` like any\nmultistring. An entry with no lexeme-form allomorph is skipped with a\nWARNING: the allomorph's class (stem or affix) depends on a morph\ntype the props do not carry, so it is not created here.\n\nDomain ruling: under fill_gaps=True the RC fields are skipped entirely\nbecause an empty frozenset is a complete intended value (\"publish\neverywhere\"), not a gap. Under fill_gaps=False the existing\nclear-and-rebuild behavior is unchanged.\n",
           "example": "",
           "is_classmethod": false,
           "is_mutating": true,
@@ -36064,6 +36612,12 @@
               "description": "If True (default), creates a blank sense automatically, matching FLEx GUI behavior. Set to False to create entry without senses.",
               "name": "create_blank_sense",
               "type": "bool"
+            },
+            {
+              "default": null,
+              "description": "GUID for the new entry (``System.Guid`` or string), e.g. to keep a source entry's identity when importing it (#973). None (default) mints a new one. If LCM refuses it (the GUID is already in use), a WARNING is logged and a new GUID is used.",
+              "name": "guid",
+              "type": "optional"
             }
           ],
           "raises": [
@@ -36073,7 +36627,7 @@
           ],
           "return_type": "ILexEntry",
           "returns": "ILexEntry: The newly created lexical entry object ",
-          "signature": "Create(lexeme_form, morph_type_name=None, wsHandle=None, create_blank_sense=True)",
+          "signature": "Create(lexeme_form, morph_type_name=None, wsHandle=None, create_blank_sense=True, guid=None)",
           "summary": "Create a new lexical entry in the FLEx project.",
           "usage_hint": "creation"
         },
@@ -40598,6 +41152,12 @@
               "description": "Optional writing system handle. Defaults to analysis WS.",
               "name": "wsHandle",
               "type": ""
+            },
+            {
+              "default": null,
+              "description": "GUID for the new sense (``System.Guid`` or string), e.g. to keep a source sense's identity when importing it (#973). None (default) mints a new one. If LCM refuses it, a WARNING is logged and a new GUID is used.",
+              "name": "guid",
+              "type": "optional"
             }
           ],
           "raises": [
@@ -40608,7 +41168,7 @@
           ],
           "return_type": "ILexSense",
           "returns": "ILexSense: The newly created sense object. ",
-          "signature": "Create(entry_or_hvo, gloss, wsHandle=None)",
+          "signature": "Create(entry_or_hvo, gloss, wsHandle=None, guid=None)",
           "summary": "Create a new sense for a lexical entry, or a subsense under a sense.",
           "usage_hint": "creation"
         },
@@ -46095,7 +46655,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "A stem, inflectional-affix, or derivational-affix MSA object, HVO, or GUID (resolved via the internal ``__GetMsaObject``).",
+              "description": "A stem, inflectional-affix, or derivational-affix MSA object, HVO, or GUID (resolved via the internal ``_Resolve``).",
               "name": "msa_or_hvo",
               "type": ""
             },
@@ -46160,7 +46720,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "Target MSA (already created + owned + GUID-assigned by the caller), or its HVO/GUID (cast via ``__GetMsaObject``, C2).",
+              "description": "Target MSA (already created + owned + GUID-assigned by the caller), or its HVO/GUID (cast via ``_Resolve``, C2).",
               "name": "item",
               "type": ""
             },
@@ -46597,7 +47157,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "An MSA object, HVO, or GUID (resolved via the internal ``__GetMsaObject``).",
+              "description": "An MSA object, HVO, or GUID (resolved via the internal ``_Resolve``).",
               "name": "msa_or_hvo",
               "type": ""
             },
@@ -46784,7 +47344,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "An MSA object, HVO, or GUID (resolved via the internal ``__GetMsaObject``).",
+              "description": "An MSA object, HVO, or GUID (resolved via the internal ``_Resolve``).",
               "name": "msa_or_hvo",
               "type": ""
             }
@@ -46828,7 +47388,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "An MSA object, HVO, or GUID (resolved via the internal ``__GetMsaObject``).",
+              "description": "An MSA object, HVO, or GUID (resolved via the internal ``_Resolve``).",
               "name": "msa_or_hvo",
               "type": ""
             }
@@ -46872,7 +47432,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "An MSA object, HVO, or GUID (resolved via the internal ``__GetMsaObject``).",
+              "description": "An MSA object, HVO, or GUID (resolved via the internal ``_Resolve``).",
               "name": "msa_or_hvo",
               "type": ""
             }
@@ -46989,7 +47549,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "An IMoStemMsa / IMoInflAffMsa / IMoDerivAffMsa / IMoUnclassifiedAffixMsa (or its HVO/GUID -- resolved and cast to the concrete interface via ``__GetMsaObject``, contract C2).",
+              "description": "An IMoStemMsa / IMoInflAffMsa / IMoDerivAffMsa / IMoUnclassifiedAffixMsa (or its HVO/GUID -- resolved and cast to the concrete interface via ``_Resolve``, contract C2).",
               "name": "item",
               "type": ""
             }
@@ -47035,7 +47595,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "A stem, inflectional-affix, or derivational-affix MSA object, HVO, or GUID (resolved via the internal ``__GetMsaObject``).",
+              "description": "A stem, inflectional-affix, or derivational-affix MSA object, HVO, or GUID (resolved via the internal ``_Resolve``).",
               "name": "msa_or_hvo",
               "type": ""
             },
@@ -47257,7 +47817,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "An MSA object, HVO, or GUID (resolved via the internal ``__GetMsaObject``).",
+              "description": "An MSA object, HVO, or GUID (resolved via the internal ``_Resolve``).",
               "name": "msa_or_hvo",
               "type": ""
             },
@@ -48743,6 +49303,361 @@
       "type": "class",
       "usage_hint": "Class for working with general data in FieldWorks"
     },
+    "Members": {
+      "base_classes": [],
+      "category": "general",
+      "description": "Membership by HVO over one LCM collection.\n",
+      "example": "",
+      "id": "Members",
+      "lcm_dependencies": [],
+      "methods": [
+        {
+          "description": "Performs __init__ operation with collection, kind",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "__init__",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "collection",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "kind",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "name",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "__init__(collection, kind, name=None)",
+          "summary": "Performs __init__ operation with collection, kind",
+          "usage_hint": null
+        },
+        {
+          "description": "Add ``item`` (object or wrapper; not a bare HVO).\n\n``RC`` is a set, so adding a member already present is a no-op.\n``RS`` is a list: duplicates are legal and ``add`` always appends.",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "add",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "item",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "add(item)",
+          "summary": "Add ``item`` (object or wrapper; not a bare HVO).",
+          "usage_hint": null
+        },
+        {
+          "description": "True if ``item`` (object, wrapper, or HVO) is a member.",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "contains",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "item",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "contains(item)",
+          "summary": "True if ``item`` (object, wrapper, or HVO) is a member.",
+          "usage_hint": null
+        },
+        {
+          "description": "The collection's own proxy for ``item``, or ``None``.",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "get",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "item",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "get(item)",
+          "summary": "The collection's own proxy for ``item``, or ``None``.",
+          "usage_hint": null
+        },
+        {
+          "description": "Position of ``item`` (object, wrapper, or HVO), or ``-1``.",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "index_of",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "item",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "index_of(item)",
+          "summary": "Position of ``item`` (object, wrapper, or HVO), or ``-1``.",
+          "usage_hint": null
+        },
+        {
+          "description": "Insert ``item`` (object or wrapper) directly after ``anchor``.\n\nAppends when ``anchor`` is absent, as the Duplicate methods always\nhave. Only ordered collections (``OS``/``RS``) support this.",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "insert_after",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "anchor",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "item",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "insert_after(anchor, item)",
+          "summary": "Insert ``item`` (object or wrapper) directly after ``anchor``.",
+          "usage_hint": null
+        },
+        {
+          "description": "Move member ``item`` (object, wrapper, or HVO) to position ``index``.\n",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "move_to",
+          "output_behavior": {
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If ``item`` is not a member."
+              },
+              {
+                "exception": "IndexError",
+                "when": "If ``index`` is outside ``[0, Count - 1]``."
+              }
+            ],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "item",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "index",
+              "type": ""
+            }
+          ],
+          "raises": [
+            "FP_ParameterError: If ``item`` is not a member.",
+            "IndexError: If ``index`` is outside ``[0, Count - 1]``."
+          ],
+          "return_type": "",
+          "returns": "",
+          "signature": "move_to(item, index)",
+          "summary": "Move member ``item`` (object, wrapper, or HVO) to position ``index``.",
+          "usage_hint": null
+        },
+        {
+          "description": "Remove ``item`` (object, wrapper, or HVO).\n",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "remove",
+          "output_behavior": {
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If ``item`` is absent from an owning"
+              }
+            ],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "item",
+              "type": ""
+            }
+          ],
+          "raises": [
+            "FP_ParameterError: If ``item`` is absent from an owning",
+            "collection (``OS``/``OC``). Absent from ``RS``/``RC`` is a",
+            "no-op."
+          ],
+          "return_type": "",
+          "returns": "",
+          "signature": "remove(item)",
+          "summary": "Remove ``item`` (object, wrapper, or HVO).",
+          "usage_hint": null
+        },
+        {
+          "description": "The collection's own proxy for ``item``.\n",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "require",
+          "output_behavior": {
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If ``item`` is not a member."
+              }
+            ],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "item",
+              "type": ""
+            }
+          ],
+          "raises": [
+            "FP_ParameterError: If ``item`` is not a member."
+          ],
+          "return_type": "",
+          "returns": "",
+          "signature": "require(item)",
+          "summary": "The collection's own proxy for ``item``.",
+          "usage_hint": null
+        }
+      ],
+      "name": "Members",
+      "namespace": "flexicon.code.Shared.collection_membership",
+      "properties": [
+        {
+          "description": "kind operation",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": true,
+          "is_staticmethod": false,
+          "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
+            "factories_used": [],
+            "mapping_type": "pure_python",
+            "methods_called": [],
+            "param_usage": {},
+            "properties_accessed": [],
+            "repositories_used": [],
+            "transformations": [],
+            "utilities_used": []
+          },
+          "name": "kind",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "kind()",
+          "summary": "kind operation",
+          "usage_hint": null
+        }
+      ],
+      "source_file": "Shared/collection_membership",
+      "summary": "Membership by HVO over one LCM collection.",
+      "tags": [
+        "general"
+      ],
+      "top_level_importable": false,
+      "type": "class",
+      "usage_hint": "Class for working with general data in FieldWorks"
+    },
     "MorphRuleOperations": {
       "access_path": "project.MorphRules",
       "base_classes": [
@@ -48753,9 +49668,12 @@
       "example": "",
       "id": "MorphRuleOperations",
       "lcm_dependencies": [
+        "IMoAdhocProhibGrFactory",
+        "IMoAlloAdhocProhibFactory",
         "IMoEndoCompoundFactory",
         "IMoExoCompoundFactory",
         "IMoInflAffixTemplateFactory",
+        "IMoMorphAdhocProhibFactory",
         "IPartOfSpeech",
         "ITsString",
         "TsStringUtils"
@@ -48924,6 +49842,86 @@
           "signature": "CompareTo(item1, item2, ops1=None, ops2=None)",
           "summary": "Compare two morphological rules and return detailed differences.",
           "usage_hint": null
+        },
+        {
+          "description": "Create an ad hoc co-occurrence prohibition in\nMoMorphData.AdhocCoProhibitionsOC.\n",
+          "example": "            >>> msa = entry.MorphoSyntaxAnalysesOC[0]\n            >>> prohib = project.MorphRules.CreateAdhocProhibition(\n            ...     \"Morpheme\", items=[msa, other_msa], adjacency=1)\n            >>> project.MorphRules.Delete(prohib)\n",
+          "is_classmethod": false,
+          "is_mutating": true,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "CreateAdhocProhibition",
+          "output_behavior": {
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_ReadOnlyError: If the project is not opened with write enabled."
+              },
+              {
+                "exception": "FP",
+                "when": "_NullParameterError: If kind is None."
+              },
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If kind is unknown, items/name/description are"
+              }
+            ],
+            "notes": [
+              "Creates new object - requires write access"
+            ],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "description": "Which concrete type to create. Case-insensitive; either a friendly name or the real LCM class name: ``\"Grammatical\"`` / ``\"MoAdhocProhibGr\"``, ``\"Morpheme\"`` / ``\"MoMorphAdhocProhib\"``, ``\"Allomorph\"`` / ``\"MoAlloAdhocProhib\"``.",
+              "name": "kind",
+              "type": "str"
+            },
+            {
+              "default": null,
+              "description": "The ordered members of the prohibition. For ``\"Morpheme\"``: morpheme *analyses* (IMoMorphSynAnalysis, i.e. an entry's MSAs -- not the entry or the allomorph); for ``\"Allomorph\"``: allomorph forms (IMoForm). Each may be an LCM object, wrapper, HVO or GUID. The first item is stored as FirstMorphemeRA / FirstAllomorphRA and the rest as RestOfMorphsRS / RestOfAllosRS. Not accepted for ``\"Grammatical\"``.",
+              "name": "items",
+              "type": "list, optional"
+            },
+            {
+              "default": null,
+              "description": "The Adjacency value (an int in the LCM). Left at the LCM default when None.",
+              "name": "adjacency",
+              "type": "int, optional"
+            },
+            {
+              "default": null,
+              "description": "Set Disabled. Left at default when None.",
+              "name": "disabled",
+              "type": "bool, optional"
+            },
+            {
+              "default": null,
+              "description": "``\"Grammatical\"`` only (the only kind that has Name); written to the default analysis writing system.",
+              "name": "name",
+              "type": "str, optional"
+            },
+            {
+              "default": null,
+              "description": "``\"Grammatical\"`` only; as ``name``.",
+              "name": "description",
+              "type": "str, optional"
+            }
+          ],
+          "raises": [
+            "FP_ReadOnlyError: If the project is not opened with write enabled.",
+            "FP_NullParameterError: If kind is None.",
+            "FP_ParameterError: If kind is unknown, items/name/description are",
+            "given for a kind that does not have them, an item is not the",
+            "right class, or the project has no morphological data."
+          ],
+          "return_type": "",
+          "returns": "The newly created prohibition (IMoAdhocProhibGr, IMoMorphAdhocProhib or IMoAlloAdhocProhib). Remove it again with ``Delete``. ",
+          "signature": "CreateAdhocProhibition(kind, items=None, adjacency=None, disabled=None, name=None, description=None)",
+          "summary": "Create an ad hoc co-occurrence prohibition in\nMoMorphData.",
+          "usage_hint": "creation"
         },
         {
           "description": "Create a new inflectional affix template on a part of speech.\n",
@@ -49198,7 +50196,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Get all ad hoc co-occurrence prohibitions from MoMorphData.\n\nThese have a different property interface from compound rules and\naffix templates (no Name/Description). Use rule.ClassName to\ndetermine the subtype: MoAdhocProhibGr, MoAdhocProhibMorph,\nor MoAdhocProhibAllomorph.\n",
+          "description": "Get all ad hoc co-occurrence prohibitions from MoMorphData.\n\nThese have a different property interface from compound rules and\naffix templates. Only MoAdhocProhibGr has Name/Description;\nMoMorphAdhocProhib and MoAlloAdhocProhib do not. Use rule.ClassName\nto determine the subtype.\n",
           "element_type": "IMoAdhocProhib",
           "example": "            >>> for prohib in ruleOps.GetAllAdhocCoProhibitions():\n            ...     print(prohib.ClassName)\n",
           "is_classmethod": false,
@@ -49342,7 +50340,7 @@
         },
         {
           "description": "Get the description of a morphological rule or template.\n",
-          "example": "            >>> for rule in ruleOps.GetAll():\n            ...     print(ruleOps.GetDescription(rule))\n\n        See Also:\n            SetDescription, GetName",
+          "example": "            >>> for rule in ruleOps.GetAll():\n            ...     print(ruleOps.GetDescription(rule))\n",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -49363,7 +50361,7 @@
               "Flexicon handles '***' placeholder automatically, returns ''"
             ],
             "success": {
-              "description": "str: The rule description, or empty string if not set.",
+              "description": "str: The rule description, or empty string if not set or if the rule type has no Description field.",
               "type": "str"
             }
           },
@@ -49385,14 +50383,14 @@
             "FP_NullParameterError: If rule_or_hvo is None."
           ],
           "return_type": "str",
-          "returns": "str: The rule description, or empty string if not set. ",
+          "returns": "str: The rule description, or empty string if not set or if the rule type has no Description field. ",
           "signature": "GetDescription(rule_or_hvo, wsHandle=None)",
           "summary": "Get the description of a morphological rule or template.",
           "usage_hint": "retrieval"
         },
         {
           "description": "Get the name of a morphological rule or template.\n",
-          "example": "            >>> for rule in ruleOps.GetAll():\n            ...     print(ruleOps.GetName(rule))\n\n        See Also:\n            SetName, GetDescription",
+          "example": "            >>> for rule in ruleOps.GetAll():\n            ...     print(ruleOps.GetName(rule))\n",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -49413,7 +50411,7 @@
               "Flexicon handles '***' placeholder automatically, returns ''"
             ],
             "success": {
-              "description": "str: The rule name, or empty string if not set.",
+              "description": "str: The rule name, or empty string if not set or if the rule type has no Name field (e.g. morpheme or allomorph ad hoc prohibitions).",
               "type": "str"
             }
           },
@@ -49435,7 +50433,7 @@
             "FP_NullParameterError: If rule_or_hvo is None."
           ],
           "return_type": "str",
-          "returns": "str: The rule name, or empty string if not set. ",
+          "returns": "str: The rule name, or empty string if not set or if the rule type has no Name field (e.g. morpheme or allomorph ad hoc prohibitions). ",
           "signature": "GetName(rule_or_hvo, wsHandle=None)",
           "summary": "Get the name of a morphological rule or template.",
           "usage_hint": "retrieval"
@@ -49676,7 +50674,7 @@
         },
         {
           "description": "Set the description of a morphological rule or template.\n",
-          "example": "            >>> ruleOps.SetDescription(rule, \"Forms compound nouns\")\n\n        See Also:\n            GetDescription, SetName",
+          "example": "            >>> ruleOps.SetDescription(rule, \"Forms compound nouns\")\n",
           "is_classmethod": false,
           "is_mutating": true,
           "is_property": false,
@@ -49780,7 +50778,7 @@
         },
         {
           "description": "Set the name of a morphological rule or template.\n",
-          "example": "            >>> ruleOps.SetName(rule, \"Noun-Noun Compound\")\n\n        See Also:\n            GetName, SetDescription",
+          "example": "            >>> ruleOps.SetName(rule, \"Noun-Noun Compound\")\n",
           "is_classmethod": false,
           "is_mutating": true,
           "is_property": false,
@@ -53746,7 +54744,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "Target POS (already created + owned + GUID-assigned by the caller), or its HVO (int) -- resolved and cast via ``__ResolveObject`` (C2).",
+              "description": "Target POS (already created + owned + GUID-assigned by the caller), or its HVO (int) -- resolved and cast via ``_Resolve`` (C2).",
               "name": "item",
               "type": ""
             },
@@ -53889,6 +54887,12 @@
               "description": "Optional parent IPartOfSpeech object or HVO. If None (default), creates a top-level category; if given, creates a subcategory of that parent. Defaults to None.",
               "name": "parent",
               "type": ""
+            },
+            {
+              "default": null,
+              "description": "GUID for the new POS (``System.Guid`` or string), e.g. to keep a source POS's identity when importing it (#973). None (default) mints a new one. If LCM refuses it, a WARNING is logged and a new GUID is used. Ignored when a ``GOLD:`` catalogSourceId is given: the catalog GUID wins.",
+              "name": "guid",
+              "type": "optional"
             }
           ],
           "raises": [
@@ -53899,7 +54903,7 @@
           ],
           "return_type": "IPartOfSpeech",
           "returns": "IPartOfSpeech: The newly created POS object. ",
-          "signature": "Create(name, abbreviation, catalogSourceId=None, parent=None)",
+          "signature": "Create(name, abbreviation, catalogSourceId=None, parent=None, guid=None)",
           "summary": "Create a new part of speech.",
           "usage_hint": "creation"
         },
@@ -54972,7 +55976,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "The IPartOfSpeech object, or its HVO (int) -- resolved and cast via ``__ResolveObject`` (contract C2).",
+              "description": "The IPartOfSpeech object, or its HVO (int) -- resolved and cast via ``_Resolve`` (contract C2).",
               "name": "item",
               "type": ""
             }
@@ -58796,7 +59800,7 @@
             ],
             "notes": [],
             "success": {
-              "description": "dict: Property names mapped to values. Shapes emitted:  - ``Name`` / ``Abbreviation`` / ``Description``: ``{ws_id: text}`` multistring dicts (non-empty alts only). - ``CatalogSourceId``: plain ``str`` provenance tag, when set. - ``Values``: a list of dicts, one per owned ``IFsSymFeatVal``, each ``{\"Guid\": str, \"Name\": {...}, \"Abbreviation\": {...}, \"Description\": {...}}``. The per-value ``Guid`` is preserved so a downstream GUID-aligned create rebuilds the value on the target side.",
+              "description": "dict: Property names mapped to values. Shapes emitted:  - ``Name`` / ``Abbreviation`` / ``Description``: ``{ws_id: text}`` multistring dicts (non-empty alts only). - ``CatalogSourceId``: plain ``str`` provenance tag, when set. - ``GlossAbbreviation`` / ``RightGlossSep``: ``{ws_id: text}`` multistring dicts (IMultiUnicode; issue #876). - ``ShowInGloss``: ``bool`` scalar (issue #876). - ``Values``: a list of dicts, one per owned ``IFsSymFeatVal``, each ``{\"Guid\": str, \"Name\": {...}, \"Abbreviation\": {...}, \"Description\": {...}}``. The per-value ``Guid`` is preserved so a downstream GUID-aligned create rebuilds the value on the target side.",
               "type": "dict"
             }
           },
@@ -58810,7 +59814,7 @@
           ],
           "raises": [],
           "return_type": "dict",
-          "returns": "dict: Property names mapped to values. Shapes emitted:  - ``Name`` / ``Abbreviation`` / ``Description``: ``{ws_id: text}`` multistring dicts (non-empty alts only). - ``CatalogSourceId``: plain ``str`` provenance tag, when set. - ``Values``: a list of dicts, one per owned ``IFsSymFeatVal``, each ``{\"Guid\": str, \"Name\": {...}, \"Abbreviation\": {...}, \"Description\": {...}}``. The per-value ``Guid`` is preserved so a downstream GUID-aligned create rebuilds the value on the target side. ",
+          "returns": "dict: Property names mapped to values. Shapes emitted:  - ``Name`` / ``Abbreviation`` / ``Description``: ``{ws_id: text}`` multistring dicts (non-empty alts only). - ``CatalogSourceId``: plain ``str`` provenance tag, when set. - ``GlossAbbreviation`` / ``RightGlossSep``: ``{ws_id: text}`` multistring dicts (IMultiUnicode; issue #876). - ``ShowInGloss``: ``bool`` scalar (issue #876). - ``Values``: a list of dicts, one per owned ``IFsSymFeatVal``, each ``{\"Guid\": str, \"Name\": {...}, \"Abbreviation\": {...}, \"Description\": {...}}``. The per-value ``Guid`` is preserved so a downstream GUID-aligned create rebuilds the value on the target side. ",
           "signature": "GetSyncableProperties(item)",
           "summary": "Get dictionary of syncable properties for cross-project sync.",
           "usage_hint": "retrieval"
@@ -60484,11 +61488,7 @@
       "description": "Wrapper for phonological context objects providing unified interface access.\n\nHandles the multiple concrete types of phonological contexts transparently,\nproviding common properties and capability checks without exposing ClassName\nor casting.\n\nAttributes:\n_obj: The base interface object (IPhPhonContext)\n_concrete: The concrete type object (IPhSimpleContextSeg, IPhSimpleContextNC,\nIPhComplexContextSeg, IPhComplexContextNC, IPhSimpleContextBdry,\nIPhIterationContext, IPhSequenceContext, etc.)\n",
       "example": "        context = rule.input_contexts[0]\n        wrapped = PhonologicalContext(context)\n        print(wrapped.context_name)\n        if wrapped.is_simple_context_seg:\n            print(\"Simple segment context\")",
       "id": "PhonologicalContext",
-      "lcm_dependencies": [
-        "IPhBdryMarker",
-        "IPhNaturalClass",
-        "IPhPhoneme"
-      ],
+      "lcm_dependencies": [],
       "methods": [
         {
           "description": "Initialize PhonologicalContext wrapper with a context object.\n",
@@ -61055,10 +62055,12 @@
           "lcm_mapping": {
             "calls_ensure_write_enabled": false,
             "factories_used": [],
-            "mapping_type": "pure_python",
+            "mapping_type": "direct",
             "methods_called": [],
             "param_usage": {},
-            "properties_accessed": [],
+            "properties_accessed": [
+              "ClassName"
+            ],
             "repositories_used": [],
             "transformations": [
               {
@@ -61417,10 +62419,12 @@
           "lcm_mapping": {
             "calls_ensure_write_enabled": false,
             "factories_used": [],
-            "mapping_type": "pure_python",
+            "mapping_type": "direct",
             "methods_called": [],
             "param_usage": {},
-            "properties_accessed": [],
+            "properties_accessed": [
+              "ClassName"
+            ],
             "repositories_used": [],
             "transformations": [
               {
@@ -61462,10 +62466,12 @@
           "lcm_mapping": {
             "calls_ensure_write_enabled": false,
             "factories_used": [],
-            "mapping_type": "pure_python",
+            "mapping_type": "direct",
             "methods_called": [],
             "param_usage": {},
-            "properties_accessed": [],
+            "properties_accessed": [
+              "ClassName"
+            ],
             "repositories_used": [],
             "transformations": [
               {
@@ -66195,13 +67201,13 @@
       ],
       "category": "grammar",
       "description": "Smart collection for ad hoc prohibitions with type-aware filtering.\n\nManages collections of AdhocProhibition wrapper objects with type-aware\ndisplay and filtering capabilities. Supports filtering by prohibition\ntype and custom predicates.\n\nAttributes:\n_items: List of AdhocProhibition wrapper objects\n",
-      "example": "        prohibitions = morphRuleOps.GetAllAdhocCoProhibitions()\n        print(prohibitions)  # Shows type breakdown\n        morph = prohibitions.morpheme_prohibitions()  # Type filter\n        custom = prohibitions.where(lambda p: p.is_morpheme_prohibition)",
+      "example": "        prohibitions = ProhibitionCollection(\n            project.MorphRules.GetAllAdhocCoProhibitions())\n        print(prohibitions)  # Shows type breakdown\n        morph = prohibitions.morpheme_prohibitions()  # Type filter\n        custom = prohibitions.where(lambda p: p.is_morpheme_prohibition)",
       "id": "ProhibitionCollection",
       "lcm_dependencies": [],
       "methods": [
         {
           "description": "Initialize a ProhibitionCollection.\n",
-          "example": "            collection = ProhibitionCollection()\n            collection = ProhibitionCollection([prohib1, prohib2, prohib3])",
+          "example": "            collection = ProhibitionCollection()\n            collection = ProhibitionCollection(\n                project.MorphRules.GetAllAdhocCoProhibitions())",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -66216,7 +67222,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "Iterable of AdhocProhibition objects, or None for empty.",
+              "description": "Iterable of AdhocProhibition wrappers or raw IMoAdhocProhib objects (raw objects are wrapped), or None for empty.",
               "name": "items",
               "type": ""
             }
@@ -66229,8 +67235,8 @@
           "usage_hint": null
         },
         {
-          "description": "Get only the allomorph variant prohibitions from the collection.\n\nConvenience method for filtering to MoAdhocProhibAllomorph objects\nonly.\n",
-          "example": "            allomorph = prohibitions.allomorph_prohibitions()\n            print(f\"Found {len(allomorph)} allomorph prohibitions\")\n\n            # Chain with other filters\n            allo_subset = prohibitions.allomorph_prohibitions().where(\n                lambda p: p.AllomorphRA is not None\n            )\n",
+          "description": "Get only the allomorph variant prohibitions from the collection.\n\nConvenience method for filtering to MoAlloAdhocProhib objects\nonly.\n",
+          "example": "            allomorph = prohibitions.allomorph_prohibitions()\n            print(f\"Found {len(allomorph)} allomorph prohibitions\")\n\n            # Chain with other filters\n            allo_subset = prohibitions.allomorph_prohibitions().where(\n                lambda p: len(p.items) > 1\n            )\n",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -66241,14 +67247,14 @@
             "failure": [],
             "notes": [],
             "success": {
-              "description": "ProhibitionCollection: New collection with only MoAdhocProhibAllomorph objects.",
+              "description": "ProhibitionCollection: New collection with only MoAlloAdhocProhib objects.",
               "type": "ProhibitionCollection"
             }
           },
           "parameters": [],
           "raises": [],
           "return_type": "ProhibitionCollection",
-          "returns": "ProhibitionCollection: New collection with only MoAdhocProhibAllomorph objects. ",
+          "returns": "ProhibitionCollection: New collection with only MoAlloAdhocProhib objects. ",
           "signature": "allomorph_prohibitions()",
           "summary": "Get only the allomorph variant prohibitions from the collection.",
           "usage_hint": "enumeration"
@@ -66317,8 +67323,8 @@
           "usage_hint": null
         },
         {
-          "description": "Get only the morpheme co-occurrence prohibitions from the collection.\n\nConvenience method for filtering to MoAdhocProhibMorph objects only.\n",
-          "example": "            morpheme = prohibitions.morpheme_prohibitions()\n            print(f\"Found {len(morpheme)} morpheme prohibitions\")\n\n            # Chain with other filters\n            morph_subset = prohibitions.morpheme_prohibitions().where(\n                lambda p: p.MorphemeRA is not None\n            )\n",
+          "description": "Get only the morpheme co-occurrence prohibitions from the collection.\n\nConvenience method for filtering to MoMorphAdhocProhib objects only.\n",
+          "example": "            morpheme = prohibitions.morpheme_prohibitions()\n            print(f\"Found {len(morpheme)} morpheme prohibitions\")\n\n            # Chain with other filters\n            morph_subset = prohibitions.morpheme_prohibitions().where(\n                lambda p: p.first_item is not None\n            )\n",
           "is_classmethod": false,
           "is_mutating": false,
           "is_property": false,
@@ -66329,14 +67335,14 @@
             "failure": [],
             "notes": [],
             "success": {
-              "description": "ProhibitionCollection: New collection with only MoAdhocProhibMorph objects.",
+              "description": "ProhibitionCollection: New collection with only MoMorphAdhocProhib objects.",
               "type": "ProhibitionCollection"
             }
           },
           "parameters": [],
           "raises": [],
           "return_type": "ProhibitionCollection",
-          "returns": "ProhibitionCollection: New collection with only MoAdhocProhibMorph objects. ",
+          "returns": "ProhibitionCollection: New collection with only MoMorphAdhocProhib objects. ",
           "signature": "morpheme_prohibitions()",
           "summary": "Get only the morpheme co-occurrence prohibitions from the collection.",
           "usage_hint": null
@@ -75647,6 +76653,12 @@
               "description": "Optional writing system handle. Name and number are written to this one alternative; when omitted, the default analysis WS. Reads without a wsHandle use the best analysis alternative.",
               "name": "wsHandle",
               "type": ""
+            },
+            {
+              "default": null,
+              "description": "GUID for the new domain (``System.Guid`` or string), e.g. to keep a source domain's identity when importing it (#973). None (default) mints a new one. If LCM refuses it, a WARNING is logged and a new GUID is used.",
+              "name": "guid",
+              "type": "optional"
             }
           ],
           "raises": [
@@ -75657,7 +76669,7 @@
           ],
           "return_type": "ICmSemanticDomain",
           "returns": "ICmSemanticDomain: The newly created domain object. ",
-          "signature": "Create(name, number, parent=None, wsHandle=None)",
+          "signature": "Create(name, number, parent=None, wsHandle=None, guid=None)",
           "summary": "Create a new custom semantic domain.",
           "usage_hint": "creation"
         },
@@ -79473,15 +80485,17 @@
         "BaseOperations"
       ],
       "category": "lexicon",
-      "description": "This class provides operations for managing variant forms in a FieldWorks project.\n\nVariant forms represent alternative forms of lexical entries, including:\n- Spelling variants (e.g., \"color\" vs. \"colour\")\n- Dialectal variants (e.g., regional pronunciations)\n- Irregularly inflected forms (e.g., \"went\" as past tense of \"go\")\n- Free variants (e.g., \"among\" vs. \"amongst\")\n\nVariants are linked through ILexEntryRef objects which can connect entries\nas variants of each other or as components of complex forms.\n\nThis class should be accessed via FLExProject.Variants property.\n\nUsage::\n\nfrom flexicon import FLExProject\n\nproject = FLExProject()\nproject.OpenProject(\"my project\", writeEnabled=True)\n\n# Get all variant types\nfor vtype in project.Variants.GetAllTypes():\nname = project.Variants.GetTypeName(vtype)\nprint(f\"Variant type: {name}\")\n\n# Find a specific variant type\nspelling_type = project.Variants.FindType(\"Spelling Variant\")\n\n# Create a variant\nentry = project.LexEntry.Find(\"color\")\nvariant = project.Variants.Create(entry, \"colour\", spelling_type)\n\n# Get all variants for an entry\nfor var in project.Variants.GetAll(entry):\nform = project.Variants.GetForm(var)\nvtype = project.Variants.GetType(var)\nprint(f\"Variant: {form} ({vtype})\")\n\n# For irregularly inflected forms\ngo_entry = project.LexEntry.Find(\"go\")\nwent_entry = project.LexEntry.Find(\"went\")\nirregular_type = project.Variants.FindType(\"Irregularly Inflected Form\")\n\n# Create variant with component\nvariant_ref = project.Variants.Create(went_entry, \"went\", irregular_type)\nproject.Variants.AddComponentLexeme(variant_ref, go_entry)\n\nproject.CloseProject()",
+      "description": "This class provides operations for managing variant forms in a FieldWorks project.\n\nVariant forms represent alternative forms of lexical entries, including:\n- Spelling variants (e.g., \"color\" vs. \"colour\")\n- Dialectal variants (e.g., regional pronunciations)\n- Irregularly inflected forms (e.g., \"went\" as past tense of \"go\")\n- Free variants (e.g., \"among\" vs. \"amongst\")\n\nVariants are linked through ILexEntryRef objects which can connect entries\nas variants of each other or as components of complex forms.\n\nThis class should be accessed via FLExProject.Variants property.\n\nKeys popped before ``ApplySyncableProperties`` on entry types (issue #880):\n``InflFeats`` / ``InflFeatsGuid`` (C4 feature struct) and ``slots_rc``.\n\nUsage::\n\nfrom flexicon import FLExProject\n\nproject = FLExProject()\nproject.OpenProject(\"my project\", writeEnabled=True)\n\n# Get all variant types\nfor vtype in project.Variants.GetAllTypes():\nname = project.Variants.GetTypeName(vtype)\nprint(f\"Variant type: {name}\")\n\n# Find a specific variant type\nspelling_type = project.Variants.FindType(\"Spelling Variant\")\n\n# Create a variant\nentry = project.LexEntry.Find(\"color\")\nvariant = project.Variants.Create(entry, \"colour\", spelling_type)\n\n# Get all variants for an entry\nfor var in project.Variants.GetAll(entry):\nform = project.Variants.GetForm(var)\nvtype = project.Variants.GetType(var)\nprint(f\"Variant: {form} ({vtype})\")\n\n# For irregularly inflected forms\ngo_entry = project.LexEntry.Find(\"go\")\nwent_entry = project.LexEntry.Find(\"went\")\nirregular_type = project.Variants.FindType(\"Irregularly Inflected Form\")\n\n# Create variant with component\nvariant_ref = project.Variants.Create(went_entry, \"went\", irregular_type)\nproject.Variants.AddComponentLexeme(variant_ref, go_entry)\n\nproject.CloseProject()",
       "example": "",
       "id": "VariantOperations",
       "lcm_dependencies": [
         "ILexEntry",
+        "ILexEntryInflType",
         "ILexEntryRef",
         "ILexEntryRefFactory",
         "ILexEntryType",
         "ILexEntryTypeRepository",
+        "IMoInflAffixSlot",
         "ITsString",
         "IVariantComponentLexeme",
         "TsStringUtils"
@@ -79535,6 +80549,92 @@
           "signature": "AddComponentLexeme(variant_or_hvo, entry_or_hvo)",
           "summary": "Add a component lexeme to a variant.",
           "usage_hint": "creation"
+        },
+        {
+          "description": "Apply syncable properties onto an ILexEntryRef.\n\nHandles reference-sequence fields (issue #884), owning-entry **LexemeForm**\n(issue #886) and **CitationForm** (issue #888), and delegates other\nscalar fields to BaseOperations.",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": true,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "ApplySyncableProperties",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "item",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "props",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "ws_map",
+              "type": ""
+            },
+            {
+              "default": false,
+              "name": "fill_gaps",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "ApplySyncableProperties(item, props, ws_map=None, fill_gaps=False)",
+          "summary": "Apply syncable properties onto an ILexEntryRef.",
+          "usage_hint": null
+        },
+        {
+          "description": "Apply syncable entry-type properties from GetTypeSyncableProperties.",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": true,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "ApplyTypeSyncableProperties",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "entry_type_or_hvo",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "props",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "ws_map",
+              "type": ""
+            },
+            {
+              "default": false,
+              "name": "fill_gaps",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "ApplyTypeSyncableProperties(entry_type_or_hvo, props, ws_map=None, fill_gaps=False)",
+          "summary": "Apply syncable entry-type properties from GetTypeSyncableProperties.",
+          "usage_hint": null
         },
         {
           "description": "Compare two variant references and return their differences.\n",
@@ -79673,6 +80773,14 @@
               {
                 "exception": "FP",
                 "when": "_NullParameterError: If variant_or_hvo is None."
+              },
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If the reference is not in its owning entry's"
+              },
+              {
+                "exception": "EntryRefsOS",
+                "when": "(before 4.14.0 this was a silent no-op)."
               }
             ],
             "notes": [
@@ -79692,7 +80800,9 @@
           ],
           "raises": [
             "FP_ReadOnlyError: If project is not opened with write enabled.",
-            "FP_NullParameterError: If variant_or_hvo is None."
+            "FP_NullParameterError: If variant_or_hvo is None.",
+            "FP_ParameterError: If the reference is not in its owning entry's",
+            "EntryRefsOS (before 4.14.0 this was a silent no-op)."
           ],
           "return_type": "None",
           "returns": "",
@@ -80193,6 +81303,43 @@
           "returns": "str: The variant type name (empty string if not set). ",
           "signature": "GetTypeName(variant_type, wsHandle=None)",
           "summary": "Get the name of a variant type.",
+          "usage_hint": "retrieval"
+        },
+        {
+          "description": "Get syncable properties for a variant/complex entry type (ILexEntryType).\n\nFor plain ``LexEntryType`` objects, emits **Name**, **Abbreviation**,\n**Description**, and **ReverseAbbr** as ``{ws_id: text}`` multistring\ndicts (issue #882 / #826).\n\nFor ``LexEntryInflType`` objects, emits interlinear gloss bracket fields\n``GlossPrepend`` and ``GlossAppend`` as ``{ws_id: text}`` multistring\ndicts (issue #878 / #826), ``InflFeats`` / ``InflFeatsGuid`` from\n``InflFeatsOA`` (issue #880), and ordered ``slots_rc`` GUIDs from\n``SlotsRC`` (issue #880).\n",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "GetTypeSyncableProperties",
+          "output_behavior": {
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP_ParameterError",
+                "when": "Invalid parameter (e.g., wrong type, invalid HVO)"
+              }
+            ],
+            "notes": [],
+            "success": {
+              "description": "dict: Syncable property names mapped to values.",
+              "type": "dict"
+            }
+          },
+          "parameters": [
+            {
+              "default": null,
+              "description": "``ILexEntryType`` object, wrapper, or HVO.",
+              "name": "entry_type_or_hvo",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "dict",
+          "returns": "dict: Syncable property names mapped to values.",
+          "signature": "GetTypeSyncableProperties(entry_type_or_hvo)",
+          "summary": "Get syncable properties for a variant/complex entry type (ILexEntryType).",
           "usage_hint": "retrieval"
         },
         {
@@ -86664,6 +87811,99 @@
       "type": "class",
       "usage_hint": "Class for working with general data in FieldWorks"
     },
+    "_ProjectObjects": {
+      "base_classes": [],
+      "category": "general",
+      "description": "The object repository ``resolve`` looks HVOs and GUIDs up in.\n\n``FLExProject.Object`` is ``ServiceLocator.GetObject`` (it only adds\nGUID-string parsing and turns lookup failures into\n``FP_ParameterError``), so live this is the project's ServiceLocator.\nGoing through ``Object`` keeps ``object_resolution`` free of\n``FLExProject`` while the offline fakes that stub ``project.Object``\nkeep working.",
+      "example": "",
+      "id": "_ProjectObjects",
+      "lcm_dependencies": [
+        "IFsClosedFeature",
+        "IFsClosedValue",
+        "IFsClosedValueFactory",
+        "IFsComplexValue",
+        "IFsComplexValueFactory",
+        "IFsFeatDefn",
+        "IFsFeatStruc",
+        "IFsFeatStrucFactory",
+        "ITsString",
+        "TsStringUtils"
+      ],
+      "methods": [
+        {
+          "description": "Returns the object",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "GetObject",
+          "output_behavior": {
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP_ParameterError",
+                "when": "Invalid parameter (e.g., wrong type, invalid HVO)"
+              }
+            ],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "hvo_or_guid",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "GetObject(hvo_or_guid)",
+          "summary": "Returns the object",
+          "usage_hint": "retrieval"
+        },
+        {
+          "description": "Performs __init__ operation with project",
+          "example": "",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "__init__",
+          "output_behavior": {
+            "empty": null,
+            "failure": [],
+            "notes": [],
+            "success": {}
+          },
+          "parameters": [
+            {
+              "default": null,
+              "name": "project",
+              "type": ""
+            }
+          ],
+          "raises": [],
+          "return_type": "",
+          "returns": "",
+          "signature": "__init__(project)",
+          "summary": "Performs __init__ operation with project",
+          "usage_hint": null
+        }
+      ],
+      "name": "_ProjectObjects",
+      "namespace": "flexicon.code.BaseOperations",
+      "properties": [],
+      "source_file": "BaseOperations",
+      "summary": "The object repository ``resolve`` looks HVOs and GUIDs up in.",
+      "tags": [
+        "general"
+      ],
+      "top_level_importable": false,
+      "type": "class",
+      "usage_hint": "Class for working with general data in FieldWorks"
+    },
     "_UndoRedoNotSupportedError": {
       "base_classes": [
         "Exception"
@@ -86762,7 +88002,7 @@
   "metadata": {
     "categories": {
       "discourse": 7,
-      "general": 42,
+      "general": 46,
       "grammar": 19,
       "lexicon": 15,
       "lists": 8,
@@ -86772,7 +88012,7 @@
       "system": 9,
       "texts": 10
     },
-    "files_analyzed": 96,
+    "files_analyzed": 98,
     "lcm_interfaces_used": [
       "CellarPropertyType",
       "CellarPropertyTypeFilter",
@@ -86858,6 +88098,7 @@
       "ILcmUI",
       "ILexEntry",
       "ILexEntryFactory",
+      "ILexEntryInflType",
       "ILexEntryRef",
       "ILexEntryRefFactory",
       "ILexEntryRepository",
@@ -86877,9 +88118,11 @@
       "ILexSense",
       "ILexSenseFactory",
       "ILexSenseRepository",
+      "IMoAdhocProhibGrFactory",
       "IMoAffixAllomorph",
       "IMoAffixAllomorphFactory",
       "IMoAffixForm",
+      "IMoAlloAdhocProhibFactory",
       "IMoDerivAffMsa",
       "IMoDerivAffMsaFactory",
       "IMoEndoCompoundFactory",
@@ -86892,6 +88135,7 @@
       "IMoInflAffixTemplateFactory",
       "IMoInflClass",
       "IMoInflClassFactory",
+      "IMoMorphAdhocProhibFactory",
       "IMoMorphSynAnalysis",
       "IMoMorphType",
       "IMoStemAllomorph",
@@ -86906,7 +88150,6 @@
       "IMultiUnicode",
       "IPartOfSpeech",
       "IPartOfSpeechFactory",
-      "IPhBdryMarker",
       "IPhCode",
       "IPhCodeFactory",
       "IPhEnvironment",
@@ -87012,12 +88255,12 @@
       "YesNoCancel"
     ],
     "mapping_types": {
-      "composite": 104,
-      "convenience": 263,
-      "direct": 546,
-      "pure_python": 749
+      "composite": 101,
+      "convenience": 204,
+      "direct": 597,
+      "pure_python": 779
     },
-    "methods_with_return_type": 1067,
+    "methods_with_return_type": 1069,
     "top_level_exports": [
       "APIHelpFile",
       "AgentOperations",
@@ -87049,6 +88292,7 @@
       "FLExProject",
       "FP_ConflictingSaveError",
       "FP_ExclusiveAccessRequiredError",
+      "FP_FieldWorksNotFoundError",
       "FP_FileLockedError",
       "FP_FileNotFoundError",
       "FP_MigrationRequired",
@@ -87121,8 +88365,8 @@
       "version",
       "wrap"
     ],
-    "total_classes": 125,
-    "total_methods": 1662,
-    "total_properties": 183
+    "total_classes": 129,
+    "total_methods": 1681,
+    "total_properties": 191
   }
 }

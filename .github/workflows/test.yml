@@ -88,7 +88,8 @@ jobs:
           cache-dependency-path: pyproject.toml
 
       - name: Install package and dev dependencies
-        run: pip install -e .[dev]
+        shell: bash
+        run: bash scripts/ci_install.sh
 
       - name: Downgrade mcp to floor under test
         if: matrix.mcp != 'latest'
@@ -154,7 +155,8 @@ jobs:
           cache-dependency-path: pyproject.toml
 
       - name: Install package and dev dependencies
-        run: pip install -e .[dev]
+        shell: bash
+        run: bash scripts/ci_install.sh
 
       - name: Check FLExProject accessor allowlist drift (skip if no FieldWorks)
         run: python scripts/check_project_accessors.py

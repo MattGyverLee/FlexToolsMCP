@@ -1031,3 +1031,72 @@ def test_lcm_wait_with_real_made_up_mutex_names(qenv, kids, tmp_path):
         "P", project_mutex=missing_p, machine_mutex=missing_m, max_wait=0, poll_interval=0.02
     )
     assert r["warnings"] == [] and r["cleared"] == []
+
+
+# ---------------------------------------------------------------------------
+# T083: LCM object names come from the on-disk .fwdata spelling
+# ---------------------------------------------------------------------------
+
+
+def _disk_project(tmp_path, monkeypatch, name="MyProj"):
+    from flextoolsmcp.server import project_discovery
+
+    folder = tmp_path / "Projects" / name
+    folder.mkdir(parents=True)
+    (folder / (name + ".fwdata")).write_text("x")
+    (folder / (name + ".fwdata.lock")).write_text("x")  # must never be taken as a stem
+    monkeypatch.setattr(project_discovery, "get_projects_directory",
+                        lambda: (str(tmp_path / "Projects"), None))
+    return folder
+
+
+def test_on_disk_stem_corrects_the_callers_spelling(tmp_path, monkeypatch):
+    _disk_project(tmp_path, monkeypatch)
+    assert pq.on_disk_project_stem("myproj") == "MyProj"
+    assert pq.on_disk_project_stem("MYPROJ") == "MyProj"
+    assert pq.on_disk_project_stem("MyProj") == "MyProj"
+
+
+def test_on_disk_stem_with_a_path_in_the_callers_spelling(tmp_path, monkeypatch):
+    folder = _disk_project(tmp_path, monkeypatch)
+    assert pq.on_disk_project_stem("myproj", folder / "myproj.fwdata") == "MyProj"
+
+
+def test_on_disk_stem_falls_back_to_the_callers_string(tmp_path, monkeypatch):
+    _disk_project(tmp_path, monkeypatch)
+    assert pq.on_disk_project_stem("Other") == "Other"
+    assert pq.on_disk_project_stem("Other", tmp_path / "nope" / "Other.fwdata") == "Other"
+
+
+def test_both_lcm_names_use_the_on_disk_spelling(tmp_path, monkeypatch):
+    folder = _disk_project(tmp_path, monkeypatch)
+    seen = []
+
+    class Abandoned:
+        def __call__(self, names, allow_clear):
+            seen.extend(names)
+            return [{"name": n, "state": "free", "cleared": False,
+                     "left_abandoned": None, "detail": None} for n in names]
+
+    pq.wait_for_lcm_mutexes_sync("myproj", mutex_checker=Abandoned(), max_wait=1,
+                                 machine_mutex="MM")
+    assert "MyProj_Mutex" in seen and "myproj_Mutex" not in seen
+
+    asked = []
+    r = pq.project_mutex_clear_decision(
+        "myproj", fwdata_path=folder / "MyProj.fwdata",
+        section_check=lambda n: asked.append(n) or False,
+        lock_holder_state=lambda p: "none")
+    assert asked == ["MyProj_CommitLogMetadata"]
+    assert r["commit_log_section"] == "MyProj_CommitLogMetadata"
+
+
+def test_parse_side_project_resolution_opens_with_the_on_disk_spelling(tmp_path, monkeypatch):
+    """The parse and filing handlers share common._resolve_project (T083)."""
+    from flextoolsmcp.server import project_discovery
+    from flextoolsmcp.server.handlers.parse import common
+
+    _disk_project(tmp_path, monkeypatch)
+    monkeypatch.setattr(project_discovery, "resolve_or_explain", lambda n: (n, None))
+    name, err = common._resolve_project("myproj")
+    assert err is None and name == "MyProj"

@@ -1076,6 +1076,51 @@ _FILE_MAP_READ = 0x0004
 _ERR_ACCESS_DENIED = 5
 
 
+def on_disk_project_stem(project: str, fwdata_path: Optional[Any] = None) -> str:
+    """The project's name as spelled by the ``.fwdata`` file on disk.
+
+    LCM builds ``<Name>_Mutex`` and ``<Name>_CommitLogMetadata`` from the
+    spelling passed to OpenProject, and Windows object names are
+    case-sensitive, so a caller's ``myproj`` would look for objects that LCM
+    created as ``MyProj_...``. Windows file lookups ignore case, so neither
+    ``exists()`` nor ``resolve()`` repairs the spelling: the real directory
+    listing is read instead. Used for BOTH names.
+
+    ``fwdata_path`` (when given) only locates the folder and the name to
+    match; its own spelling is never trusted. Falls back to the caller's
+    string when nothing matches or the listing fails (the old behaviour).
+    """
+    try:
+        from .project_discovery import _FWDATA_EXT, get_projects_directory
+
+        if fwdata_path:
+            given = Path(str(fwdata_path))
+            folder, want = given.parent, given.stem
+        else:
+            got = get_projects_directory()
+            if got is None:
+                return project
+            base = Path(got[0])
+            folders = sorted(
+                n for n in os.listdir(base) if n.casefold() == project.casefold()
+            )
+            if not folders:
+                return project
+            folder = base / (project if project in folders else folders[0])
+            want = project
+        stems = sorted(
+            n[: -len(_FWDATA_EXT)]
+            for n in os.listdir(folder)
+            if n.casefold().endswith(_FWDATA_EXT.casefold())
+            and n[: -len(_FWDATA_EXT)].casefold() == want.casefold()
+        )
+        if not stems:
+            return project
+        return want if want in stems else stems[0]
+    except Exception:
+        return project
+
+
 def commit_log_section_name(project: str) -> str:
     """OS name of the shared-memory section LCM creates for a project.
 
@@ -1166,7 +1211,7 @@ def project_mutex_clear_decision(
     its own blocker.
     """
     blockers: List[str] = []
-    section = commit_log_section_name(project)
+    section = commit_log_section_name(on_disk_project_stem(project, fwdata_path))
     try:
         present = (section_check or _section_present)(section)
     except Exception:
@@ -1230,7 +1275,7 @@ def _wait_lcm_mutexes_blocking(
     mutex_checker: Callable[..., List[Dict[str, Any]]],
     decision_kwargs: Dict[str, Any],
 ) -> Dict[str, Any]:
-    pname = project_mutex or (project + "_Mutex")
+    pname = project_mutex or (on_disk_project_stem(project, fwdata_path) + "_Mutex")
     start = time.monotonic()
     warnings: List[str] = []
     warned = set()

@@ -26,26 +26,33 @@ def compare(
     """Return the verdict.
 
     ``fail``: a gold violation. ``review``: no violation but some word lost its parse
-    (most parses have no human approval, so a loss is a question, not an error);
-    ``strict`` turns ``review`` into ``fail``. ``pass``: neither.
+    (most parses have no human approval, so a loss is a question, not an error), or
+    parsed in the baseline and is indeterminate now; ``strict`` turns ``review`` into
+    ``fail``. ``pass``: neither.
 
     Words that hit a cap/timeout in either run are *indeterminate*: they are
-    never counted as lost or gained, and a gold word that is indeterminate
-    fails the check (it could not be confirmed).
+    never counted as lost or gained. One that parsed before is also listed in
+    ``newly_indeterminate`` (a grammar that makes words time out must not pass), and
+    a gold word that is indeterminate fails the check (it could not be confirmed).
     """
-    lost, gained, indet, more_ambiguous = [], [], [], []
+    lost, gained, indet, newly_indet, more_ambiguous, lost_readings = [], [], [], [], [], []
     added_r = removed_r = 0
     for word in sorted(base):
         b, c = base[word], cand.get(word, _MISSING)
         if b.indeterminate or c.indeterminate:
             indet.append(word)
+            if b.parsed:
+                newly_indet.append(word)
         elif b.parsed and not c.parsed:
             lost.append(word)
         elif c.parsed and not b.parsed:
             gained.append(word)
         elif b.parsed and c.parsed and b.readings != c.readings:
             added_r += len(set(c.readings) - set(b.readings))
-            removed_r += len(set(b.readings) - set(c.readings))
+            removed = sorted(set(b.readings) - set(c.readings))
+            removed_r += len(removed)
+            if removed:
+                lost_readings.append({"word": word, "removed": removed})
             if len(c.readings) > len(b.readings):
                 more_ambiguous.append({"word": word, "before": len(b.readings), "after": len(c.readings)})
 
@@ -70,7 +77,7 @@ def compare(
             counts.update(_morphs(source[w].readings))
         return [[m, n] for m, n in counts.most_common(10)]
 
-    verdict = "fail" if violations else ("review" if lost else "pass")
+    verdict = "fail" if violations else ("review" if lost or newly_indet else "pass")
     if strict and verdict == "review":
         verdict = "fail"
     cap = lambda xs: xs[:max_examples]  # noqa: E731
@@ -85,19 +92,25 @@ def compare(
             "gained": len(gained),
             "readings_added": added_r,
             "readings_removed": removed_r,
+            "lost_readings": len(lost_readings),
             "more_ambiguous": len(more_ambiguous),
             "indeterminate": len(indet),
+            "newly_indeterminate": len(newly_indet),
             "gold_checked": len(gold or ()),
             "gold_violations": len(violations),
         },
         "gold_violations": cap(violations),
         "lost": cap(lost),
         "gained": cap(gained),
+        "lost_readings": cap(lost_readings),
         "more_ambiguous": cap(more_ambiguous),
         "indeterminate": cap(indet),
+        "newly_indeterminate": cap(newly_indet),
         "lost_by_morph": by_morph(lost, base),
         "gained_by_morph": by_morph(gained, cand),
-        "truncated": any(len(x) > max_examples for x in (violations, lost, gained, more_ambiguous, indet)),
+        "truncated": any(len(x) > max_examples for x in (
+            violations, lost, gained, lost_readings, more_ambiguous, indet)),
         "_full": {"lost": lost, "gained": gained, "gold_violations": violations,
-                  "more_ambiguous": more_ambiguous, "indeterminate": indet},
+                  "lost_readings": lost_readings, "more_ambiguous": more_ambiguous,
+                  "indeterminate": indet, "newly_indeterminate": newly_indet},
     }

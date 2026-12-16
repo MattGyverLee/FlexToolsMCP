@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,8 +36,20 @@ def install_path(root: Optional[Path] = None) -> Path:
     return (root or USER_DATA_DIR) / "pangloss" / f"v{release()['version']}" / exe
 
 
+def version(exe: Path) -> Optional[str]:
+    """What ``<exe> --version`` reports ("pangloss 0.8.1" -> "0.8.1"). None if it does not say."""
+    try:
+        proc = subprocess.run([str(exe), "--version"], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.match(r"pangloss\s+v?(\S+)", proc.stdout.strip(), re.IGNORECASE)
+    return m.group(1) if m and proc.returncode == 0 else None
+
+
 def locate(root: Optional[Path] = None) -> Optional[Path]:
-    """``$PANGLOSS_EXE``, then the pinned install, then ``PATH``. None if absent."""
+    """``$PANGLOSS_EXE`` (any version), then the pinned install, then a ``PATH`` copy of the
+    pinned version (other tools ship their own PanGloss). None if absent."""
     env = os.environ.get(ENV_VAR)
     if env and Path(env).is_file():
         return Path(env)
@@ -44,15 +57,17 @@ def locate(root: Optional[Path] = None) -> Optional[Path]:
     if pinned.is_file():
         return pinned
     found = shutil.which("pangloss")
-    return Path(found) if found else None
+    return Path(found) if found and version(Path(found)) == release()["version"] else None
 
 
 def require(root: Optional[Path] = None) -> Path:
     exe = locate(root)
     if exe is None:
+        other = shutil.which("pangloss")
         raise PanglossError(
             "PanGloss is not installed. Run `python -m flextoolsmcp.regress fetch` "
             f"(pinned v{release()['version']}, sha256-verified) or set {ENV_VAR}."
+            + (f" Ignored {other} on PATH: its version is {version(Path(other)) or 'unknown'}." if other else "")
         )
     return exe
 

@@ -31,7 +31,7 @@ class GoldEntry:
 
 def load(path: Path) -> List[GoldEntry]:
     entries: List[GoldEntry] = []
-    for n, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for n, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
         f = raw.split("\t")

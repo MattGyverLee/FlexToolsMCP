@@ -1,7 +1,12 @@
 """Parse-regression module (flextoolsmcp.regress): pure logic, no PanGloss binary needed."""
 
 import hashlib
+import io
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +19,14 @@ def R(*readings, status="ok", indet=False):
 
 
 A, B, C = "e1:m1", "e2:m2+e3:m3", "e4:m4"
+
+
+@pytest.fixture(autouse=True)
+def _no_real_pangloss(tmp_path, monkeypatch):
+    """Never find (or run) a PanGloss that happens to be installed on this machine."""
+    monkeypatch.delenv(pangloss.ENV_VAR, raising=False)
+    monkeypatch.setattr(pangloss, "USER_DATA_DIR", tmp_path / "no-pangloss-home")
+    monkeypatch.setattr(pangloss.shutil, "which", lambda name: None)
 
 
 def test_load_batch_merges_tsv_status_and_jsonl_readings(tmp_path):
@@ -68,6 +81,9 @@ def test_reading_changes_and_ambiguity():
     assert v["counts"]["readings_added"] == 1 and v["counts"]["readings_removed"] == 1
     assert v["more_ambiguous"] == [{"word": "a", "before": 1, "after": 2}]
     assert v["counts"]["lost"] == 0
+    # "a" only gained one; "b" still parses but lost A: named, not just counted, and still no failure
+    assert v["lost_readings"] == [{"word": "b", "removed": [A]}] == v["_full"]["lost_readings"]
+    assert v["counts"]["lost_readings"] == 1 and v["verdict"] == "pass"
 
 
 def test_indeterminate_is_never_lost_or_gained():
@@ -75,6 +91,20 @@ def test_indeterminate_is_never_lost_or_gained():
     cand = {"a": R(status="TIMEOUT", indet=True), "b": R(A)}
     v = diff.compare(base, cand)
     assert v["indeterminate"] == ["a"] and v["lost"] == [] and v["gained"] == ["b"]
+
+
+def test_parsed_word_that_becomes_indeterminate_needs_review():
+    """A grammar that makes every word time out must not pass."""
+    timeout = R(status="TIMEOUT", indet=True)
+    base = {"a": R(A), "b": R(B), "c": R(), "d": timeout}
+    v = diff.compare(base, dict.fromkeys(base, timeout))
+    assert v["verdict"] == "review" and v["lost"] == []
+    assert v["newly_indeterminate"] == ["a", "b"] == v["_full"]["newly_indeterminate"]
+    assert v["counts"]["newly_indeterminate"] == 2 and v["counts"]["indeterminate"] == 4
+    assert diff.compare(base, dict.fromkeys(base, timeout), strict=True)["verdict"] == "fail"
+    assert diff.compare(base, {})["verdict"] == "review"  # no result at all is no better than a timeout
+    # Words with no parse to lose do not raise a review.
+    assert diff.compare(base, {**base, "c": timeout})["verdict"] == "pass"
 
 
 def test_gold_rules():
@@ -382,3 +412,126 @@ def test_without_refuses_when_grammar_drifted_unless_allowed(tmp_path, monkeypat
     assert cli.main(base + ["check", "--name", "n"]) == 0  # plain check of a changed file is the normal flow
     saved = json.loads((tmp_path / "s" / "n" / "last-check.json").read_text(encoding="utf-8"))
     assert saved["candidate"]["grammar_changed_since_baseline"] is True
+
+
+def test_accept_keeps_gold_only_words_in_later_checks(tmp_path, monkeypatch, capsys):
+    base, g = _cli_env(tmp_path, monkeypatch, lambda w, wo: R(A))
+    gp = tmp_path / "gold.tsv"
+    gold.write(gp, [gold.GoldEntry("extra", gold.MUST_PARSE)])  # not in the baseline's word list
+    assert cli.main(base + ["check", "--name", "n", "--gold", str(gp)]) == 0
+    assert cli.main(base + ["accept", "--name", "n"]) == 0
+    capsys.readouterr()
+    assert cli.main(base + ["check", "--name", "n"]) == 0
+    counts = json.loads(capsys.readouterr().out)["counts"]
+    assert counts["words"] == 3 and counts["indeterminate"] == 0
+
+
+CHECK_DRIVER = r"""
+import sys
+from pathlib import Path
+from flextoolsmcp.regress import cli
+from flextoolsmcp.regress.results import WordResult
+
+tmp = Path(sys.argv[1])
+lose = False
+cli._run = lambda grammar, words, *_: {w: WordResult("ok", () if lose else ("e1:m1",)) for w in words}
+(tmp / "g.fwdata").write_text("x", encoding="utf-8")
+(tmp / "w.txt").write_text("\u014b\u0254\n", encoding="utf-8")
+base = ["--store", str(tmp / "s")]
+assert cli.main(base + ["baseline", "--name", "n", "--grammar", str(tmp / "g.fwdata"),
+                        "--words", str(tmp / "w.txt"), "--no-approved"]) == 0
+print("=====")
+lose = True
+raise SystemExit(cli.main(base + ["check", "--name", "n"]))
+"""
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "utf-8"])
+def test_check_prints_non_ascii_words_to_a_pipe(tmp_path, encoding):
+    """A real pipe: pytest's capture is UTF-8, so it hides what a Windows pipe (cp1252) does."""
+    driver = tmp_path / "driver.py"
+    driver.write_text(CHECK_DRIVER, encoding="utf-8")
+    src = str(Path(cli.__file__).parents[2])  # the child must import this checkout
+    env = {**os.environ, "PYTHONPATH": src, "PYTHONUTF8": "0", "PYTHONIOENCODING": encoding}
+    env.pop(pangloss.ENV_VAR, None)
+    proc = subprocess.run([sys.executable, str(driver), str(tmp_path)], capture_output=True, env=env, timeout=120)
+    assert proc.returncode == 3, proc.stderr.decode(encoding, "replace")
+    out = proc.stdout.decode(encoding)
+    assert json.loads(out.split("=====")[1])["lost"] == ["\u014b\u0254"]
+    assert ("\u014b" in out) == (encoding == "utf-8")  # stays readable where the stream can show it
+
+
+def test_fetch_prints_a_non_ascii_install_path(tmp_path, monkeypatch):
+    dest = tmp_path / "\u0e01" / "pangloss"
+    monkeypatch.setattr(pangloss, "fetch", lambda: dest)
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    assert cli.main(["fetch"]) == 0
+    sys.stdout.flush()
+    assert json.loads(raw.getvalue())["pangloss"] == str(dest)
+
+
+def _fake_version(monkeypatch, versions):
+    """Stub ``<exe> --version``; ``versions`` maps exe path -> stdout (an exception is raised instead)."""
+    def run(cmd, **_):
+        assert cmd[1:] == ["--version"]
+        out = versions[cmd[0]]
+        if isinstance(out, Exception):
+            raise out
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(pangloss.subprocess, "run", run)
+
+
+def test_path_pangloss_is_used_only_if_it_is_the_pinned_version(monkeypatch):
+    monkeypatch.setattr(pangloss.shutil, "which", lambda name: "/opt/pangloss")
+    _fake_version(monkeypatch, {str(Path("/opt/pangloss")): "pangloss 0.8.1\n"})
+    assert pangloss.locate() is None
+    with pytest.raises(pangloss.PanglossError, match=r"regress fetch.*0\.8\.1"):
+        pangloss.require()
+    _fake_version(monkeypatch, {str(Path("/opt/pangloss")): f"pangloss {pangloss.release()['version']}\n"})
+    assert pangloss.locate() == Path("/opt/pangloss") == pangloss.require()
+    for broken in ("no idea", OSError("not executable"), subprocess.TimeoutExpired("pangloss", 1)):
+        _fake_version(monkeypatch, {str(Path("/opt/pangloss")): broken})
+        assert pangloss.locate() is None
+
+
+def test_metadata_records_the_engine_that_ran(tmp_path, monkeypatch, capsys):
+    """PANGLOSS_EXE may be any version; a baseline and a check by different engines must be distinguishable."""
+    exe = tmp_path / "my-pangloss"
+    exe.write_bytes(b"")
+    monkeypatch.setenv(pangloss.ENV_VAR, str(exe))
+    _fake_version(monkeypatch, {str(exe): "pangloss 0.8.1\n"})
+    assert pangloss.locate() == exe  # the override is never version-checked
+    base, g = _cli_env(tmp_path, monkeypatch, lambda w, wo: R(A))
+    assert results.load(tmp_path / "s" / "n" / "baseline.json")[1]["pangloss"] == "0.8.1"
+
+    def check(stdout):
+        _fake_version(monkeypatch, {str(exe): stdout})
+        capsys.readouterr()
+        assert cli.main(base + ["check", "--name", "n"]) == 0
+        c = json.loads(capsys.readouterr().out)["candidate"]
+        return c["pangloss"], c["engine_changed_since_baseline"]
+
+    assert check("pangloss 0.8.1\n") == ("0.8.1", False)
+    assert check("pangloss 0.9.0\n") == ("0.9.0", True)
+    assert check("no idea\n") == (None, None)  # unknown, not "unchanged"
+
+
+def test_malformed_fwdata_is_exit_2_not_fail(tmp_path, capsys):
+    f = tmp_path / "p.fwdata"
+    f.write_text("<languageproject><rt>", encoding="utf-8")
+    assert cli.main(["words", "--fwdata", str(f), "--out", str(tmp_path / "w.txt")]) == 2
+    assert "ParseError" in capsys.readouterr().err
+
+
+def test_byte_order_mark_is_not_part_of_the_first_word(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "_run", lambda grammar, words, *_: {w: R(A) for w in words})
+    g, words, gp = tmp_path / "g.fwdata", tmp_path / "w.txt", tmp_path / "gold.tsv"
+    g.write_text("x", encoding="utf-8")
+    words.write_text("a\nb\n", encoding="utf-8-sig")
+    gp.write_text("c\tmust-parse\n", encoding="utf-8-sig")
+    assert gold.load(gp) == [gold.GoldEntry("c", gold.MUST_PARSE)]
+    assert cli.main(["--store", str(tmp_path / "s"), "baseline", "--name", "n", "--grammar", str(g),
+                     "--words", str(words), "--gold", str(gp), "--no-approved"]) == 0
+    assert set(results.load(tmp_path / "s" / "n" / "baseline.json")[0]) == {"a", "b", "c"}

@@ -10,7 +10,8 @@ Typical loop (seconds per run, no model tokens)::
     check    --name sw --gold gold.tsv --grammar edited.fwdata   # an edited copy
 
 Exit code: 0 pass, 1 fail (gold violation; or a lost parse with --strict), 2 error,
-3 review (parses were lost but no gold word: look at `lost`, then fix or `accept`).
+3 review (words lost their parse, or now time out, but no gold word: look at `lost`
+and `newly_indeterminate`, then fix or `accept`).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import shutil
 import sys
 import tempfile
 import uuid
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import List, Optional, Sequence
 
@@ -48,12 +50,19 @@ def _run(grammar: Path, words: Sequence[str], without: Sequence[str], snapshot: 
 
 def _meta(grammar: Path, without: Sequence[str]) -> dict:
     st = grammar.stat()
+    exe = pangloss.locate()
     return {"grammar": str(grammar.resolve()), "grammar_size": st.st_size, "grammar_mtime": st.st_mtime,
-            "without": list(without), "pangloss": pangloss.release()["version"]}
+            "without": list(without), "pangloss": pangloss.version(exe) if exe else None}
 
 
 def _read_words(path: Path) -> List[str]:
-    return [norm(w) for w in path.read_text(encoding="utf-8").splitlines() if w.strip()]
+    return [norm(w) for w in path.read_text(encoding="utf-8-sig").splitlines() if w.strip()]
+
+
+def _print_verdict(verdict: dict) -> None:
+    # A Windows pipe is usually cp1252 and cannot encode most vernacular words; \u escapes always print.
+    utf8 = (sys.stdout.encoding or "").lower().replace("-", "") == "utf8"
+    print(json.dumps(verdict, ensure_ascii=not utf8, indent=1))
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -90,7 +99,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--without", action="append", default=[], metavar="GUIDS",
                    help="comma-separated guids to parse as if deleted (repeatable)")
     p.add_argument("--gold", type=Path)
-    p.add_argument("--strict", action="store_true", help="treat 'review' (lost parses) as a failure")
+    p.add_argument("--strict", action="store_true", help="treat 'review' (lost or newly timed-out parses) as a failure")
     p.add_argument("--allow-drift", action="store_true",
                    help="allow --without when the grammar differs from the baseline's")
     p.add_argument("--max-examples", type=int, default=20)
@@ -100,7 +109,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     try:
         if a.cmd == "fetch":
-            print(pangloss.fetch())
+            print(json.dumps({"pangloss": str(pangloss.fetch())}))
             return 0
         if a.cmd == "words":
             ws = corpus.words(a.fwdata, a.text)
@@ -138,6 +147,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if cmeta.get("baseline_id") != meta.get("baseline_id"):
                 raise ValueError("the baseline was replaced after the last check, so that candidate no longer "
                                  "matches its word list. Run `check` again, then `accept`.")
+            # The candidate also holds words that came only from the gold list; later checks must parse them too.
+            (root / "words.txt").write_text("\n".join(sorted(cand)) + "\n", encoding="utf-8")
             results.save(root / "baseline.json", cand, {**cmeta, "baseline_id": uuid.uuid4().hex})
             print(json.dumps({"accepted": a.name, "words": len(cand)}))
             return 0
@@ -179,13 +190,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         verdict = diff.compare(base, cand, entries, strict=a.strict, max_examples=a.max_examples)
         full = verdict.pop("_full")
         results.save(root / "last-candidate.json", cand, cmeta)
-        verdict["candidate"] = {**cmeta, "grammar_changed_since_baseline": changed}
+        engines = (meta["pangloss"], cmeta["pangloss"])
+        verdict["candidate"] = {**cmeta, "grammar_changed_since_baseline": changed,
+                                "engine_changed_since_baseline": None if None in engines else engines[0] != engines[1]}
         (root / "last-check.json").write_text(
             json.dumps({**verdict, "full": full}, ensure_ascii=False, indent=1), encoding="utf-8")
         verdict["full_report"] = str(root / "last-check.json")
-        print(json.dumps(verdict, ensure_ascii=False, indent=1))
+        _print_verdict(verdict)
         return {"pass": 0, "fail": 1, "review": 3}[verdict["verdict"]]
-    except (pangloss.PanglossError, OSError, ValueError, KeyError) as exc:
+    except (pangloss.PanglossError, ET.ParseError, OSError, ValueError, KeyError) as exc:
         print(json.dumps({"error": f"{type(exc).__name__}: {exc}"}), file=sys.stderr)
         return 2
 

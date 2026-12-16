@@ -8,7 +8,11 @@ HermitCrab engine. It needs no FieldWorks DLLs, pythonnet or MCP session.
 PanGloss is not a Python dependency. It is a single pinned binary
 (`regress/pangloss-release.json`, sha256-verified) that you download only when
 you first want this: `python -m flextoolsmcp.regress fetch`. Set `PANGLOSS_EXE`
-to use your own copy.
+to use your own copy, of any version. A `pangloss` on `PATH` is used only if it
+reports the pinned version, because other tools (SIL.Motif) install their own.
+Baselines and checks record the version that the binary reports (`null` if it
+reports none); `check` shows `engine_changed_since_baseline`, so re-run `baseline`
+after you change engines.
 
 ## Engine fidelity
 
@@ -39,23 +43,33 @@ variants): each step takes about 4 to 9 s, including the snapshot copy.
 
 `check` prints one JSON verdict (counts, capped example lists, and
 `lost_by_morph` / `gained_by_morph`: the morphemes the affected words share,
-which usually names the cause). Full lists go to `<store>/<name>/last-check.json`.
+which usually names the cause). Full lists go to `<store>/<name>/last-check.json`
+(UTF-8). When stdout is not UTF-8, as in most Windows pipes, the printed JSON has
+`\uXXXX` escapes for non-ASCII letters.
 
 ## Verdicts and exit codes
 
 | Verdict | Exit | Meaning |
 |---|---|---|
-| `pass` | 0 | no gold violation, nothing lost |
-| `fail` | 1 | a gold violation (see below); with `--strict`, also any lost parse |
-| `review` | 3 | no gold violation, but some words lost their parse: read `lost` (`lost_unambiguous` counts those that had a single reading, the likelier good parses), then fix the change or `accept` it |
-| error | 2 | PanGloss missing, bad input, drift refusal |
+| `pass` | 0 | no gold violation, and no word that parsed lost its parse or became indeterminate |
+| `fail` | 1 | a gold violation (see below); with `--strict`, also anything that would be a `review` |
+| `review` | 3 | no gold violation, but some words lost their parse, or parsed before and are indeterminate now: read `lost` (`lost_unambiguous` counts those that had a single reading, the likelier good parses) and `newly_indeterminate`, then fix the change or `accept` it |
+| error | 2 | PanGloss missing, bad input (including a malformed `.fwdata`), drift refusal |
 
 Gold violations: a `must-parse` word that stopped parsing, a `must-not-parse`
 word that now parses, a pinned reading that went missing, or a gold word whose
 result is indeterminate (cap or timeout). Gained parses and extra readings
 (`more_ambiguous`) are reported, never failed: they are the over-generation signal.
-Indeterminate words (cap/timeout) are never counted lost or gained; a word PanGloss
-cannot spell in the sound inventory counts as no parse.
+A word that still parses but lost a reading is listed in `lost_readings` with the
+readings it lost. That alone does not change the verdict; pin a reading in gold to guard it.
+
+Indeterminate words (cap/timeout) are never counted lost or gained. If such a word
+parsed in the baseline, it is in `newly_indeterminate` and the verdict is at least
+`review`: the change may have made the grammar too slow. Raise `--word-timeout-ms` to
+tell slow from broken. Do not `accept` timeouts you have not looked at: an accepted
+word has no parse on record, so later checks no longer guard it. A word that was
+already indeterminate in the baseline, or had no parse there, does not change the
+verdict. A word PanGloss cannot spell in the sound inventory counts as no parse.
 
 ## Gold file: what is trusted
 
@@ -84,6 +98,13 @@ Analyses with no morph bundles cannot be pinned and are skipped.
 
 Words are NFD (FieldWorks' storage form) and keep their case.
 
+`words` keeps only letters and combining marks, plus an apostrophe or hyphen between
+them. It splits a word at anything else, including digits, tone letters such as `˥`
+(U+02E5) and the modifier colon `꞉` (U+A789). If the orthography uses those, do not use
+`words`: write the word list yourself, one word per line, and pass it to
+`baseline --words`, which takes each line as it is. `--must-not-parse-text` splits
+texts the same way, so write those gold lines by hand too.
+
 ## MergeMSAs and FieldWorks version
 
 FieldWorks reads `<HC><MergeMSAs>` from the project, defaulting to true when
@@ -105,7 +126,8 @@ Timing observed: HermitCrab 3.9.6 ~39 ms/word; PanGloss ~1 ms/word.
 * `--without` with a grammar that is not the baseline's file, or that changed since
   the baseline, is refused (the verdict would mix that change with the what-if); re-run `baseline` or pass
   `--allow-drift`. A plain `check` of a changed file is the normal flow and just
-  records `grammar_changed_since_baseline`. `accept` cannot adopt a `--without` run, or a
+  records `grammar_changed_since_baseline`. `accept` keeps any words that the check
+  added from its gold list. It cannot adopt a `--without` run, or a
   candidate checked before the baseline was last replaced.
 * Baselines live under `~/.flextoolsmcp/regress/<name>/` (`--store` to move).
 * `--without` takes entry, allomorph, phonological-rule, compound-rule,

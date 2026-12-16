@@ -1,7 +1,7 @@
 # project-access-queue: design
 
 Issue #499. Branch `project-access-queue`. Written 2026-12-15 (cycle 1), revised
-after cycle 1 (D2, D3, D4, D6, question 3) and cycle 2 (D1-D6, #500).
+after cycle 1 (D2, D3, D4, D6, question 3), cycle 2 (D1-D6, #500) and cycle 3 (D2, D4, #500).
 Line numbers are from c74a89a and will drift.
 
 ## Problem
@@ -132,11 +132,13 @@ may last hours. Others get `project_busy` AT ONCE, naming the filing run.
   below.
 
 **Commit log (sharing ON).** While a detached reader is attached, LCM cannot discard
-other processes' changes from the log. When it is full, other processes' saves fail.
+other processes' changes from the log. When it is full, the Master still saves to
+`.fwdata`, but every other process's save fails with an error
+(`SharedXMLBackendProvider.Commit`). Example: FLEx, if it opened after our filing worker.
 The risk grows with the amount changed, not with time, so there is **no time limit and
 no re-open part-way**. The reader checks `LogLength` at word boundaries. At 50% of the
-log it ends the run early, keeps the results so far, says the project changed too much
-and that the run should be started again, and closes. That covers our own large writes,
+log it ends the run early through the normal failed-run path, keeps the results so far,
+says the project changed too much and that the run should be started again, and closes. That covers our own large writes,
 FLEx and other programs alike, and a run still never mixes two grammars. Workers already
 close when no run is open (#223); a detached worker must never be kept open idle.
 run_module reads are bounded by `timeout_seconds` and are not watched.
@@ -147,10 +149,12 @@ says it describes the project as it was at the open. Sharing ON: compare the log
 10 s late or more. Sharing OFF: compare the size and time of `.fwdata` with those noted
 just before the open. A failed read means "unknown", never "unchanged". This matters most for a single word checked during a batch, right after an edit meant to fix it.
 
-**Writing systems.** Closing calls `WritingSystemManager.Save()`. Cycle 2 saw no file
-change, but nobody had edited a writing system while the reader was attached, so
-lex-domain's concern is untested. Test that live first (T085). Add `AcceptChanges()` only
-if it fails.
+**Writing systems and custom fields.** A writing-system edit made by another process while
+a reader is attached survives the reader's close, in both modes (T085, 3 of 3 each), so no
+`AcceptChanges()` is needed. A custom field should survive too, from source: LCM loses one
+only when a process that is not Master adds it, a writer beside a detached reader IS the
+Master, and the reader never commits. T090 tests it live. So our own detached worker is no
+reason to refuse either kind of script. FLEx being open still is.
 
 **What is serialised, and how it is proven**
 
@@ -167,7 +171,7 @@ tests first, then live on Target (ON) and Sena 3 (OFF).
 
 ## D3. Where run_module takes the turn
 
-Before the early access probe (execution.py ~4145), unless
+Before the early access probe (execution.py ~4214), unless
 `needs_lock and not confirmed`. That case always returns
 `confirmation_required`, so it never launches and must not wait. The existing
 `_decision` is then fresh for everything that reads it: the exclusive-access
@@ -175,6 +179,10 @@ gate, `shared_mode`, the backup's `live_peer` and the own-worker step.
 
 - **Writes** release right after `run_script_async` returns, and in the outer
   `finally`.
+- Both the turn and the D4 mutex wait come before the probe and the backup, so before
+  `_runner_may_have_launched = True` (~4509). Every `project_busy` is returned from there,
+  and never carries `writes_committed`, not even as null.
+- The runner opens with `on_disk_project_stem(resolved)`, the same string D4 checks.
 - **Reads** release when the runner signals that it is open and detached, or when it
   exits, whichever is first. The signal is a marker file named in the runner's
   environment. It says whether detach succeeded; if not, D2's fallback applies. The runner cannot release the turn itself: the venv launcher would
@@ -195,9 +203,16 @@ poll, so at most one poller per project. This wait counts as queue time.
   checking until the queue limit, then `project_busy` with reason `lcm_mutex`. A missing
   `.fwdata` beside a `.bak` is reported as such.
   - The section check replaces "no FieldWorks process is running", which missed FLExTools
-    and other hosts. **It must be seen working on a live process (T084) before anything
-    uses it.** A wrong name would read as "nobody attached". If T084 fails, our code never
-    clears this mutex.
+    and other hosts. T084 saw it work on a live process, sharing ON.
+  - **The mutex and section names we check must be built from one string, and it must be the
+    string we pass to `OpenProject`.** LCM builds both names from the name it was opened
+    with. A program that opened `sena 3` therefore has its own mutex AND its own section.
+    It never meets `Sena 3_Mutex`, so clearing that one cannot harm it, and the clear rule
+    stays safe. `.fwdata.lock` ignores case, so a live Master under any spelling still
+    blocks clearing. T090 confirms the mutex half live; if it fails, our code never clears
+    this mutex.
+  - What another spelling does cost: we do not see that program's mutex as busy. Nor does
+    LCM, so nothing waits that would not wait today.
   - Why at all: if the dead process left the metadata unreadable, the next open rebuilds
     it and drops every attached process, whose next save then fails.
   - **Our own detached readers also block clearing, for now.** The section says that
@@ -305,15 +320,35 @@ about 10 s before the kill. Not seen through the real `aclose()` in 3 tries.
 `held_by_other`, so run_module writes are refused while a parse runs. The edits at risk are
 therefore mostly FLEx's. Detached, there is no lock file:
 - run_module writes get in during a parse (FR-061's promise);
-- confirmed filing is no longer refused during a batch. The filing worker re-checks on its
-  own fresh load; T082 must confirm that is enough;
-- a change of active parser during a batch is no longer noticed.
+- confirmed filing is no longer refused during a batch. The filing worker re-checks the
+  grammar on its own fresh load, and (T088) the active parser;
+- a change of active parser during a batch is no longer noticed by the batch itself. The
+  general warning still fires;
+- run_module may add a writing system or a custom field during a batch (see D2);
+- `flextools_health` reports the project as `free` during a batch. It only reads lock files
+  and never deletes one.
+
+**Scope for main after cycle 3.** Added to T080 and T087, all because #500 makes the case
+reachable or because the fault is in the new code itself:
+- T088: the filing worker refuses when the active parser is not HermitCrab. Shown live:
+  with the project switched to XAmple mid-batch, 138 HermitCrab analyses were still filed.
+- T089: "unknown" is never recorded as "unchanged"; clearer warning text.
+- T027: the 50% commit-log guard. Measured: 8-14 KB per word filed, so 5,000 words use
+  10-17% of the log and about 30,000-50,000 during ONE parse run would fill it. That
+  crosses the 10% line set here in cycle 2, and the failure it prevents is another
+  program's save. If it needs more than the existing failed-run path, it waits and the
+  user is told.
+
+Not added: a limit on how often the change check runs (0.6 ms per word), a block on
+writing-system and custom-field scripts, and the remaining P2s. `False` and `None` from the
+change check look the same to a caller once T089 is in, so a skipped detach needs nothing.
 
 **Not covered:** run_module and scan READS killed at their timeout (CP2, T015); a WRITE
-killed while Master; a log filled during one parse (CP3, T027). Today the read worker's own
-timer keeps the log short, so the last is a new, rare risk. T082 measures log bytes per
-edit and per filed word. If a realistic filing run or import would use more than 10% of
-the log, T027 moves into CP1b.
+killed while Master; real FLEx as the other process.
+
+**Test trap found in cycle 3.** The live probe called run_module without loading the API
+index, so the writing-system script was not recognised as a write and passed a gate that
+would have refused it. Every live run_module test must load the index first.
 
 Branch route: built here as commits that touch no queue file and apply cleanly to
 origin/main. If the user agrees they are cherry-picked to main and this branch merges main;

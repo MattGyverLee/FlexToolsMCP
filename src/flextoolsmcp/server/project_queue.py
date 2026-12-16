@@ -1226,6 +1226,40 @@ async def check_mutexes_async(
     )
 
 
+def lcm_mutex_health_snapshot(
+    project: str,
+    *,
+    fwdata_path: Optional[Any] = None,
+    open_name: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Read-only LCM mutex snapshot for flextools_health (#499).
+
+    Never waits and never clears: ``check_mutexes(..., allow_clear=False)`` only.
+    """
+    if not project:
+        return {
+            "open_name": None,
+            "mutexes": [],
+            "project_mutex_may_clear": None,
+            "project_mutex_blockers": None,
+            "project_queue_enabled": queue_enabled(),
+        }
+    resolved = open_name or on_disk_project_stem(project, fwdata_path)
+    pname = resolved + "_Mutex"
+    mutexes = check_mutexes([MACHINE_WS_MUTEX, pname], allow_clear=False)
+    decision = project_mutex_clear_decision(
+        project, fwdata_path=fwdata_path, open_name=resolved
+    )
+    return {
+        "open_name": resolved,
+        "mutexes": mutexes,
+        "project_mutex_may_clear": bool(decision.get("may_clear")),
+        "project_mutex_blockers": list(decision.get("blockers") or []),
+        "project_mutex_attached_pids": decision.get("attached_pids"),
+        "project_queue_enabled": queue_enabled(),
+    }
+
+
 # ---------------------------------------------------------------------------
 # D4: when may an abandoned <Project>_Mutex be cleared?
 # ---------------------------------------------------------------------------

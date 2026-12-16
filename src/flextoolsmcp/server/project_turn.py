@@ -480,6 +480,17 @@ async def acquire_project_turn(
                 project=project,
             ) from exc
         warnings.extend(res.get("warnings") or [])
+        for cleared_name in res.get("cleared") or []:
+            if cleared_name.endswith("_Mutex"):
+                warnings.append(
+                    "Cleared an abandoned project mutex ({}) left by an earlier "
+                    "process before this run (issue #499).".format(cleared_name)
+                )
+            elif cleared_name == pq.MACHINE_WS_MUTEX:
+                warnings.append(
+                    "Cleared an abandoned global writing-system mutex before this "
+                    "run (issue #302)."
+                )
         turn._mutex_reason = res.get("reason")
         turn._total_waited = time.monotonic() - start
         if not turn._mutex_reason and not handle.waited:

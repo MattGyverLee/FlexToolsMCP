@@ -1464,6 +1464,46 @@ def _diagnose_project_open_error(
         # polymorphic / attribute hint paths.
         return None
 
+    # ----- Issue #499: abandoned shared-XML project mutex at startup. -----
+    abandoned_markers = (
+        "AbandonedMutexException",
+        "abandoned mutex",
+        "StartupInternal",
+        "GlobalMutex.Init",
+    )
+    if any(marker.lower() in raw_error.lower() for marker in abandoned_markers):
+        queue_on = project_queue.queue_enabled()
+        hint = (
+            "A previous run was interrupted while opening or closing this shared "
+            "project, leaving LCM's project mutex abandoned. "
+        )
+        if queue_on:
+            hint += (
+                "Run again: this server clears a safe abandoned mutex before "
+                "launch when the project queue is enabled. "
+            )
+        else:
+            hint += (
+                "The project queue is disabled "
+                "(FLEXTOOLSMCP_PROJECT_QUEUE=off), so automatic mutex recovery "
+                "before launch is off; enable the queue or restart after killing "
+                "leftover runner processes. "
+            )
+        hint += (
+            "If the error persists, stop leftover python.exe runner and "
+            "parse-worker processes for this project, then restart the "
+            "FlexTools MCP server. Use flextools_health with verbose=True to "
+            "see LCM mutex state for the session project."
+        )
+        return {
+            "error_code": "abandoned_project_mutex",
+            "message": (
+                f"Project '{project_name}' could not open because a shared-XML "
+                "mutex was abandoned by an earlier process."
+            ),
+            "hint": hint,
+        }
+
     # ----- Issue #27: project locked by another process. ------------------
     # The real LCM class is LcmFileLockedException (NOT LcmCacheLockedException;
     # the latter doesn't exist in LCM 11). flexicon catches it in

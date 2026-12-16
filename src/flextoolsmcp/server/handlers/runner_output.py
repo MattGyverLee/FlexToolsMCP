@@ -303,7 +303,8 @@ def _ro_load_source():
 RUNNER_HELPER_SOURCE = _ro_load_source()
 
 #: Deepest container nesting kept as structure in a normalised payload. The
-#: SDK fails at 98 nested structuredContent levels; 64 leaves 34 spare. Found
+#: SDK fails at 98 nested structuredContent levels on Windows (later on
+#: Linux); 64 leaves 34 spare. Found
 #: by serializing a real CallToolResult the way the installed mcp SDK does
 #: (see tests/test_run_module_output.py::TestDepthCap) with margin for the
 #: JSON-RPC wrapper.

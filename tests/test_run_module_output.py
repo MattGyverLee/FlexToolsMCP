@@ -634,11 +634,16 @@ def _sdk_serialize(payload):
     return dumped
 
 
+#: Deep enough to fail on every platform: the SDK's serializer gives up at
+#: about 98 levels on Windows but allows about 255 on Linux.
+TOO_DEEP_EVERYWHERE = 300
+
+
 class TestDepthCap:
     def test_sdk_really_fails_beyond_the_cap_without_normalising(self):
         _sdk_serialize({"result_data": _nest(90)})
         with pytest.raises(ValueError):
-            _sdk_serialize({"result_data": _nest(98)})
+            _sdk_serialize({"result_data": _nest(TOO_DEEP_EVERYWHERE)})
 
     def test_boundary(self):
         from flextoolsmcp.server.handlers import runner_output as ro
@@ -690,7 +695,7 @@ class TestAdapterBackstop:
         monkeypatch.setattr(_get_srv(), "get_operations_logger",
                             lambda: SimpleNamespace(warning=warnings.append))
         payload = {"status": "ok", "_contract": "tool-responses/1.0", "success": True,
-                   "result_data": _nest(200)}
+                   "result_data": _nest(TOO_DEEP_EVERYWHERE)}
         content = self._content(payload)
         result = _run_adapter("flextools_run_module", content)
         assert result.is_error

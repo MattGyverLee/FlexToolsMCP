@@ -330,7 +330,7 @@ one. Before the close the runner reads LCM's `UndoableActionCount` (after the
 The runner's result is normalised once, before the response text is built, so
 the text body and `structuredContent` stay the same object and a committed
 write stays a success: containers nested deeper than 64 levels become JSON text
-(the mcp SDK refuses 98+ levels), `NaN`/`Infinity` become `null`, and lone
+(the mcp SDK refuses 98 or more on Windows; other systems allow more), `NaN`/`Infinity` become `null`, and lone
 surrogate characters become U+FFFD. When anything changed, one line is appended
 to `warnings`. The runner also accepts `sys.exit()`/`sys.exit(0)` as normal
 completion, reports non-JSON `ref` values as their `repr`, and a marker in the

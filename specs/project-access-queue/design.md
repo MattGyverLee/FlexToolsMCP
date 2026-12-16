@@ -90,7 +90,7 @@ All are public LCM API; FieldWorks itself calls 2 and 3. LCM has read the whole
 project into memory by then, so the read carries on from that snapshot.
 
 - Sharing OFF: `.fwdata.lock` is released, so others can open the project.
-- Sharing ON: the process stops being Master. Step 1 is needed because LCM's
+- Sharing ON: the process stops being Master. Step 2 is needed because LCM's
   idle-save timer runs in read-only processes too, about every 10 s. It calls
   `Commit`, which takes an empty Master slot even with nothing to save
   (`UnitOfWorkService.cs:174-263`, `SharedXMLBackendProvider.cs:419-434`).
@@ -290,8 +290,9 @@ about 10 s before the kill. Not seen through the real `aclose()` in 3 tries.
 - `parse/worker_real_backend.py`: the read worker (parse and measurement) detaches after
   opening, **sharing ON only**, decided from the backend type in use. One helper, reused
   by CP2. The c74a89a docstring is corrected.
-- `parse/worker_loop.py`, `parse/runner.py`: the "project changed" warning above. Without
-  it, a word checked after a fix could silently show the old grammar.
+- The "project changed" warning above, along the path `engine_changed_midjob` already
+  takes (worker_loop, worker_client, runner, record, summary, run_log). Without it, a
+  word checked after a fix could silently show the old grammar. A separate commit.
 - Tests and one CHANGELOG entry.
 - Kill limits (5 s, 60 s) stay. Once detached, a kill loses nothing. The kill was never the
   root cause; being Master was.

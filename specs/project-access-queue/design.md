@@ -1,6 +1,7 @@
 # project-access-queue: design
 
-Issue #499. Branch `project-access-queue`. Written 2026-12-15 (cycle 1).
+Issue #499. Branch `project-access-queue`. Written 2026-12-15 (cycle 1), revised
+after cycle 1: D2, D3, D4, D6, question 3.
 Line numbers are from c74a89a and will drift.
 
 ## Problem
@@ -54,39 +55,79 @@ of any kind fails (docs/SHARED-MODE.md).
   the inner lock for writes.
 - `FLEXTOOLSMCP_PROJECT_QUEUE=off` disables it.
 
-**Crash release.** The server takes the turn and the runner INHERITS the handle
-(`STARTUPINFO.lpAttributeList["handle_list"]`). Prototyped 2026-12-15: with the
-server killed, the turn stayed held until the runner exited, even through the
+**Crash release (writes).** The server takes the turn and the runner INHERITS the
+handle (`STARTUPINFO.lpAttributeList["handle_list"]`). Prototyped 2026-12-15: with
+the server killed, the turn stayed held until the runner exited, even through the
 venv launcher; the waiting ticket vanished at once; an unrelated child did not
-inherit it. So a closed session whose runner is still writing keeps its turn,
-and a dead one never does.
+inherit it. So a closed session whose runner is still writing keeps its turn, and
+a dead one never does. Reads do NOT inherit it (D3).
 
 ## D2. Who holds the turn, and for how long
 
-| Opener | Holder | Sharing ON | Sharing OFF |
-|---|---|---|---|
-| run_module, read or write | server, inherited by runner | whole run | whole run |
-| grammar scan | server, inherited by runner | whole run | whole run |
-| parse worker (try_word, parse_text, control requests) | the worker | open and close only | open to close, in slices |
-| measurement worker | the worker | open and close only | open to close |
-| filing worker | the worker | open and close only | whole job |
-| sandbox / GenerateHCConfig | none | - | - |
+**Rule: a read holds the turn only until its project is open and DETACHED. A write
+holds it for the whole run.** The same in both sharing modes.
 
-- The sandbox generator opens an `LcmCache` on a COPY, so it needs no turn. It
-  still takes the machine-wide mutex.
-- **Sharing ON, open and close only**: workers already coexist with run_module
-  there, and FR-061/SC-020 promises a parse batch does not block an edit. An edit
-  now waits only for the batch's open or close.
-- **Sharing OFF, slices**: today a write is refused while our own batch runs. Now
-  the batch yields. At a word boundary, if another ticket is waiting and the slice
-  is older than max(30 s, 3 x the last open + grammar load), the worker closes the
-  project, gives up the turn and rejoins at the back. It never yields when nobody
-  waits. Each yield is recorded in the run record, with whether the `.fwdata`
-  changed meanwhile. One long word cannot be interrupted.
-- **Filing, sharing OFF**: its one writable open is bound to the run, so it
-  cannot yield and may run for hours. Others get `project_busy` AT ONCE, naming
-  the filing run, instead of waiting out the limit first.
-- Sharing is read once per open and kept for that open.
+**Detach** means, right after a read-only open:
+
+1. `IUndoStackManager.StopSaveTimer()`
+2. `ProjectLockingService.UnlockCurrentProject(cache)`
+
+Both are public LCM API that FieldWorks itself calls. LCM has read the whole
+project into memory by then, so the read carries on from that snapshot.
+
+- Sharing OFF: `.fwdata.lock` is released, so others can open the project.
+- Sharing ON: the process stops being Master. Step 1 is needed because LCM's
+  idle-save timer runs in read-only processes too, about every 10 s. It calls
+  `Commit`, which takes an empty Master slot even with nothing to save
+  (`UnitOfWorkService.cs:174-263`, `SharedXMLBackendProvider.cs:419-434`).
+
+**From source only. The cycle 2 live probe (T008) must pass before anything is built
+on it.** Fallback if it fails: sharing ON, reads hold the turn to open and close;
+sharing OFF, open to close, and a parse batch yields between words (the cycle 1
+design, commit 9378085). If detach fails at run time, the same fallback applies,
+without the yields.
+
+| Opener | Holder | Turn held |
+|---|---|---|
+| run_module write | server, inherited by runner | whole run |
+| run_module read, grammar scan | server, not inherited | until open and detached |
+| parse and measurement workers | the worker | until open and detached |
+| filing worker, sharing ON | the worker | open and close |
+| filing worker, sharing OFF | the worker | whole job |
+| sandbox / GenerateHCConfig | none (works on a copy; still takes the machine-wide mutex) | - |
+
+So a quick read waits only for another process's open, or for a write run. It
+overlaps a long parse in both modes, and the parse never has to yield.
+
+**Filing, sharing OFF**, cannot detach: its writable open is bound to the run and
+may last hours. Others get `project_busy` AT ONCE, naming the filing run.
+
+**Costs**
+- A read is a snapshot. It does not see edits made after it opened, and a batch
+  never changes grammar part-way. Today a shared read picks up foreign edits about
+  every 10 s, from a timer thread, while it is parsing. If `.fwdata` changed during a
+  run, the run record says so.
+- A worker kept open across runs (#235) could serve an old snapshot. It must reopen
+  when `.fwdata` changed since its open, before a new run starts.
+- FLEx can open an unshared project while one of our reads is running. Today it is
+  refused.
+- Overlapping reads each load the whole project: more CPU and memory.
+- Reads wait for a whole write run, not just its open and close. Writes must be
+  serialised with each other anyway, and a read during a write could miss its edits.
+- On shared projects an attached reader pins the commit log (default 400 MB).
+
+**What is serialised, and how it is proven**
+
+| | Sharing ON | Sharing OFF |
+|---|---|---|
+| Opens by different servers | serialised | serialised |
+| Write runs | serialised for the whole run | serialised for the whole run |
+| Read against write run | read waits for the write; a write waits for the read's open | the same |
+| Two read bodies | overlap | overlap |
+
+Proof: two server processes, each step time-stamped. Serialised pairs must not
+overlap and the second result carries `queue`. Overlapping pairs must overlap. Mock
+tests first, then live on Target (ON) and Sena 3 (OFF).
 
 ## D3. Where run_module takes the turn
 
@@ -94,9 +135,16 @@ Before the early access probe (execution.py ~4145), unless
 `needs_lock and not confirmed`. That case always returns
 `confirmation_required`, so it never launches and must not wait. The existing
 `_decision` is then fresh for everything that reads it: the exclusive-access
-gate, `shared_mode`, the backup's `live_peer` and the own-worker step. Release
-right after `run_script_async` returns, and in the outer `finally`.
-`validate_only` never waits; it reports the queue state.
+gate, `shared_mode`, the backup's `live_peer` and the own-worker step.
+
+- **Writes** release right after `run_script_async` returns, and in the outer
+  `finally`.
+- **Reads** release when the runner signals that it is open and detached, or when it
+  exits, whichever is first. The signal is a marker file named in the runner's
+  environment. The runner cannot release the turn itself: the venv launcher would
+  keep an inherited copy open. If the server dies during those seconds the turn
+  frees early; the worst case is one failed read open.
+- `validate_only` never waits; it reports the queue state.
 
 ## D4. The mutexes: a check, not a second queue (question 1)
 
@@ -105,15 +153,24 @@ FLEx and older servers. Instead the turn holder, before launching or opening,
 checks both mutexes (zero-wait, every 500 ms) until free. Only turn holders
 poll, so at most one poller per project. This wait counts as queue time.
 
-- An ABANDONED mutex is cleared on purpose: acquire and release in one call.
-  This covers `<ProjectName>_Mutex`, which nothing clears today. Whether that is
-  safe before a WRITE is open question O1.
+- **Abandoned `<ProjectName>_Mutex` (O1 settled).** Clear it, for reads and writes
+  alike, only when no FieldWorks process is running, any lock holder is dead, and
+  `.fwdata` exists. Otherwise do not open: keep checking until the queue limit, then
+  `project_busy` with reason `lcm_mutex`. A missing `.fwdata` beside a `.bak` is
+  reported as such.
+  - Why reads too: every open may rebuild and save the shared metadata
+    (`SharedXMLBackendProvider.cs:71-118`). With FLEx attached but not Master, that
+    would drop FLEx's peer entry and break its next save.
+- The machine-wide writing-system mutex is still cleared as today (#302).
+- Checking without permission to clear takes ownership of an abandoned mutex for a
+  moment, then Windows marks it abandoned again. Accepted: a waiter gets the same
+  "abandoned" answer it would have got anyway.
 - The check is advisory. Another process can take the mutex between the check
   and the open, and that wait still counts against `timeout_seconds`. With one
-  turn per project this is normally seconds.
-- A read-only RUNNER gets the same 60 s close watchdog c74a89a gave workers. It
-  prints its result before exiting. Write runners never do: their close commits.
-  c74a89a covers parse workers only, not runners and not filing's `final_commit`.
+  opener per project this is normally seconds.
+- **Close watchdog for read runners**: the 60 s limit c74a89a gave workers, but only
+  once the runner has detached. Without that, ending a read could lose other
+  processes' edits (#500). Write runners never get one: their close commits.
 
 ## D5. Waiting, fairness and limits (question 2)
 
@@ -150,12 +207,14 @@ held while waiting for a turn.**
    300 s, `filing_setup` 120 s) or the measurement bound. Otherwise a queued
    measurement would be killed and reported as too slow.
 4. The wait loop keeps answering cancel, shutdown and stdin-closed.
-5. Sharing ON, idle close: try for the turn on each idle tick; new work cancels the
-   close. At shutdown, close without the turn after 2 s.
+5. A detached worker closes WITHOUT the turn, so nothing is added to the 5 s limit in
+   `ParseWorkerClient.aclose`. LCM's own mutexes can still push a close past it; the
+   kill is then safe for data, though it can leave a mutex abandoned.
 6. Filing's last save never depends on a turn: save first, then wait at most 30 s
    for the turn, then close anyway.
 7. Filing's confirmed gate takes a short server-held turn for its probe and backup
-   only. It releases it before the gate re-check, which needs the read worker.
+   only. It releases it before the gate re-check, which needs the read worker. That
+   re-check must use a fresh open, not an old snapshot.
 
 Order for run_module writes: turn outside, `get_project_write_lock` inside.
 
@@ -168,33 +227,38 @@ sessions. Put this in the CHANGELOG.
 
 ## Question 3: can reads run in parallel?
 
-Sharing OFF: no, LCM refuses. Sharing ON: yes once open, but each open reads the
-whole project under `<ProjectName>_Mutex`. Reads are queued for the whole run.
+Yes, once detached, in both modes. Opens are still one at a time.
 
-**D-U1, for the user; does not block cycles 1-2.** On shared projects a long
-read-only run_module now makes other sessions wait, where today they overlap.
-- A (default, as asked): reads queue for the whole run.
-- B: on shared projects, reads hold the turn only to open and close. Needs a
-  signal from the runner when the project is open, and later reads still compete
-  for CPU and memory.
+**D-U1, settled by the user's steer (2026-12-15):** "My hope is that queuing will
+only be important for parser things which can take minutes. Hopefully other requests
+like grabbing data will pass quickly enough that we won't have to worry about
+queuing outside of Flex." Reads therefore do not hold the turn for the whole run.
 
-Recommendation: A. It is what was asked for and fixes the incident. B can be
-added later without changing the contract.
+## #500: edits that a killed read-only worker could lose
 
-## Open questions
+Sharing ON. The mechanism holds in source: a commit by a non-Master reaches only the
+shared log, and the log vanishes with its last handle. One part of the issue is
+wrong. It says a read-only worker writes the log out only at close. The idle-save
+timer should do it about every 10 s, so the exposure should be about the last 10 s
+of other processes' edits, or longer if the timer is starved. T008 measures it.
 
-- **O1**: Is clearing an abandoned `<ProjectName>_Mutex` safe before a write while
-  FLEx is attached? The dead process may have left the commit log half-written.
-  Cycle 1, lex-domain. Until answered: clear for reads, refuse writes with
-  `project_busy`.
-- **O2**: Exact OS name and namespace of `<ProjectName>_Mutex` as `GlobalMutex`
-  creates it. The class is in SIL.Core, not in liblcm. Cycle 1, lex-programmer.
+- Fix: detach. A process that is never Master has nothing of anyone's to lose.
+- Not covered: a WRITE runner killed at `timeout_seconds` while it is Master.
+- If it reproduces, the fix goes to main as its own small change, once the user
+  approves; this branch then picks it up. It does not depend on the queue.
+
+## Settled questions
+
+- **O1**: see D4. lex-domain's "safe for a read" covered only the case with nobody
+  attached.
+- **O2**: the bare name `<.fwdata stem>_Mutex`, session-local, no escaping. A process
+  in another Windows session is not seen.
 
 ## Standing rules this changes
 
 `tests/test_parse_no_edit_blocking.py` (FR-061/SC-020) is amended in the same
-commit as the worker change: sharing ON, a running batch body holds no turn;
-sharing OFF, a waiting edit gets in within one slice plus one word.
+commit as the worker change: in both sharing modes a running batch holds neither
+the turn nor `.fwdata.lock`, so an edit waits only for the batch's open.
 
 ## Not doing
 

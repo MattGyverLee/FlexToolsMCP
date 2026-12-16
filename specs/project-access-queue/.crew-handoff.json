@@ -1,10 +1,16 @@
 {
   "feature": "project-access-queue",
   "status": "in_progress",
-  "last_cycle": 1,
+  "last_cycle": 2,
   "spurts_completed": 0,
-  "tasks_done": [],
-  "next_checkpoint": "CP1 approved",
-  "next_entry": "Cycle 1 dispatched: T001-T004 (lex-programmer) and T005 (lex-domain); synthesize their reports.",
+  "tasks_done": [
+    "T001",
+    "T002",
+    "T003",
+    "T004",
+    "T005"
+  ],
+  "next_checkpoint": "CP1 approved, D2 confirmed or on its fallback",
+  "next_entry": "Cycle 2 planned: T008 live probe, T006 QC, T009 domain, then T007 fixes; synthesize their reports.",
   "updated": "2026-12-15"
 }

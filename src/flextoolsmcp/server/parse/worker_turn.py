@@ -74,12 +74,12 @@ RUN_WAIT = "run"
 _SLICE_SECONDS = 0.05
 
 #: Test hook: the stub worker takes a turn, as this kind of real worker
-#: (`detached`, `attached_shared`, `attached_unshared`). Unset = no turn.
+#: (`detached`, `detached_unshared`, `attached_shared`, `attached_unshared`). Unset = no turn.
 ENV_STUB_TURN = "FLEXTOOLSMCP_STUB_TURN"
 #: Test hook: seconds the stub's open takes (the turn is held meanwhile).
 ENV_STUB_OPEN_SECONDS = "FLEXTOOLSMCP_STUB_OPEN_SECONDS"
 
-STUB_TURN_MODES = ("detached", "attached_shared", "attached_unshared")
+STUB_TURN_MODES = ("detached", "detached_unshared", "attached_shared", "attached_unshared")
 
 
 class TurnWaitEnded(Exception):
@@ -249,6 +249,10 @@ class WorkerTurn:
         self._waited = 0.0
         self._probe: Optional[_Probe] = None
         self._lock = threading.Lock()
+        #: T026: this OPEN's entry in the project's registry of detached
+        #: readers (sharing ON). Made after a successful detach, closed when the
+        #: project is closed: a later attached open must not count as registered.
+        self._reader: Optional[pq.ReaderRegistration] = None
 
     # -- the open ----------------------------------------------------------
 
@@ -275,6 +279,7 @@ class WorkerTurn:
                 self._give_back(handle, probe, "open_failed")
                 raise
             self._after_open(handle, probe, facts)
+            self._register_reader(facts)
             return probe.answered
         except BaseException as exc:
             # The caller must not answer these again (exactly one answer each).
@@ -377,8 +382,31 @@ class WorkerTurn:
             return
         self._give_back(handle, probe, "opened")
 
+    def _register_reader(self, facts: dict) -> None:
+        """Say "attached, holds no lock" in the registry, once per open (T026, D4).
+
+        Only for the outcome "detached" on a SHARED project: sharing OFF has no
+        commit-log section to be clear about. Same project key as the turn
+        (no `fwdata_path`, as `acquire_turn_sync` is called). Never raises.
+        """
+        self._close_reader()
+        if not (facts.get("detached") and facts.get("shared") is True):
+            return
+        registration = pq.register_detached_reader(self.project_name)
+        if registration.warning:
+            _log(registration.warning)
+        with self._lock:
+            self._reader = registration
+
+    def _close_reader(self) -> None:
+        with self._lock:
+            registration, self._reader = self._reader, None
+        if registration is not None:
+            registration.close()
+
     def project_closed(self) -> None:
-        """The backend released its project: give back a turn kept until now."""
+        """The backend released its project: close the reader entry, give back a kept turn."""
+        self._close_reader()
         with self._lock:
             handle, self._kept = self._kept, None
         if handle is not None:

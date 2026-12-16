@@ -918,3 +918,78 @@ def test_a_request_answered_during_the_wait_is_not_answered_again_when_the_open_
     answers = [m for m in sink.messages if m.get("request_id") in ("c1", "c2")]
     assert sorted(m["request_id"] for m in answers) == ["c1", "c2"], answers
     assert next(m for m in answers if m["request_id"] == "c2")["open_failed"] is True
+
+
+# ---------------------------------------------------------------------------
+# T026: a detached worker on a shared project is a registered reader, per OPEN
+# ---------------------------------------------------------------------------
+
+
+def _me_registered(project):
+    return os.getpid() in pq.registered_reader_pids(project)
+
+
+def _worker_with_mode(mode):
+    project = _name("reader")
+    sink = _Sink()
+    backend = _StubBackend(start_closed=True, turn_mode=mode)
+    worker = ParseWorker(project, backend=backend, idle_timeout=600, emit=sink,
+                         turn=WorkerTurn(project, emit=sink))
+    return project, worker
+
+
+def test_a_detached_shared_worker_registers_once_per_open_and_closes_with_the_project():
+    project, worker = _worker_with_mode("detached")
+    assert not _me_registered(project)
+    worker._ensure_project_open()
+    assert _me_registered(project)
+    files = [n for n in os.listdir(pq._queue_dir_checked(project, None)[0]) if n.endswith(".reader")]
+    assert len(files) == 1
+    worker._close_project()
+    assert not _me_registered(project), "closed with the project"
+    worker._ensure_project_open()  # a second open: one entry again, not two
+    files = [n for n in os.listdir(pq._queue_dir_checked(project, None)[0]) if n.endswith(".reader")]
+    assert len(files) == 1
+    worker.release()
+    assert not _me_registered(project)
+
+
+@pytest.mark.parametrize("mode", ["attached_shared", "attached_unshared", "detached_unshared"])
+def test_only_a_detached_worker_on_a_shared_project_registers(mode):
+    project, worker = _worker_with_mode(mode)
+    worker._ensure_project_open()
+    try:
+        assert not _me_registered(project)
+    finally:
+        worker.release()
+
+
+def test_a_worker_that_reopens_attached_is_no_longer_a_registered_reader():
+    project, worker = _worker_with_mode("detached")
+    worker._ensure_project_open()
+    assert _me_registered(project)
+    worker._close_project()
+    worker._backend._turn_mode = "attached_shared"  # the next open could not detach
+    worker._ensure_project_open()
+    try:
+        assert not _me_registered(project), "a leftover entry would let the clear rule trust it"
+    finally:
+        worker.release()
+
+
+def test_a_failed_open_registers_nothing():
+    project = _name("readerfail")
+    sink = _Sink()
+    backend = _StubBackend(start_closed=True, open_error="no such project")
+    worker = ParseWorker(project, backend=backend, idle_timeout=600, emit=sink,
+                         turn=WorkerTurn(project, emit=sink))
+    with pytest.raises(RuntimeError):
+        worker._ensure_project_open()
+    assert not _me_registered(project)
+
+
+def test_run_module_reads_do_not_register():
+    from flextoolsmcp.server import runner_detach
+
+    text = open(runner_detach.__file__, encoding="utf-8").read()
+    assert "register_detached_reader" not in text

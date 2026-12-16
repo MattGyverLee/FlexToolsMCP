@@ -238,8 +238,8 @@ class _StubBackend(_ParseBackend):
         #: Only `worker_main` sets them, from test environment variables.
         self._open_error = open_error
         self._open_seconds = open_seconds
-        #: What `turn_facts()` reports: `detached`, `attached_shared` or
-        #: `attached_unshared` (a stub worker with a turn, under test only).
+        #: What `turn_facts()` reports: `detached`, `detached_unshared`,
+        #: `attached_shared` or `attached_unshared` (a stub worker with a turn, under test only).
         self._turn_mode = turn_mode
         self.open_count = 0
         self.release_count = 0
@@ -257,8 +257,8 @@ class _StubBackend(_ParseBackend):
 
     def turn_facts(self) -> dict[str, Any]:
         return {
-            "detached": self._turn_mode == "detached",
-            "shared": self._turn_mode != "attached_unshared",
+            "detached": self._turn_mode in ("detached", "detached_unshared"),
+            "shared": self._turn_mode not in ("attached_unshared", "detached_unshared"),
         }
 
     def ensure_grammar(self, run_id: str) -> bool:

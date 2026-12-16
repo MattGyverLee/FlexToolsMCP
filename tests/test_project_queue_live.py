@@ -422,15 +422,22 @@ def test_t8_two_stdio_servers_queue_messages_and_progress_never_falls(mode, copi
                         "skip_module_check": True, "timeout_seconds": 240,
                         "write_enabled": True, "confirmed": True, "backup_before_write": False}
                 args.update(extra)
-                res = await sess.call_tool("flextools_run_module", args, progress_callback=on_progress)
-                return json.loads(res.content[0].text)
+                for _attempt in range(2):
+                    res = await sess.call_tool("flextools_run_module", args, progress_callback=on_progress)
+                    body = json.loads(res.content[0].text)
+                    # A fresh real server has discovered nothing: the write gate runs the discovery
+                    # inline and asks for a retry (observed). Nothing was executed by that refusal.
+                    if body.get("error_code") != "api_discovery_required":
+                        break
+                    got[name].clear()
+                return body
 
     async def main():
         a_code = ql.script("A", log, sleep=25, marker=_tag() + "sa", write=True)
-        b_code = ql.script("B", log, sleep=1, marker=mb, write=True)
+        b_code = ql.script("B", log, sleep=22, marker=mb, write=True)  # > one 15 s heartbeat after the queue
         ta = asyncio.create_task(one("A", a_code))
         # B only starts after A's script is running (A holds the turn)
-        while ("A", "script_start") not in ql.stamps(work):
+        while ("A", "script_start") not in ql.stamps(work) and not ta.done():
             await asyncio.sleep(0.5)
         tb = asyncio.create_task(one("B", b_code))
         return await asyncio.gather(ta, tb)
@@ -461,7 +468,7 @@ _cache = project.project
 _lp = _cache.LanguageProject
 _ws = _cache.DefaultAnalWs
 def _b():
-    _lp.Name.set_String(_ws, _T.TsStringUtils.MakeString(%r, _ws))
+    _lp.LexDbOA.Name.set_String(_ws, _T.TsStringUtils.MakeString(%r, _ws))
 try:
     NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, System.Action(_b))
     _st("raw_uow_done")
@@ -471,6 +478,10 @@ except Exception as _e:
 '''
 
 
+# Same change, spelled so that the static "unprotected_writes" gate cannot see the setter.
+RAW_BODY_EVADE = RAW_BODY.replace("_lp.LexDbOA.Name.set_String(_ws,", 'getattr(_lp.LexDbOA.Name, "set" + "_" + "String")(_ws,')
+
+
 def _main_src():
     p = Path("C:/tmp/paq-live-main.path")
     if not p.exists():
@@ -478,12 +489,12 @@ def _main_src():
     return Path(p.read_text().strip()) / "src"
 
 
-def _raw_run(tree, mode, copies, env):
+def _raw_run(tree, mode, copies, env, body=RAW_BODY):
     copy = copies(mode, fresh=True)
     work, qdir, servers = env
     log = work / ("stamps-%s.log" % tree)
     mk = _tag() + tree
-    args = {"code": ql.script(tree, work / "stamps.log", body=RAW_BODY % mk), "project_name": copy,
+    args = {"code": ql.script(tree, work / "stamps.log", body=body % mk), "project_name": copy,
             "write_enabled": False, "timeout_seconds": 240}
     src = _main_src() if tree == "main" else None
     s = ql.Server(work, tree, qdir, args, src=src)
@@ -499,15 +510,17 @@ def _raw_run(tree, mode, copies, env):
             "reached_fwdata": reached, "msg": json.dumps(r)[:400]}
 
 
+@pytest.mark.parametrize("variant", ["plain", "evade_static_gate"])
 @pytest.mark.parametrize("mode", ["on", "off"])
-def test_t10_raw_lcm_unit_of_work_in_a_read_only_run_is_not_worse_than_main(mode, copies, env):
-    main = _raw_run("main", mode, copies, env)
-    branch = _raw_run("branch", mode, copies, env)
-    print("[T10 %s] main=%s" % (mode, json.dumps(main)))
-    print("[T10 %s] branch=%s" % (mode, json.dumps(branch)))
+def test_t10_raw_lcm_unit_of_work_in_a_read_only_run_is_not_worse_than_main(mode, variant, copies, env):
+    body = RAW_BODY if variant == "plain" else RAW_BODY_EVADE
+    main = _raw_run("main", mode, copies, env, body)
+    branch = _raw_run("branch", mode, copies, env, body)
+    print("[T10 %s %s] main=%s" % (mode, variant, json.dumps(main)))
+    print("[T10 %s %s] branch=%s" % (mode, variant, json.dumps(branch)))
     assert not (branch["reached_fwdata"] and not main["reached_fwdata"]), "branch is worse than main"
     if main["refused_by_gate"] and branch["refused_by_gate"]:
-        print("[T10 %s] a gate refused the script on both trees" % mode)
+        print("[T10 %s %s] a gate refused the script on both trees" % (mode, variant))
 
 
 # ---------------------------------------------------------------------------
@@ -554,9 +567,11 @@ def test_t11_mutex_name_uses_the_spelling_passed_to_openproject(mode, copies, en
     assert ra.get("success") is True, ra
     assert before == (False, False)
     assert "open_name='%s'" % copy in st[("A", "mutex_wait_begin")][1]
-    assert seen["stem_Mutex"] is True and seen["caller_spelling_Mutex"] is False
+    assert seen["caller_spelling_Mutex"] is False and seen["caller_spelling_CommitLogMetadata"] is False
     if mode == "on":
-        assert seen["stem_CommitLogMetadata"] is True
+        assert seen["stem_Mutex"] is True and seen["stem_CommitLogMetadata"] is True
+    else:  # sharing OFF: LCM creates neither name (observed); only the open_name passed to the check is asserted
+        print("[T11 off] LCM created no <stem>_Mutex with sharing OFF: %s" % (not seen["stem_Mutex"]))
 
 
 # ---------------------------------------------------------------------------
@@ -604,3 +619,38 @@ def test_t15_close_watchdog_returns_the_result(copies, env):
     assert "marker=detached" in st[("A", "script_start")][1]
     assert ra.get("success") is True, ra
     assert "CloseTimeout" in json.dumps(ra), ra
+
+
+# ---------------------------------------------------------------------------
+# 12. open and close only, read-only, on the real Target and the real Sena 3
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("real", ["Target", "Sena 3"])
+def test_t12_read_only_open_and_close_of_the_real_project(real):
+    import hashlib
+    import subprocess
+    import lcm_writer
+    from make_disposable import projects_dir
+    d = projects_dir() / real
+    fw = d / (real + ".fwdata")
+    if not fw.is_file():
+        _need_live("%s not found" % real)
+    if (d / (real + ".fwdata.lock")).exists():
+        pytest.skip("%s is open in another program (.fwdata.lock exists); not touched" % real)
+    before = (fw.stat().st_size, hashlib.sha1(fw.read_bytes()).hexdigest())
+    done = subprocess.run(
+        [sys.executable, "-c", lcm_writer._RUNNER, real, "0", str(ql.src_dir())],
+        input="out['entries'] = sum(1 for _ in project.LexEntry.GetAll())\n",
+        capture_output=True, text=True, encoding="utf-8", timeout=600, env=ql.child_env(tempfile_dir()))
+    lines = [ln[7:] for ln in done.stdout.splitlines() if ln.startswith("LCMOUT ")]
+    assert lines, done.stderr[-2000:]
+    out = json.loads(lines[-1])
+    print("[T12 %s] %s" % (real, {k: v for k, v in out.items() if k != "traceback"}))
+    assert "error" not in out and "close_error" not in out, out
+    after = (fw.stat().st_size, hashlib.sha1(fw.read_bytes()).hexdigest())
+    print("[T12 %s] .fwdata unchanged by a read-only open/close: %s" % (real, before == after))
+    assert not (d / (real + ".fwdata.lock")).exists()
+
+
+def tempfile_dir():
+    import tempfile
+    return tempfile.mkdtemp(prefix="paq_live_q_")

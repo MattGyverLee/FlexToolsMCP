@@ -87,6 +87,10 @@ DEFAULT_OBJECT_LIMIT = 20
 # is `run_scan_module`'s own default and is generous for a pure-LCM pass.
 SCAN_TIMEOUT_SECONDS = 300
 
+# #499: how long the scan may wait for the project's turn and LCM's mutexes
+# before project_busy. Separate from SCAN_TIMEOUT_SECONDS, which starts at launch.
+SCAN_QUEUE_TIMEOUT_SECONDS = 300
+
 
 # ---------------------------------------------------------------------------
 # Pure assembly seam (tests/test_grammar_health.py drives this directly).
@@ -294,7 +298,17 @@ async def handle_flextools_grammar_health(args: dict) -> List[TextContent]:
         project_name=project_name,
         write_enabled=False,
         timeout_seconds=SCAN_TIMEOUT_SECONDS,
+        queue_timeout_seconds=SCAN_QUEUE_TIMEOUT_SECONDS,
     )
+
+    # #499: the project's turn or an LCM mutex was not free within the limit.
+    _busy = scan_result.get("project_busy")
+    if _busy:
+        _detail = {k: v for k, v in (_busy.get("detail") or {}).items() if k != "error_code"}
+        _detail["queue"] = scan_result.get("queue")
+        _detail["warnings"] = list(scan_result.get("warnings") or []) + list(
+            _detail.get("warnings") or [])
+        return error_response("project_busy", _busy.get("message", "Project busy."), **_detail)
 
     if not scan_result.get("success"):
         return _scan_failure_response(
@@ -355,6 +369,12 @@ async def handle_flextools_grammar_health(args: dict) -> List[TextContent]:
         "next_step": None,
     }
 
+    # #499: only when something to say; a scan that did not wait is unchanged.
+    if scan_result.get("queue") is not None:
+        result["queue"] = scan_result["queue"]
+    if scan_result.get("warnings"):
+        result["warnings"] = list(scan_result["warnings"])
+
     result = build_response_with_context(result)
     return json_response(result)
 
@@ -376,13 +396,15 @@ def _scan_failure_response(
     """
     raw_error = scan_result.get("error") or "The grammar scan did not complete."
     error_type = scan_result.get("error_type") or "ScanFailed"
+    # #499: a scan that waited says so, failures included.
+    waited = {"queue": scan_result["queue"]} if scan_result.get("queue") is not None else {}
 
     diagnosis = diagnose_project_open_error({"error": raw_error}, project_name)
     if diagnosis:
         detail = dict(diagnosis)
         code = detail.pop("error_code")
         message = detail.pop("message", raw_error)
-        return error_response(code, message, **detail)
+        return error_response(code, message, **detail, **waited)
 
     return error_response(
         "runtime_error",
@@ -390,4 +412,5 @@ def _scan_failure_response(
         error_type=error_type,
         stderr=scan_result.get("stderr"),
         exit_code=scan_result.get("returncode"),
+        **waited,
     )

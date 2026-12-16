@@ -53,6 +53,16 @@ except ImportError as first_exc:
 
     except ImportError as second_exc:
         raise second_exc from first_exc
+# Project access queue (#499): the per-project turn, the LCM mutex wait and the
+# detach code embedded in read runners.
+try:
+    from .. import project_queue, project_turn, runner_detach
+except ImportError as first_exc:
+    try:
+        from server import project_queue, project_turn, runner_detach
+
+    except ImportError as second_exc:
+        raise second_exc from first_exc
 # Issue #302: teardown AbandonedMutexException recovery. The same source is
 # embedded into the generated runner scripts, so it is stdlib-only.
 from .teardown_recovery import (
@@ -2413,6 +2423,15 @@ def _exclusive_access_report(
     }, matches
 
 
+def _queue_status_for_report(project_name: str) -> Dict[str, Any]:
+    """`project_queue.queue_status` for a report; never raises, creates nothing."""
+    try:
+        return project_queue.queue_status(project_name)
+    except Exception as exc:  # noqa: BLE001
+        return {"enabled": None, "held": None, "holder": None, "waiting": None,
+                "error": "{}: {}".format(type(exc).__name__, exc)}
+
+
 async def _handle_validate_only(
     *,
     args: dict,
@@ -2572,6 +2591,8 @@ async def _handle_validate_only(
         "checks": checks,
         "writeability": writeability,
         "project_lock": project_lock,
+        # #499: validate_only never waits for the project's turn; it only reports it.
+        "queue_status": _queue_status_for_report(project_name),
         "op_id": op_id,
         "session": session_state.summary(),
     }
@@ -3010,7 +3031,50 @@ async def _release_own_worker_or_refuse(project_name: str, decision, *, op_id: O
     return None, decision
 
 
+def _with_queue_block(response: Any, queue_box: Dict[str, Any]) -> Any:
+    """Add ``queue`` to a run_module response that waited (#499, D5). One place for all returns.
+
+    ``queue_box["queue"]`` is set for a refusal (project_busy); otherwise the
+    turn's own block is used. A response that did not wait is returned as is.
+    """
+    block = queue_box.get("queue")
+    turn = queue_box.get("turn")
+    if block is None and turn is not None:
+        try:
+            block = turn.queue_block()
+        except Exception:  # noqa: BLE001 - never lose the response
+            block = None
+    if block is None:
+        return response
+    try:
+        data = json.loads(response[0].text)
+        if not isinstance(data, dict):
+            return response
+        data["queue"] = block
+        return [TextContent(type="text", text=json.dumps(
+            data, indent=2, ensure_ascii=False, default=str))]
+    except Exception:  # noqa: BLE001
+        return response
+
+
 async def handle_run_module(args: dict) -> list[TextContent]:
+    """Execute code against a FieldWorks project (see `_handle_run_module_impl`).
+
+    Thin wrapper (#499): it owns the one place that stamps the ``queue`` block
+    and the last-resort release of the project's turn, whatever way the run
+    ends (the impl releases it too; releasing twice is safe).
+    """
+    queue_box: Dict[str, Any] = {"turn": None, "queue": None}
+    try:
+        response = await _handle_run_module_impl(args, queue_box)
+    finally:
+        _turn = queue_box.get("turn")
+        if _turn is not None:
+            _turn.release()
+    return _with_queue_block(response, queue_box)
+
+
+async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list[TextContent]:
     """Execute code (snippet or full module) against a FieldWorks project.
 
     Accepts:
@@ -3607,6 +3671,9 @@ def run_module():
     # _ui_injected only when HeadlessLcmUI was passed to OpenProject.
     _script_started = False
     _ui_injected = False
+    # #499: True once a READ runner has detached from its project (then its
+    # close runs under a 60 s watchdog that emits the result before exiting).
+    _rd_detached = False
 
     # Create reporter early: setup steps below (the ui= fallback check) need
     # somewhere visible to report a degraded-but-working state, and the
@@ -3734,6 +3801,29 @@ def run_module():
                 "total_messages": len(report.messages)
             }
             return result
+
+        # #499 (T015): a READ run lets go of its project right after the open
+        # (sharing ON only; otherwise the outcome is "not_shared" and nothing is
+        # touched) and tells the server, which then frees the project's turn.
+        if not WRITE_ENABLED:
+            def _rd_reopen():
+                _p = FLExProject()
+                if _openproject_accepts_ui:
+                    _p.OpenProject(projectName=PROJECT_NAME, writeEnabled=False, undoable=_undoable, ui=_lcm_ui)
+                else:
+                    _p.OpenProject(projectName=PROJECT_NAME, writeEnabled=False, undoable=_undoable)
+                return _p
+
+            project, _rd_detached, _rd_outcome, _rd_error = _rd_detach_after_open(project, _rd_reopen)
+            if _rd_error:
+                result["error"] = "Failed to open project '{}': {}".format(PROJECT_NAME, _rd_error)
+                result["messages"] = report.messages
+                return result
+            if _rd_outcome not in (DETACH_DETACHED, DETACH_NOT_SHARED, DETACH_UNKNOWN_BACKEND):
+                report.Warning(
+                    "The read could not detach from the project ({}); the project stays "
+                    "attached until this run ends. {}".format(_rd_outcome, " ".join(_RD_LOG))
+                )
 
         # FLEx uses '***' as placeholder for empty/unset multilingual string values
         FLEX_EMPTY_PLACEHOLDER = "***"
@@ -4022,7 +4112,11 @@ def run_module():
                 if WRITE_ENABLED:
                     _undo_count = _ro_read_undoable_count(project)
                 _close_started = True
-                project.CloseProject()
+                if _rd_detached:
+                    # Detached read: the close runs under a 60 s watchdog (#499).
+                    _rd_close_with_watchdog(project, result, _ro_emit_result)
+                else:
+                    project.CloseProject()
             except Exception as e:
                 _teardown_tb = traceback.format_exc()
                 _td = classify_teardown_failure(
@@ -4105,6 +4199,13 @@ if __name__ == "__main__":
     _ro_emit_result(result)
 '''
 
+    # #499 (D1): one string, `open_name`, for OpenProject and for LCM's mutex names.
+    # Worked out once, BEFORE the runner script is written. The access probe, the
+    # backup, the session and the write lock keep `project_name`.
+    open_name, _open_name_warning = project_queue.on_disk_project_stem_checked(project_name)
+    if _open_name_warning:
+        warnings.append(_open_name_warning)
+
     # Escape the code for embedding in the script
     escaped_code = repr(code)
 
@@ -4125,13 +4226,18 @@ MODULE_CODE = {code}
 {output_helpers}
 # --- end runner output helpers ---
 
+# --- #499 detach helpers for read runners (runner_detach.py) ---
+{detach_helpers}
+# --- end detach helpers ---
+
 {runner_script}
 '''.format(
-        project_name=repr(project_name),
+        project_name=repr(open_name),
         write_enabled=repr(write_enabled),
         code=escaped_code,
         teardown_helpers=TEARDOWN_HELPER_SOURCE,
         output_helpers=OUTPUT_HELPER_SOURCE,
+        detach_helpers=runner_detach.build_detach_source(),
         runner_script=runner_script
     )
 
@@ -4154,6 +4260,7 @@ MODULE_CODE = {code}
             "op_id": op_id,
         }))
 
+    _turn = None  # #499: this run's turn on the project (released in the outer finally)
     try:
         # Determine if we need the write lock. Issue #93 escalation: this
         # MUST call the same compute_is_mutating_script() that
@@ -4206,6 +4313,39 @@ MODULE_CODE = {code}
         # shares. The refusal itself is still issued below, after the
         # confirmation gate -- the rung order is this handler's, not the
         # ladder's.
+        # #499 (D3): take the project's turn, and wait out LCM's mutexes, BEFORE the
+        # probe (so the verdicts below are fresh), the backup and the launch. An
+        # unconfirmed mutating run always returns confirmation_required: it
+        # executes nothing, so it must not wait. "Write" is write_enabled, not
+        # needs_lock: a write-enabled script that certified read-only can still
+        # commit (#99), so it keeps the turn for the whole run.
+        if not (needs_lock and not args.get("confirmed", False)):
+            try:
+                _turn = await project_turn.acquire_project_turn(
+                    project_name, open_name=open_name, kind="run_module", op_id=op_id,
+                    write=write_enabled,
+                    max_wait=project_turn.resolve_queue_timeout(
+                        args.get("queue_timeout_seconds"), write_enabled),
+                )
+            except project_turn.ProjectBusy as _busy:
+                queue_box["queue"] = project_turn.busy_queue_block(_busy)
+                get_operations_logger().warning(
+                    f"[QUEUE] '{project_name}' project_busy ({_busy.reason}) after "
+                    f"{_busy.detail['waited_seconds']}s (op {op_id}); nothing was executed."
+                )
+                _log_preflight_reject(
+                    op_id, seq, time.monotonic() - t_start, "project_busy",
+                    f"reason={_busy.reason} waited={_busy.detail['waited_seconds']}s",
+                    log_dir_fn=get_log_dir,
+                )
+                # Not _attach_assistance_if_loop (not a fault in the script) and never
+                # writes_committed: nothing was launched or written.
+                return project_turn.busy_response(
+                    _busy, op_id=op_id,
+                    warnings=[_open_name_warning] if _open_name_warning else None)
+            queue_box["turn"] = _turn
+            warnings.extend(_turn.warnings)
+
         _decision = None
         _probe_access = needs_lock or (not write_enabled) or bool(_exclusive_matches)
         if _probe_access:
@@ -4521,22 +4661,28 @@ MODULE_CODE = {code}
                     f"[BACKUP] SKIPPED for '{project_name}': {_backup_result.get('skipped_reason')}"
                 )
 
-        if needs_lock:
-            # Serialize CUD operations on same project to prevent database corruption
-            write_lock = get_project_write_lock(project_name)
-            async with write_lock:
+        # ONE launch per turn (#499): run_script_async releases the turn when it
+        # returns, and a second call in this scope would run a write without it
+        # (project_turn refuses that). Only one of the two branches below runs.
+        with (_turn.launch_scope() if _turn is not None else contextlib.nullcontext()):
+            if needs_lock:
+                # Serialize CUD operations on same project to prevent database corruption
+                write_lock = get_project_write_lock(project_name)
+                async with write_lock:
+                    async with progress_heartbeat("run_module"):
+                        result = await run_script_async(
+                            temp_script_path,
+                            timeout_seconds=timeout_seconds
+                        )
+            else:
+                # No lock needed: read-only or metadata-only operations
                 async with progress_heartbeat("run_module"):
                     result = await run_script_async(
                         temp_script_path,
                         timeout_seconds=timeout_seconds
                     )
-        else:
-            # No lock needed: read-only or metadata-only operations
-            async with progress_heartbeat("run_module"):
-                result = await run_script_async(
-                    temp_script_path,
-                    timeout_seconds=timeout_seconds
-                )
+        if _turn is not None:
+            _turn.release()  # the run is over; writes give the turn up right here
 
         stdout = result["stdout"]
         stderr = result["stderr"]
@@ -5166,6 +5312,10 @@ MODULE_CODE = {code}
         return _response
 
     finally:
+        # #499: every run gives its turn up, whatever way it ended (refusals between
+        # the turn and the launch, project_locked, a cancelled call included).
+        if _turn is not None:
+            _turn.release()
         # Clean up temporary file
         try:
             os.unlink(temp_script_path)
@@ -5309,6 +5459,13 @@ def _maybe_refresh_from_disk(project):
         pass
 
 
+def _rd_emit_scan_result(r):
+    """The result block, as __main__ prints it (used by the close watchdog too)."""
+    print("===FLEXTOOLS_RESULT_JSON===")
+    print(json.dumps(r, indent=2, ensure_ascii=False))
+    sys.stdout.flush()
+
+
 def run_scan():
     result = {
         "success": False,
@@ -5320,6 +5477,7 @@ def run_scan():
     }
     project = None
     report = SimpleReporter()
+    _rd_detached = False  # #499: a detached scan closes under a 60 s watchdog
 
     try:
         from flexicon import FLExInitialize, FLExCleanup, FLExProject
@@ -5393,6 +5551,29 @@ def run_scan():
             result["messages"] = report.messages
             return result
 
+        # #499 (T015): a scan is a read. Detach right after the open (sharing ON
+        # only), tell the server, and close under the watchdog once detached.
+        def _rd_reopen():
+            _p = FLExProject()
+            if _openproject_accepts_ui:
+                _p.OpenProject(projectName=PROJECT_NAME, writeEnabled=False, undoable=False, ui=_lcm_ui)
+            else:
+                _p.OpenProject(projectName=PROJECT_NAME, writeEnabled=False, undoable=False)
+            return _p
+
+        if not WRITE_ENABLED:
+            project, _rd_detached, _rd_outcome, _rd_error = _rd_detach_after_open(project, _rd_reopen)
+            if _rd_error:
+                result["error"] = "Failed to open project '{}': {}".format(PROJECT_NAME, _rd_error)
+                result["error_type"] = "ProjectOpenError"
+                result["messages"] = report.messages
+                return result
+            if _rd_outcome not in (DETACH_DETACHED, DETACH_NOT_SHARED, DETACH_UNKNOWN_BACKEND):
+                report.Warning(
+                    "The scan could not detach from the project ({}); the project stays "
+                    "attached until the scan ends. {}".format(_rd_outcome, " ".join(_RD_LOG))
+                )
+
         try:
             scan_mod = importlib.import_module(MODULE_IMPORT_PATH)
         except Exception as e:
@@ -5426,7 +5607,10 @@ def run_scan():
         if project is not None:
             try:
                 _maybe_refresh_from_disk(project)
-                project.CloseProject()
+                if _rd_detached:
+                    _rd_close_with_watchdog(project, result, _rd_emit_scan_result)
+                else:
+                    project.CloseProject()
             except Exception as e:
                 # Issue #302: classify, release the owned WS mutex, retry once.
                 _td = classify_teardown_failure(e, traceback.format_exc(), write_enabled=WRITE_ENABLED)
@@ -5466,8 +5650,9 @@ if __name__ == "__main__":
     print(json.dumps(_result, indent=2, ensure_ascii=False))
 '''
 
-    # Issue #302: teardown recovery helpers, embedded verbatim.
-    return header + "\n" + TEARDOWN_HELPER_SOURCE + "\n" + body
+    # Issue #302: teardown recovery helpers, embedded verbatim; #499: the detach code.
+    return (header + "\n" + TEARDOWN_HELPER_SOURCE + "\n"
+            + runner_detach.build_detach_source() + "\n" + body)
 
 
 async def run_scan_module(
@@ -5476,6 +5661,7 @@ async def run_scan_module(
     project_name: str,
     write_enabled: bool = False,
     timeout_seconds: int = 300,
+    queue_timeout_seconds: Optional[float] = None,
 ) -> Dict[str, Any]:
     """T030 seam: run a first-party scan module against a named FLEx project
     in a subprocess, and return its findings.
@@ -5506,6 +5692,15 @@ async def run_scan_module(
             CP1 scans are READ_ONLY_SAFE and should always pass False; the
             flag exists so this seam is not CP1-specific.
         timeout_seconds: forwarded to `run_script_async`.
+        queue_timeout_seconds: how long to wait for the project's turn and
+            LCM's mutexes first (#499); None = 300 s for a read, 0 = do not
+            wait. Not counted in `timeout_seconds`.
+
+    #499: the scan is a read. It takes the project's turn, which it gives up
+    once its runner has opened and detached. At the queue limit the dict has
+    `error_type` "ProjectBusy" and `project_busy` (message + detail, never
+    `writes_committed`); a scan that waited carries `queue`; `warnings` holds
+    the spelling and queue warnings.
 
     Returns:
         A dict that ALWAYS distinguishes "the scan never ran" from "the scan
@@ -5533,10 +5728,13 @@ async def run_scan_module(
             function's own raised exception type name.
           - `returncode`, `stderr`, `messages`: diagnostic passthrough.
     """
+    # #499: one string, open_name, for OpenProject and LCM's mutex names (D1).
+    open_name, _open_name_warning = project_queue.on_disk_project_stem_checked(project_name)
+    scan_warnings: List[str] = [_open_name_warning] if _open_name_warning else []
     script_text = _build_scan_script(
         module_import_path=module_import_path,
         function_name=function_name,
-        project_name=project_name,
+        project_name=open_name,
         write_enabled=write_enabled,
     )
 
@@ -5555,17 +5753,50 @@ async def run_scan_module(
             "error_type": type(e).__name__,
         }
 
+    _scan_turn = None
     try:
+        try:
+            _scan_turn = await project_turn.acquire_project_turn(
+                project_name, open_name=open_name, kind="grammar_scan",
+                op_id="scan-{}".format(int(time.time() * 1000)), write=bool(write_enabled),
+                max_wait=project_turn.resolve_queue_timeout(
+                    queue_timeout_seconds, bool(write_enabled)),
+            )
+        except project_turn.ProjectBusy as _busy:
+            return {
+                "ran": False, "success": False, "findings": None,
+                "error": _busy.message, "error_type": "ProjectBusy",
+                "project_busy": {"message": _busy.message, "detail": _busy.detail},
+                "queue": project_turn.busy_queue_block(_busy),
+                "warnings": scan_warnings,
+            }
+        scan_warnings.extend(_scan_turn.warnings)
         # Issue #369 Phase 3: same heartbeat wrapper as run_module -- the
         # scan is the identical opaque-subprocess await shape.
-        async with progress_heartbeat("grammar scan"):
-            proc_result = await run_script_async(temp_script_path, timeout_seconds=timeout_seconds)
+        with _scan_turn.launch_scope():
+            async with progress_heartbeat("grammar scan"):
+                proc_result = await run_script_async(temp_script_path, timeout_seconds=timeout_seconds)
     finally:
+        if _scan_turn is not None:
+            _scan_turn.release()
         try:
             os.unlink(temp_script_path)
         except Exception:
             pass
 
+    out = _scan_result_from_output(proc_result, function_name, timeout_seconds)
+    if scan_warnings:
+        out["warnings"] = scan_warnings
+    _queue_block = _scan_turn.queue_block() if _scan_turn is not None else None
+    if _queue_block is not None:
+        out["queue"] = _queue_block
+    return out
+
+
+def _scan_result_from_output(
+    proc_result: Dict[str, Any], function_name: str, timeout_seconds: int
+) -> Dict[str, Any]:
+    """The scan's result dict from the finished runner's output (the part after the launch)."""
     stdout = proc_result["stdout"]
     stderr = proc_result["stderr"]
 

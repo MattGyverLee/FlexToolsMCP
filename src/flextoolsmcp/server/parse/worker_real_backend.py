@@ -17,6 +17,7 @@ import threading
 import time
 from typing import Any, Optional
 
+from . import lcm_storer
 from .lcm_storer import SHARED_STORER_NAME, storer_type_name
 from .project_change import project_changed_since_open, stat_fwdata
 from .worker_analysis import (
@@ -445,6 +446,16 @@ class _RealBackend(_ParseBackend):
         return project_changed_since_open(
             cache, self._backend_kind, self._project_name, self._fwdata_before_open
         )
+
+    def commit_log_filling(self) -> bool:
+        """T027: a detached reader on a shared project, and the commit log is
+        past `lcm_storer.COMMIT_LOG_LIMIT`. False when unreadable or not applicable."""
+        if not (self._detached and self._backend_kind == SHARED_STORER_NAME):
+            return False
+        try:
+            return lcm_storer.commit_log_filling(self._project.project)
+        except Exception:  # noqa: BLE001
+            return False
 
     def _close_project(self) -> None:
         """Close the open project under the hung-close watchdog. Never raises."""

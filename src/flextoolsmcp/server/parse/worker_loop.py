@@ -43,6 +43,21 @@ from .worker_sandbox_backend import (
 # ---------------------------------------------------------------------------
 
 
+class CommitLogFilling(Exception):
+    """T027: a detached reader's shared commit log is filling (reported as runtime_error)."""
+
+    error_code = "runtime_error"
+
+    def __init__(self) -> None:
+        message = (
+            "Too much changed in the project while this run was going. Results so "
+            "far are kept. Wait a minute and start the run again."
+        )
+        super().__init__(message)
+        self.detail = {"error_code": "runtime_error", "error_type": "CommitLogFilling",
+                       "message": message}
+
+
 class ParseWorker:
     """One worker, one project, at most one held grammar at a time.
 
@@ -653,6 +668,12 @@ class ParseWorker:
         # drops the run's listener when the run ends. A warning sent after
         # the result of a one-word run would be lost.
         self._observe_project_change(word.run_id)
+
+        # T027: on EVERY word, apart from the early returns above. Not parsed;
+        # coded so the server ends the run (an uncoded error is one bad word).
+        if self._backend.commit_log_filling():
+            self._report_exception(CommitLogFilling(), meta.get("request_id"), word.run_id)
+            return
 
         try:
             load_started = self._before_parse(word, meta)

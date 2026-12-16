@@ -203,6 +203,17 @@ def _reset_parse_runner_between_tests():
     parse_handler.set_runner(None)
 
 
+@pytest.fixture(autouse=True)
+def _restore_kernel_api_index_after_test():
+    """#481: many fixtures call ``set_api_index()``; restore the prior index
+    after every test so module-shuffled runs do not poison canonical_intents."""
+    from flextoolsmcp.server import kernel
+
+    prev_index = kernel.get_api_index()
+    yield
+    kernel.api_index = prev_index
+
+
 @pytest.fixture
 def reset_session_state():
     """Reset session state for tests that need a clean state.

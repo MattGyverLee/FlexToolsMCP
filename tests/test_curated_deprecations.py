@@ -428,12 +428,20 @@ def real_index():
 @pytest.fixture
 def api_session(real_index):
     from flextoolsmcp.server.handlers import api as api_handlers
+    from flextoolsmcp.server.handlers import execution as execution_mod
+
+    prev_index = kernel.get_api_index()
     kernel.set_api_index(real_index)
     kernel.session_state.configure(session_id="test-deprecations", api_mode="all")
     previous = api_handlers.session_state.api_mode
     api_handlers.session_state.api_mode = "all"
-    yield real_index
-    api_handlers.session_state.api_mode = previous
+    try:
+        yield real_index
+    finally:
+        api_handlers.session_state.api_mode = previous
+        kernel.api_index = prev_index
+        kernel.reset_session()
+        execution_mod.session_state = kernel.session_state
 
 
 class TestRendering:

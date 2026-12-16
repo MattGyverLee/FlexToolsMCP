@@ -466,10 +466,18 @@ def api_index():
 @pytest.fixture()
 def discovery_session(api_index, tmp_path, monkeypatch):
     from flextoolsmcp.server import kernel
+    from flextoolsmcp.server.handlers import execution as execution_mod
 
+    prev_index = kernel.get_api_index()
     kernel.set_api_index(api_index)
     kernel.session_state.configure(session_id="test-sp1-2", api_mode="flexicon")
     monkeypatch.setenv("FLEXTOOLSMCP_RECIPE_DIR", str(tmp_path / "empty-recipes"))
+    try:
+        yield
+    finally:
+        kernel.api_index = prev_index
+        kernel.reset_session()
+        execution_mod.session_state = kernel.session_state
 
 
 def test_t3d_worked_examples_in_search_are_labelled_as_data(discovery_session):

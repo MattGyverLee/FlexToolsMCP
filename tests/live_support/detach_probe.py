@@ -1639,9 +1639,16 @@ class Live2:
     async def run_module(self, code, intent, skip_api_check=False):
         from flextoolsmcp.server.handlers import execution
         assert ensure_index() > 0   # index loaded and asserted before EVERY run_module call
-        return self._j(await execution.handle_run_module({
-            "project_name": self.name, "write_enabled": True, "confirmed": True,
-            "skip_api_check": skip_api_check, "code": code, "user_intent": intent}))
+        args = {"project_name": self.name, "write_enabled": True, "confirmed": True,
+                "skip_api_check": skip_api_check, "code": code, "user_intent": intent}
+        self.first_response_code = None
+        rm = self._j(await execution.handle_run_module(dict(args)))
+        if rm.get("error_code") == "api_discovery_required" and not skip_api_check:
+            # the documented flow: the gate ran the discovery, "resubmit: the same code now passes"
+            self.first_response_code = "api_discovery_required"
+            assert ensure_index() > 0
+            rm = self._j(await execution.handle_run_module(dict(args)))
+        return rm
 
     async def parse_text(self, **a):
         return self._j(await self.ph.handle_flextools_parse_text(dict(a)))
@@ -2465,6 +2472,7 @@ async def t3_core(undetached: bool):
             await L.until_words(started["run_id"], 1)
             res["lock_during_batch"] = project_files(L.name)["lock"].exists()
             rm = await L.run_module(_T3_WS.format(tag=wstag), "cycle4 WS ensure during a batch")
+            res["first_response_code"] = L.first_response_code
             res["run_module"] = {k: str(v)[:300] for k, v in rm.items()
                                  if k in ("status", "error_code", "message", "error", "hint", "detail", "reason", "holder")}
             res["run_module_keys"] = sorted(rm)[:15]

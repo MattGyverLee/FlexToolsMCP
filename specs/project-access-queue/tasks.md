@@ -89,14 +89,15 @@ reviewed, and T097 is seen live. CP3 does not wait for that.**
 
 ## CP3. Parse workers (cycle 6)
 
-- [ ] T101 Merge 9b10ee5 here so that a later merge of main is conflict-free (design, #500).
-  Must change no file
+- [x] T101 Merge 9b10ee5 here so that a later merge of main is conflict-free (design, #500).
+  Changed no file
 
 - [ ] T020 `ready` before open; open failures answered per request (D6.1, D6.2)
 - [ ] T021 Worker takes the turn until detached; `turn` messages; timeouts and the
   measurement bound exclude queued time; wait loop stays responsive (D6.3, D6.4)
 - [ ] T022 Run stage `queued`, with the `stalled` notice (D1, D5)
-- [ ] T100 A restricted word is parsed on the open that resolved it (D2)
+- [ ] T100 A restricted word is parsed on the open that resolved it (D2). By reading, main has the
+  same fault with a gap of milliseconds; the queue makes it minutes
 - [ ] T023 Parse workers detach with sharing OFF too; runners never do (D2). Reopen a stale
   snapshot before a new run
 - [ ] T028 #500 follow-ups (no longer wait for main): log once per worker when the commit-log

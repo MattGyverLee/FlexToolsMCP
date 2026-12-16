@@ -3051,8 +3051,7 @@ def _with_queue_block(response: Any, queue_box: Dict[str, Any]) -> Any:
         if not isinstance(data, dict):
             return response
         data["queue"] = block
-        return [TextContent(type="text", text=json.dumps(
-            data, indent=2, ensure_ascii=False, default=str))]
+        return json_response(data)
     except Exception:  # noqa: BLE001
         return response
 
@@ -5242,6 +5241,32 @@ MODULE_CODE = {code}
             error_code="TimeoutExpired",
             code_size_bytes=_code_size_bytes,
         )
+
+    except project_turn.TurnReleasedError as e:
+        # T098: raised by launch_scope() BEFORE run_script_async: no runner was
+        # started, so nothing ran and nothing was written (no writes_committed,
+        # no "may have been saved").
+        err_msg = (
+            "Nothing was launched and nothing was written: this request had already "
+            "given up its place in line for the project before the script could "
+            "start. Run it again."
+        )
+        _log_operation_failure(
+            op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,
+            error=err_msg, error_type="TurnReleasedError", traceback_text=str(e),
+        log_dir_fn=get_log_dir,
+            assistance_error_code="TurnReleasedError",
+            assistance_code_size_bytes=_code_size_bytes,
+        )
+        return json_response(_finalize_run_module_response({
+            "success": False,
+            "error": err_msg,
+            "error_type": "TurnReleasedError",
+            "detail": str(e),
+            "retryable": True,
+            "warnings": warnings,
+            "op_id": op_id,
+        }))
 
     except Exception as e:
         import traceback as _tb

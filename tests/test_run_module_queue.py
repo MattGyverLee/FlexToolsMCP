@@ -1205,3 +1205,46 @@ def test_grammar_health_hands_the_change_to_the_caller(qenv, tmp_path, monkeypat
         gh.handle_flextools_grammar_health({"project_name": project}))[0].text)
     assert data["project_changed_since_open"] is True
     assert any("read at 14:32:05" in w for w in data["warnings"])
+
+
+# ---------------------------------------------------------------------------
+# T098: an honest TurnReleasedError, one serialiser, a complete embedded block
+# ---------------------------------------------------------------------------
+
+def test_turn_released_error_says_nothing_was_launched_or_written(
+        qenv, monkeypatch, tmp_path, project):
+    runner = setup(monkeypatch, tmp_path, project)
+
+    def refuse(self):
+        raise pt.TurnReleasedError("this write's turn was already released")
+
+    monkeypatch.setattr(pt.ProjectTurn, "launch_options", refuse)
+    payload = call(args_for(project, WRITE, write=True))
+    text = json.dumps(payload).lower()
+    assert payload["success"] is False and runner.calls == 0
+    assert "nothing was launched and nothing was written" in payload["error"].lower()
+    assert "may have been" not in text and "writes_committed" not in payload
+    assert payload["error_type"] == "TurnReleasedError"
+
+
+def test_with_queue_block_uses_the_json_response_serialiser():
+    import re
+    src = Path(execution_mod.__file__).read_text(encoding="utf-8")
+    body = src.split("def _with_queue_block", 1)[1].split("\nasync def ", 1)[0]
+    assert "json_response(data)" in body and "json.dumps" not in body
+    assert re.search(r"ensure_ascii", body) is None
+
+
+def test_the_embedded_block_defines_every_name_it_relies_on(monkeypatch, tmp_path):
+    ns = {}
+    exec(compile(runner_detach.build_detach_source(), "blk", "exec"), {} if False else ns)
+    for name in runner_detach._WORKER_FUNCTIONS + runner_detach._STORER_COMMIT_STATE_NAMES:
+        assert name in ns, name
+    for name in ("_rd_detach_after_open", "_rd_close_with_watchdog", "_rd_note_project_change",
+                 "write_opened_marker", "storer_type_name", "_get_storer"):
+        assert name in ns, name
+    # a detach on a fake SHARED cache detaches; a sharing-OFF cache is "not_shared"
+    ns2, _calls, _marker = detach_ns(monkeypatch, tmp_path)
+    assert ns2["detach_from_shared_project"](fake_cache(), lambda m: None) == "detached"
+    assert ns2["detach_from_shared_project"](
+        fake_cache("XMLBackendProvider"), lambda m: None) == "not_shared"

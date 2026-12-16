@@ -12,7 +12,8 @@ Usage::
     turn = await acquire_project_turn(
         project, open_name=open_name, kind="run_module", op_id=op_id,
         write=write_enabled, max_wait=resolve_queue_timeout(arg, write_enabled))
-    # raises ProjectBusy at the limit: error_response("project_busy", e.message, **e.detail)
+    # raises ProjectBusy at the limit: return busy_response(e) (error_response with the
+    # detail minus its duplicate error_code key)
     try:
         warnings.extend(turn.warnings)
         with turn.launch_scope():
@@ -134,11 +135,15 @@ def _next_steps(reason: str, holder: Optional[Dict[str, Any]]) -> List[str]:
     ]
 
 
+class TurnReleasedError(RuntimeError):
+    """A write tried to launch after its turn was released (P2-1, cycle 5)."""
+
+
 class ProjectBusy(Exception):
     """The turn or an LCM mutex was not free within the limit (``project_busy``).
 
     ``message`` and ``detail`` are ready for
-    ``error_response("project_busy", exc.message, **exc.detail)``; ``detail``
+    :func:`busy_response`; ``detail``
     validates against ``ProjectBusyDetail`` (it never carries
     ``writes_committed``).
     """
@@ -157,17 +162,17 @@ class ProjectBusy(Exception):
         if reason == pq.REASON_LCM_MUTEX:
             self.message = (
                 "Project '{}' is in use by another program (LCM mutex {} is {}) after {:.0f}s. "
-                "Nothing was executed."
+                "Nothing was executed and nothing was written."
             ).format(project, mutex or "?", mutex_state or "busy", waited_seconds)
         elif reason == "queue_error":
             self.message = (
                 "Project '{}': the access queue failed ({}), so it is unknown whether another "
-                "request holds the project. Nothing was executed."
+                "request holds the project. Nothing was executed and nothing was written."
             ).format(project, error or "unknown error")
         else:
             self.message = (
                 "Project '{}' is in use by another request{} after {:.0f}s "
-                "({} ahead in line). Nothing was executed."
+                "({} ahead in line). Nothing was executed and nothing was written."
             ).format(project, who, waited_seconds, ahead)
         steps = _next_steps(reason, holder)
         self.detail: Dict[str, Any] = {
@@ -188,6 +193,32 @@ class ProjectBusy(Exception):
         super().__init__(self.message)
 
 
+def busy_response(exc: "ProjectBusy", *, op_id: Optional[str] = None,
+                  warnings: Optional[List[str]] = None, **extra: Any) -> Any:
+    """The ``project_busy`` error response for ``exc``.
+
+    ``exc.detail`` repeats ``error_code``, which ``error_response`` rejects as a
+    duplicate, so it is dropped here. Never carries ``writes_committed``.
+    ``warnings`` are put in front of the detail's own. ``extra`` keys are added
+    (``queue`` among them).
+    """
+    from ..response_utils import error_response
+
+    detail = {k: v for k, v in exc.detail.items() if k != "error_code"}
+    detail["warnings"] = list(warnings or []) + list(detail.get("warnings") or [])
+    detail.update(extra)
+    if op_id is not None:
+        detail["op_id"] = op_id
+    return error_response("project_busy", exc.message, **detail)
+
+
+def busy_queue_block(exc: "ProjectBusy") -> Dict[str, Any]:
+    """The ``queue`` block for a refusal: the time it waited before giving up."""
+    d = exc.detail
+    return {"waited_seconds": d["waited_seconds"], "ahead_at_start": d["ahead"],
+            "reason": d["reason"]}
+
+
 # ---------------------------------------------------------------------------
 # The turn for one run
 # ---------------------------------------------------------------------------
@@ -206,6 +237,9 @@ class ProjectTurn:
         self._mutex_reason = mutex_reason
         self._total_waited = total_waited
         self._marker_path: Optional[str] = None
+        #: True once a real turn was held: a write launching after it was released
+        #: (a second run_script_async in one scope) must fail, not run without it.
+        self._had_turn = handle is not None and handle.held
         if handle is not None and handle.held and not write:
             self._marker_path = os.path.join(
                 tempfile.gettempdir(), "flextoolsmcp-opened-{}.marker".format(handle.token))
@@ -251,7 +285,16 @@ class ProjectTurn:
             self.handle.update_holder(runner_pid=pid)
 
     def launch_options(self) -> LaunchOptions:
-        """Options for ``run_script_async``: a write inherits the turn; a read gets a marker."""
+        """Options for ``run_script_async``: a write inherits the turn; a read gets a marker.
+
+        Raises :class:`TurnReleasedError` for a write whose turn was already
+        released (``run_script_async`` releases after every call, so a second
+        launch in the same scope would otherwise run a write with no turn).
+        """
+        if self.write and self._had_turn and not self.held:
+            raise TurnReleasedError(
+                "this write's turn was already released; refusing to launch it "
+                "again without the turn (one launch per turn)")
         if not self.held:
             return LaunchOptions()  # nothing to hand over or watch
         return LaunchOptions(

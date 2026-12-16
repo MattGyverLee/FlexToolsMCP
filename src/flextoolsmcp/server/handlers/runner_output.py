@@ -449,6 +449,10 @@ def apply_write_status(payload, write_enabled, status, next_steps_key="next_step
     """
     if not write_enabled or not isinstance(payload, dict):
         return payload
+    # project_busy (#499): nothing was launched or written, so it must never
+    # carry writes_committed, not even as null.
+    if payload.get("error_code") == "project_busy":
+        return payload
     if "writes_committed" not in payload:
         payload["writes_committed"] = status
     value = payload["writes_committed"]

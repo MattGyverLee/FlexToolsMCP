@@ -551,3 +551,483 @@ def test_mutex_check_several_names_in_one_call(qenv, kids, tmp_path):
     assert [r["name"] for r in res] == [missing, abandoned]
     assert asyncio.run(pq.check_mutexes_async([missing]))[0]["state"] == "missing"
     stop(owner)
+
+
+# ---------------------------------------------------------------------------
+# Cycle 2 review fixes (in-process: share 0 conflicts between handles of one
+# process too, so a handle taken here is a real holder)
+# ---------------------------------------------------------------------------
+
+import threading
+
+
+def test_p1_1_probe_collisions_do_not_read_as_busy(qenv, project):
+    """A probe loop must not make a FREE turn look held (max_wait=0, 200 times)."""
+    turn = pq.project_queue_dir(project) / "turn.lock"
+    pq.acquire_turn_sync(project, max_wait=0).release()  # creates dir + file
+    stop_probe = threading.Event()
+
+    def probe():
+        while not stop_probe.is_set():
+            h = pq._native_open_turn(turn)
+            if h is not None:
+                pq._native_close(h)
+
+    t = threading.Thread(target=probe, daemon=True)
+    t.start()
+    timeouts = 0
+    spurious_wait = 0
+    try:
+        for _ in range(200):
+            try:
+                h = pq.acquire_turn_sync(project, max_wait=0)
+            except pq.QueueTimeout:
+                timeouts += 1
+                continue
+            if h.waited:
+                spurious_wait += 1
+            h.release()
+    finally:
+        stop_probe.set()
+        t.join(5)
+    assert timeouts == 0
+    assert spurious_wait == 0
+
+
+def test_p1_1_status_is_not_held_under_probe_collisions(qenv, project):
+    pq.acquire_turn_sync(project, max_wait=0).release()
+    turn = pq.project_queue_dir(project) / "turn.lock"
+    stop_probe = threading.Event()
+
+    def probe():
+        while not stop_probe.is_set():
+            h = pq._native_open_turn(turn)
+            if h is not None:
+                pq._native_close(h)
+
+    t = threading.Thread(target=probe, daemon=True)
+    t.start()
+    try:
+        held = sum(1 for _ in range(300) if pq.queue_status(project)["held"])
+    finally:
+        stop_probe.set()
+        t.join(5)
+    assert held == 0
+
+
+def test_p1_2_failure_mid_wait_never_bypasses(qenv, project, monkeypatch):
+    with pq.acquire_turn_sync(project, max_wait=0) as holder:
+        assert holder.held
+        real = pq._native_list_tickets
+        calls = {"n": 0}
+
+        def flaky(qdir):
+            calls["n"] += 1
+            if calls["n"] >= 3:
+                raise OSError("antivirus has the directory")
+            return real(qdir)
+
+        monkeypatch.setattr(pq, "_native_list_tickets", flaky)
+        with pytest.raises(pq.QueueError):
+            pq.acquire_turn_sync(project, max_wait=BOUND)
+        assert holder.held
+
+
+def test_p1_2_one_transient_failure_is_retried(qenv, project, monkeypatch):
+    holder = pq.acquire_turn_sync(project, max_wait=0)
+    real = pq._native_list_tickets
+    calls = {"n": 0}
+
+    def flaky(qdir):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise OSError("one-off")
+        return real(qdir)
+
+    monkeypatch.setattr(pq, "_native_list_tickets", flaky)
+    threading.Timer(1.0, holder.release).start()
+    h = pq.acquire_turn_sync(project, max_wait=BOUND)
+    try:
+        assert h.held and h.degraded is False
+    finally:
+        h.release()
+
+
+def test_p1_2_setup_failure_still_falls_through(tmp_path, project, monkeypatch):
+    # Before a ticket exists there is nothing to protect: bypass (existing test
+    # covers the warning text); here only that no QueueError is raised.
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x")
+    monkeypatch.setenv("FLEXTOOLSMCP_QUEUE_DIR", str(blocker / "sub"))
+    assert pq.acquire_turn_sync(project, max_wait=0).degraded is True
+
+
+def test_p1_3_stale_holder_record_is_not_ours(qenv, project):
+    h1 = pq.acquire_turn_sync(project, max_wait=0)
+    assert h1.write_holder("run_module", op_id="old")
+    h1.release()
+    holder_file = pq.project_queue_dir(project) / "holder.json"
+    assert holder_file.exists()
+    # A reader has the old record open (no share-delete): unlink fails for a while.
+    fh = open(holder_file, "r", encoding="utf-8")
+    threading.Timer(0.3, fh.close).start()
+    h2 = pq.acquire_turn_sync(project, max_wait=0)
+    try:
+        rec = pq._read_holder(pq.project_queue_dir(project))
+        assert rec is None or rec.get("token") == h2.token
+        assert rec is None or rec.get("op_id") != "old"
+    finally:
+        h2.release()
+
+
+def test_p1_3_timeout_names_no_holder_unless_busy_was_sustained(qenv, project):
+    # Stale record on disk, turn free: a probe-collision-style timeout must not
+    # attach it. (Free turn + max_wait=0 acquires, so force the path directly.)
+    h1 = pq.acquire_turn_sync(project, max_wait=0)
+    h1.write_holder("run_module", op_id="old")
+    h1.release()
+    assert pq.queue_status(project)["held"] is False
+    assert pq.queue_status(project)["holder"] is None
+    holder = pq.acquire_turn_sync(project, max_wait=0)
+    with pytest.raises(pq.QueueTimeout) as ei:
+        pq.acquire_turn_sync(project, max_wait=0)
+    assert ei.value.detail["holder"] is None or (
+        ei.value.detail["holder"].get("token") == holder.token
+    )
+    holder.release()
+
+
+def test_p2_4_clock_going_backwards_keeps_fifo(qenv, project, monkeypatch):
+    qdir = pq.project_queue_dir(project)
+    qdir.mkdir(parents=True, exist_ok=True)
+    n1, h1 = pq._native_make_ticket(qdir)
+    monkeypatch.setattr(pq.time, "time_ns", lambda: 5)
+    n2, h2 = pq._native_make_ticket(qdir)
+    try:
+        assert pq._native_list_tickets(qdir) == [n1, n2]
+    finally:
+        pq._native_drop_ticket(qdir, n1, h1)
+        pq._native_drop_ticket(qdir, n2, h2)
+
+
+def test_p2_5_missing_own_ticket_does_not_become_head(qenv, project, monkeypatch):
+    monkeypatch.setenv("FLEXTOOLSMCP_QUEUE_FROZEN_HEAD_SECONDS", "60")
+    qdir = pq.project_queue_dir(project)
+    qdir.mkdir(parents=True, exist_ok=True)
+    a_name, a_handle = pq._native_make_ticket(qdir)  # live head, never tries
+    real = pq._native_list_tickets
+    calls = {"n": 0}
+
+    def hiding(d):
+        calls["n"] += 1
+        out_ = real(d)
+        return [n for n in out_ if n == a_name] if calls["n"] == 1 else out_
+
+    monkeypatch.setattr(pq, "_native_list_tickets", hiding)
+    try:
+        with pytest.raises(pq.QueueTimeout):  # must not jump ticket A
+            pq.acquire_turn_sync(project, max_wait=1.0)
+    finally:
+        pq._native_drop_ticket(qdir, a_name, a_handle)
+
+
+def test_p2_6_position_change_restarts_the_frozen_clock(qenv, project, monkeypatch):
+    monkeypatch.setenv("FLEXTOOLSMCP_QUEUE_FROZEN_HEAD_SECONDS", "1.5")
+    qdir = pq.project_queue_dir(project)
+    qdir.mkdir(parents=True, exist_ok=True)
+    a = pq._native_make_ticket(qdir)
+    x = pq._native_make_ticket(qdir)
+    box = {}
+
+    def waiter():
+        box["h"] = pq.acquire_turn_sync(project, max_wait=BOUND)
+
+    t = threading.Thread(target=waiter, daemon=True)
+    t.start()
+    try:
+        time.sleep(1.8)  # W (ahead 2) has seen a free turn for longer than 1.5 s
+        pq._native_drop_ticket(qdir, a[0], a[1])  # W is promoted to ahead == 1
+        time.sleep(0.8)
+        assert "h" not in box  # the old clock must not let it skip X at once
+        t.join(BOUND)
+        assert box["h"].held
+    finally:
+        pq._native_drop_ticket(qdir, x[0], x[1])
+        if "h" in box:
+            box["h"].release()
+
+
+def test_p2_7_inheritance_only_inside_the_context(qenv, project):
+    h = pq.acquire_turn_sync(project, max_wait=0)
+    sleeper = [sys.executable, "-c", "import time; time.sleep(60)"]
+    pids = []
+    try:
+        with h.inherit_for_spawn() as kw:
+            assert "startupinfo" in kw
+            assert os.get_handle_inheritable(h._native) is True
+        assert os.get_handle_inheritable(h._native) is False
+        # release() from another thread waits for the spawn block to end.
+        done = []
+        with h.inherit_for_spawn():
+            t = threading.Thread(target=lambda: done.append(h.release()))
+            t.start()
+            time.sleep(0.3)
+            assert done == [] and h.held
+        t.join(10)
+        assert done == [True]
+        # An unrelated inherit-all child started AFTER the block keeps nothing.
+        h2 = pq.acquire_turn_sync(project, max_wait=0)
+        p = subprocess.Popen(sleeper, close_fds=False)
+        pids.append(p.pid)
+        h2.release()
+        assert pq.queue_status(project)["held"] is False
+    finally:
+        for pid in pids:
+            _kill_tree(pid)
+
+
+def test_p2_7_window_hazard_is_what_the_context_closes(qenv, project):
+    """Documents the hazard: an inherit-all child spawned INSIDE the window keeps the turn."""
+    h = pq.acquire_turn_sync(project, max_wait=0)
+    pids = []
+    try:
+        with h.inherit_for_spawn():
+            p = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(60)"], close_fds=False
+            )
+            pids.append(p.pid)
+        h.release()
+        assert pq.queue_status(project)["held"] is True  # kept by the stray child
+    finally:
+        for pid in pids:
+            _kill_tree(pid)
+
+
+def test_p2_8_undeliverable_handle_is_released_explicitly(qenv, project, monkeypatch):
+    made = []
+    orig_init = pq.TurnHandle.__init__
+
+    def spy(self, *a, **k):
+        orig_init(self, *a, **k)
+        made.append(self)
+
+    monkeypatch.setattr(pq.TurnHandle, "__init__", spy)
+    holder = pq.acquire_turn_sync(project, max_wait=0)
+    loop = asyncio.new_event_loop()
+    task = loop.create_task(pq.acquire_turn(project, max_wait=BOUND))
+    loop.run_until_complete(asyncio.sleep(0.4))
+    loop.close()  # the awaiting side is gone
+    holder.release()
+    wait_until(lambda: len(made) >= 2, "waiter thread took the turn")
+    waiter_handle = made[-1]
+    wait_until(lambda: not waiter_handle.held, "undeliverable handle released", timeout=30)
+    assert task is not None
+
+
+def test_p2_9_holder_identity_keys_are_reserved(qenv, project):
+    h = pq.acquire_turn_sync(project, max_wait=0)
+    try:
+        assert h.write_holder("run_module", token="evil", server_pid=1, note="ok")
+        rec = pq._read_holder(pq.project_queue_dir(project))
+        assert rec["token"] == h.token and rec["server_pid"] == os.getpid()
+        assert rec["note"] == "ok"
+        assert h.update_holder(token="evil2", server_pid=2, runner_pid=7)
+        rec = pq._read_holder(pq.project_queue_dir(project))
+        assert rec["token"] == h.token and rec["server_pid"] == os.getpid()
+        assert rec["runner_pid"] == 7
+    finally:
+        h.release()
+
+
+def test_update_holder_and_status_held_versus_free(qenv, project):
+    assert pq.queue_status(project)["held"] is False
+    h = pq.acquire_turn_sync(project, max_wait=0)
+    h.write_holder("run_module")
+    st = pq.queue_status(project)
+    assert st["held"] is True and st["holder"]["token"] == h.token
+    h.release()
+    assert pq.queue_status(project)["held"] is False
+
+
+# ---------------------------------------------------------------------------
+# D4: clear decision and LCM mutex wait (fake checks, made-up names)
+# ---------------------------------------------------------------------------
+
+def _decide(tmp_path, project, *, section=False, lock="none", make_fwdata=True, bak=False):
+    d = tmp_path / "proj"
+    d.mkdir(exist_ok=True)
+    fw = d / (project + ".fwdata")
+    if make_fwdata:
+        fw.write_text("x")
+    if bak:
+        (d / (project + ".fwdata.bak")).write_text("x")
+    return pq.project_mutex_clear_decision(
+        project, fwdata_path=fw,
+        section_check=lambda name: section,
+        lock_holder_state=lambda p: lock,
+    )
+
+
+def test_clear_decision_allows_when_all_three_hold(tmp_path):
+    for lock in ("none", "dead"):
+        r = _decide(tmp_path, "Alpha", lock=lock)
+        assert r["may_clear"] is True and r["blockers"] == []
+    assert r["commit_log_section"] == "Alpha_CommitLogMetadata"
+
+
+def test_clear_decision_blockers(tmp_path):
+    assert _decide(tmp_path, "A1", section=True)["blockers"] == [pq.BLOCKER_SECTION_PRESENT]
+    assert _decide(tmp_path, "A2", section=None)["blockers"] == [pq.BLOCKER_SECTION_UNKNOWN]
+    assert _decide(tmp_path, "A3", lock="alive")["blockers"] == [pq.BLOCKER_LOCK_HOLDER_ALIVE]
+    assert _decide(tmp_path, "A4", lock="unknown")["blockers"] == [pq.BLOCKER_LOCK_HOLDER_UNKNOWN]
+    r = _decide(tmp_path, "A5", make_fwdata=False)
+    assert r["blockers"] == [pq.BLOCKER_FWDATA_MISSING] and not r["fwdata_missing_with_bak"]
+    r = _decide(tmp_path, "A6", make_fwdata=False, bak=True)
+    assert r["blockers"] == [pq.BLOCKER_FWDATA_MISSING_BAK] and r["fwdata_missing_with_bak"]
+
+
+def test_clear_decision_failing_checks_block(tmp_path):
+    def boom(_):
+        raise RuntimeError("x")
+    fw = tmp_path / "B.fwdata"
+    fw.write_text("x")
+    r = pq.project_mutex_clear_decision(
+        "B", fwdata_path=fw, section_check=boom, lock_holder_state=boom
+    )
+    assert r["may_clear"] is False
+    assert set(r["blockers"]) == {pq.BLOCKER_SECTION_UNKNOWN, pq.BLOCKER_LOCK_HOLDER_UNKNOWN}
+
+
+def test_real_section_check_sees_a_made_up_section(qenv):
+    name = "paq_test_section_{}".format(uuid.uuid4().hex[:10])
+    assert pq._section_present(name) is False
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileMappingW.restype = ctypes.c_void_p
+    k.CreateFileMappingW.argtypes = [
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong,
+        ctypes.c_ulong, ctypes.c_wchar_p,
+    ]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k.CreateFileMappingW(ctypes.c_void_p(-1), None, 0x04, 0, 4096, name)
+    assert h
+    try:
+        assert pq._section_present(name) is True
+    finally:
+        k.CloseHandle(h)
+    assert pq._section_present(name) is False
+
+
+class FakeMutexes:
+    """Scripted mutex_checker: per name, a list of states consumed per call."""
+
+    def __init__(self, script):
+        self.script = {k: list(v) for k, v in script.items()}
+        self.calls = []
+
+    def __call__(self, names, allow_clear=False):
+        out_ = []
+        for n in names:
+            self.calls.append((n, allow_clear))
+            seq = self.script.get(n, ["free"])
+            st = seq.pop(0) if len(seq) > 1 else seq[0]
+            if st == "abandoned" and allow_clear:
+                st = "abandoned_cleared"
+            out_.append({"name": n, "state": st, "cleared": st == "abandoned_cleared",
+                         "left_abandoned": None, "detail": "boom" if st == "error" else None})
+        return out_
+
+
+def _wait(project, fake, **kw):
+    kw.setdefault("poll_interval", 0.02)
+    kw.setdefault("project_mutex", "PM")
+    kw.setdefault("machine_mutex", "MM")
+    return pq.wait_for_lcm_mutexes_sync(project, mutex_checker=fake, **kw)
+
+
+def test_lcm_wait_returns_when_both_free_after_busy():
+    fake = FakeMutexes({"PM": ["busy", "busy", "free"], "MM": ["busy", "free"]})
+    r = _wait("P", fake, max_wait=10)
+    assert r["warnings"] == [] and r["waited_seconds"] > 0
+    assert any(n == "PM" for n, _ in fake.calls)
+
+
+def test_lcm_wait_timeout_reason_lcm_mutex():
+    fake = FakeMutexes({"PM": ["busy"]})
+    with pytest.raises(pq.QueueTimeout) as ei:
+        _wait("P", fake, max_wait=0.2)
+    d = ei.value.detail
+    assert d["reason"] == "lcm_mutex" and d["mutex"] == "PM" and d["state"] == "busy"
+    with pytest.raises(pq.QueueTimeout):
+        _wait("P", FakeMutexes({"MM": ["busy"]}), max_wait=0)
+
+
+def test_lcm_wait_machine_mutex_is_cleared_when_abandoned():
+    fake = FakeMutexes({"MM": ["abandoned"]})
+    r = _wait("P", fake, max_wait=5)
+    assert r["cleared"] == ["MM"] and ("MM", True) in fake.calls
+
+
+def test_lcm_wait_project_mutex_cleared_only_under_the_rule(tmp_path):
+    fw = tmp_path / "P.fwdata"
+    fw.write_text("x")
+    ok = FakeMutexes({"PM": ["abandoned"]})
+    r = _wait("P", ok, max_wait=5, fwdata_path=fw,
+              section_check=lambda n: False, lock_holder_state=lambda p: "dead")
+    assert r["cleared"] == ["PM"] and ("PM", True) in ok.calls
+    no = FakeMutexes({"PM": ["abandoned"]})
+    with pytest.raises(pq.QueueTimeout) as ei:
+        _wait("P", no, max_wait=0.3, fwdata_path=fw,
+              section_check=lambda n: True, lock_holder_state=lambda p: "dead")
+    assert ei.value.detail["blockers"] == [pq.BLOCKER_SECTION_PRESENT]
+    assert ("PM", True) not in no.calls
+
+
+def test_lcm_wait_check_failure_continues_with_warning():
+    r = _wait("P", FakeMutexes({"PM": ["error"]}), max_wait=5)
+    assert len(r["warnings"]) == 1 and "PM" in r["warnings"][0]
+
+    def raising(names, allow_clear=False):
+        raise RuntimeError("no checker")
+    r = _wait("P", raising, max_wait=5)
+    assert r["warnings"] and "continuing" in r["warnings"][0]
+
+
+def test_lcm_wait_cancel_and_progress():
+    fake = FakeMutexes({"PM": ["busy"]})
+    ev = threading.Event()
+    seen = []
+    threading.Timer(0.3, ev.set).start()
+    with pytest.raises(pq.QueueCancelled):
+        _wait("P", fake, cancel_event=ev, on_wait=seen.append)
+    assert seen and seen[0]["reason"] == "lcm_mutex" and seen[0]["event"] == "queued"
+
+
+def test_lcm_wait_async_and_cancel():
+    async def go():
+        r = await pq.wait_for_lcm_mutexes(
+            "P", mutex_checker=FakeMutexes({"PM": ["busy", "free"]}),
+            poll_interval=0.02, project_mutex="PM", machine_mutex="MM", max_wait=10,
+        )
+        assert r["waited_seconds"] > 0
+        task = asyncio.ensure_future(pq.wait_for_lcm_mutexes(
+            "P", mutex_checker=FakeMutexes({"PM": ["busy"]}),
+            poll_interval=0.02, project_mutex="PM", machine_mutex="MM",
+        ))
+        await asyncio.sleep(0.2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        with pytest.raises(pq.QueueTimeout):
+            await pq.wait_for_lcm_mutexes(
+                "P", mutex_checker=FakeMutexes({"PM": ["busy"]}),
+                poll_interval=0.02, project_mutex="PM", machine_mutex="MM", max_wait=0.1,
+            )
+    asyncio.run(go())
+
+
+def test_lcm_wait_with_real_made_up_mutex_names(qenv, kids, tmp_path):
+    missing_p, missing_m = _mutex_name(), _mutex_name()
+    r = pq.wait_for_lcm_mutexes_sync(
+        "P", project_mutex=missing_p, machine_mutex=missing_m, max_wait=0, poll_interval=0.02
+    )
+    assert r["warnings"] == [] and r["cleared"] == []

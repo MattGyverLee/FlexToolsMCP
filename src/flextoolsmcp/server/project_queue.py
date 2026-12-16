@@ -22,23 +22,32 @@ Public API
     ``event``, ``waited_seconds``, ``ahead``, ``holder``).
     Raises :class:`QueueTimeout` (``.detail``: holder, waited_seconds, ahead,
     reason, max_wait_seconds). Async cancellation drops the ticket.
-    If the queue itself fails, or ``FLEXTOOLSMCP_PROJECT_QUEUE=off``, the
-    returned handle has ``held=False`` and ``degraded=True`` (with
-    ``warning``): the caller proceeds without the queue.
+    If the queue cannot even be set up (before a ticket exists), or
+    ``FLEXTOOLSMCP_PROJECT_QUEUE=off``, the returned handle has ``held=False``
+    and ``degraded=True`` (with ``warning``): the caller proceeds without the
+    queue. Once queued, a persistent failure raises :class:`QueueError`
+    instead (cycle 2 P1.2: never open a project while another process may
+    hold the turn).
 ``TurnHandle``: ``release()`` (idempotent), ``write_holder()``,
-    ``inheritable_handle()``, ``spawn_kwargs()``, ``others_waiting()``.
+    ``inherit_for_spawn()``, ``others_waiting()``.
 ``queue_status(project)``: read-only ``{held, holder, waiting, ...}``.
 ``others_waiting(project)``.
 ``check_mutexes(names, allow_clear=False)``: zero-wait named-mutex check.
+``project_mutex_clear_decision(project, ...)``: the D4 rule for clearing an
+    abandoned ``<Project>_Mutex``.
+``wait_for_lcm_mutexes_sync(project, ...)`` / ``await wait_for_lcm_mutexes(...)``:
+    the turn holder's 500 ms poll of the project and machine-wide mutexes.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import inspect
 import json
 import os
+import random
 import secrets
 import sys
 import threading
@@ -60,6 +69,20 @@ POLL_INTERVAL = 0.1
 PROGRESS_INTERVAL = 5.0
 
 REASON_PROJECT_TURN = "project_turn"
+REASON_LCM_MUTEX = "lcm_mutex"
+
+#: Machine-wide SIL writing-system repository mutex (see teardown_recovery.py).
+MACHINE_WS_MUTEX = "C:_ProgramData_SIL_WritingSystemRepository_3"
+#: Poll cadence of the LCM mutex wait (design D4).
+LCM_POLL_INTERVAL = 0.5
+
+#: A sharing violation on turn.lock may be another waiter's momentary probe:
+#: retry this many times (10-20 ms apart) before calling the turn busy.
+_SHARING_RETRIES = 3
+#: Consecutive transient failures tolerated while queued before QueueError.
+_MAX_TRANSIENT_FAILURES = 5
+#: Busy readings in a row that count as a sustained (real) holder.
+_SUSTAINED_BUSY_READS = 2
 
 _TURN_FILE = "turn.lock"
 _HOLDER_FILE = "holder.json"
@@ -95,8 +118,17 @@ class QueueCancelled(Exception):
     """A synchronous wait was cancelled through its ``cancel_event``."""
 
 
-class _QueueFailure(Exception):
-    """Internal: the queue machinery failed; the caller falls through."""
+class QueueError(Exception):
+    """The queue machinery failed AFTER this process queued.
+
+    The caller must not open the project as if it had the turn (another
+    process may hold it). Failures before a ticket exists are different: they
+    return a degraded pass-through handle instead.
+    """
+
+
+class _TicketMissing(Exception):
+    """Internal: our own ticket is not in the directory listing."""
 
 
 # ---------------------------------------------------------------------------
@@ -151,6 +183,27 @@ def _frozen_head_seconds() -> float:
 # ---------------------------------------------------------------------------
 # Native layer
 # ---------------------------------------------------------------------------
+
+def _new_ticket_name(qdir: Path) -> str:
+    """``<20-digit-prefix>-<pid>-<rand>.ticket``; sorted names give FIFO.
+
+    The prefix is max(time_ns, highest listed prefix + 1) so a clock that goes
+    backwards cannot let a newcomer jump the queue (cycle 2 P2.4).
+    """
+    prefix = time.time_ns()
+    try:
+        for n in os.listdir(qdir):
+            if n.endswith(_TICKET_SUFFIX):
+                try:
+                    prefix = max(prefix, int(n.split("-", 1)[0]) + 1)
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return "{:020d}-{}-{}{}".format(
+        prefix, os.getpid(), secrets.token_hex(3), _TICKET_SUFFIX
+    )
+
 
 if _IS_WIN:
     import ctypes
@@ -217,9 +270,7 @@ if _IS_WIN:
 
     def _native_make_ticket(qdir: Path):
         for _ in range(8):
-            name = "{:020d}-{}-{}{}".format(
-                time.time_ns(), os.getpid(), secrets.token_hex(3), _TICKET_SUFFIX
-            )
+            name = _new_ticket_name(qdir)
             h, err = _create_file(
                 qdir / name,
                 _GENERIC_READ | _GENERIC_WRITE | _DELETE,
@@ -259,9 +310,7 @@ else:  # POSIX: smoke tests only
         return fd
 
     def _native_make_ticket(qdir: Path):
-        name = "{:020d}-{}-{}{}".format(
-            time.time_ns(), os.getpid(), secrets.token_hex(3), _TICKET_SUFFIX
-        )
+        name = _new_ticket_name(qdir)
         fd = os.open(str(qdir / name), os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return name, fd
@@ -336,6 +385,47 @@ def _write_holder_atomic(qdir: Path, record: Dict[str, Any]) -> bool:
             pass
 
 
+_RESERVED_HOLDER_KEYS = ("token", "server_pid")
+
+
+def _clear_stale_holder(qdir: Path, handle: "TurnHandle") -> None:
+    """Make sure the previous holder's record cannot be read as ours.
+
+    Unlink (retrying briefly: a reader may have the file open). If that
+    fails, overwrite with a placeholder carrying this handle's token, so a
+    reader never mistakes the old record for the new holder (cycle 2 P1.3).
+    """
+    for attempt in range(5):
+        try:
+            os.unlink(qdir / _HOLDER_FILE)
+            return
+        except FileNotFoundError:
+            return
+        except OSError:
+            time.sleep(0.02 * (attempt + 1))
+    _write_holder_atomic(qdir, {
+        "server_pid": os.getpid(), "runner_pid": None, "kind": "unknown",
+        "op_id": None, "started_epoch": time.time(), "token": handle.token,
+        "placeholder": True,
+    })
+
+
+def _try_open_turn(path: Path, create: bool = True):
+    """Open turn.lock; None only for a SUSTAINED sharing violation.
+
+    Other waiters (and queue_status) open turn.lock with share 0 for a
+    moment, so a single violation may be a collision, not a holder (cycle 2
+    P1.1).
+    """
+    for i in range(_SHARING_RETRIES + 1):
+        h = _native_open_turn(path, create)
+        if h is not None:
+            return h
+        if i < _SHARING_RETRIES:
+            time.sleep(random.uniform(0.010, 0.020))
+    return None
+
+
 # ---------------------------------------------------------------------------
 # TurnHandle
 # ---------------------------------------------------------------------------
@@ -358,7 +448,7 @@ class TurnHandle:
         self.project = project
         self.queue_dir = qdir
         self._native = native_handle
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._released = native_handle is None
         self.token = secrets.token_hex(8)
         self.waited_seconds = waited_seconds
@@ -402,7 +492,9 @@ class TurnHandle:
             "started_epoch": time.time(),
             "token": self.token,
         }
-        record.update(extra)
+        for key, value in extra.items():
+            if key not in _RESERVED_HOLDER_KEYS:  # never overwrite identity
+                record[key] = value
         return _write_holder_atomic(self.queue_dir, record)
 
     def update_holder(self, **fields: Any) -> bool:
@@ -412,37 +504,73 @@ class TurnHandle:
         current = _read_holder(self.queue_dir)
         if not current or current.get("token") != self.token:
             return False
-        current.update(fields)
+        for key, value in fields.items():
+            if key not in _RESERVED_HOLDER_KEYS:
+                current[key] = value
         return _write_holder_atomic(self.queue_dir, current)
 
-    def inheritable_handle(self) -> Optional[int]:
-        """Mark the turn handle inheritable and return it (None if not held).
+    def _set_inheritable_locked(self, value: bool) -> None:
+        if _IS_WIN:
+            os.set_handle_inheritable(self._native, value)
+        else:
+            os.set_inheritable(self._native, value)
 
-        Windows: pass it to a child via ``spawn_kwargs()``. POSIX: the fd, to be
-        passed in ``pass_fds``.
-        """
-        with self._lock:
-            if self._released or self._native is None:
-                return None
-            if _IS_WIN:
-                os.set_handle_inheritable(self._native, True)
-            else:
-                os.set_inheritable(self._native, True)
-            return self._native
-
-    def spawn_kwargs(self) -> Dict[str, Any]:
-        """Keyword arguments for ``subprocess.Popen`` / ``asyncio.create_subprocess_exec``.
-
-        Only the listed child inherits the turn. Empty when nothing is held.
-        """
-        h = self.inheritable_handle()
-        if h is None:
-            return {}
+    def _spawn_kwargs_locked(self) -> Dict[str, Any]:
+        h = self._native
         if _IS_WIN:
             import subprocess
             si = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [h]})
             return {"startupinfo": si}
         return {"pass_fds": (h,), "close_fds": True}
+
+    @contextlib.contextmanager
+    def inherit_for_spawn(self):
+        """Context manager: the turn handle is inheritable ONLY inside it.
+
+        ``with h.inherit_for_spawn() as kwargs: subprocess.Popen(cmd, **kwargs)``
+        ``kwargs`` is empty when nothing is held. The handle lock is held for
+        the whole block, so ``release()`` from another thread waits until the
+        spawn returns (a closed, reused handle number can never be passed),
+        and inheritance ends in a ``finally``. Keep the block to the spawn
+        itself: a different inherit-all child started inside it would also
+        keep the turn (cycle 2 P2.7).
+        """
+        with self._lock:
+            if self._released or self._native is None:
+                yield {}
+                return
+            self._set_inheritable_locked(True)
+            try:
+                yield self._spawn_kwargs_locked()
+            finally:
+                if self._native is not None:
+                    try:
+                        self._set_inheritable_locked(False)
+                    except OSError:
+                        pass
+
+    def inheritable_handle(self) -> Optional[int]:
+        """Mark the turn handle inheritable and return it (None if not held).
+
+        Process-wide until :meth:`end_inheritance`; prefer
+        :meth:`inherit_for_spawn`.
+        """
+        with self._lock:
+            if self._released or self._native is None:
+                return None
+            self._set_inheritable_locked(True)
+            return self._native
+
+    def spawn_kwargs(self) -> Dict[str, Any]:
+        """Popen kwargs that pass the turn to one child. Empty when not held.
+
+        Leaves the handle inheritable: call :meth:`end_inheritance` after the
+        spawn, or better use :meth:`inherit_for_spawn`.
+        """
+        with self._lock:
+            if self.inheritable_handle() is None:
+                return {}
+            return self._spawn_kwargs_locked()
 
     def end_inheritance(self) -> None:
         """Make the handle non-inheritable again (call after the spawn returns)."""
@@ -450,10 +578,7 @@ class TurnHandle:
             if self._released or self._native is None:
                 return
             try:
-                if _IS_WIN:
-                    os.set_handle_inheritable(self._native, False)
-                else:
-                    os.set_inheritable(self._native, False)
+                self._set_inheritable_locked(False)
             except OSError:
                 pass
 
@@ -546,8 +671,10 @@ def _acquire_blocking(
     start = time.monotonic()
     ahead0: Optional[int] = None
     ahead = 0
+    last_ahead: Optional[int] = None
     free_since: Optional[float] = None
-    busy_streak = 0
+    busy_streak = 0  # consecutive busy readings (after sharing retries)
+    transient = 0
     announced = False
     had_to_wait = False  # any pass that did not get the turn
     last_progress = 0.0
@@ -558,69 +685,106 @@ def _acquire_blocking(
             if cancel_event is not None and cancel_event.is_set():
                 raise QueueCancelled()
             now = time.monotonic()
-            tickets = _native_list_tickets(qdir)
-            ahead = tickets.index(name) if name in tickets else 0
-            if ahead0 is None:
-                ahead0 = ahead
-            is_head = ahead == 0
-            busy = False
-            # Frozen-head rule: only the NEXT ticket (ahead == 1) may skip a head
-            # that has left a free turn untaken for `frozen` seconds.
-            if is_head or (
-                ahead == 1 and free_since is not None and now - free_since >= frozen
-            ):
-                turn_native = _native_open_turn(turn_path)
-                busy = turn_native is None
-            else:
-                probe = _native_open_turn(turn_path)
-                if probe is None:
-                    busy = True
-                    # Other waiters probe momentarily too, so one busy reading
-                    # may be a collision. Only a sustained busy turn (a real
-                    # holder) restarts the frozen-head clock.
-                    busy_streak += 1
-                    if busy_streak >= 4:
-                        free_since = None
-                else:
-                    _native_close(probe)  # momentary: we are not the head
+            short_sleep = False
+            try:
+                tickets = _native_list_tickets(qdir)
+                if name not in tickets:
+                    # Never fall back to "head": that would jump the queue.
+                    raise _TicketMissing()
+                ahead = tickets.index(name)
+                if ahead0 is None:
+                    ahead0 = ahead
+                if last_ahead is not None and ahead != last_ahead:
+                    # Position changed: a free_since measured for the old
+                    # neighbour says nothing about the new head (P2.6).
+                    free_since = None
                     busy_streak = 0
-                    if free_since is None:
-                        free_since = now
-            if turn_native is not None:
-                break
+                last_ahead = ahead
+                is_head = ahead == 0
+                busy = False
+                # Frozen-head rule: only the NEXT ticket (ahead == 1) may skip a
+                # head that has left a free turn untaken for `frozen` seconds.
+                if is_head or (
+                    ahead == 1 and free_since is not None and now - free_since >= frozen
+                ):
+                    turn_native = _try_open_turn(turn_path)
+                    busy = turn_native is None
+                    busy_streak = busy_streak + 1 if busy else 0
+                else:
+                    probe = _try_open_turn(turn_path)
+                    if probe is None:
+                        busy = True
+                        # Other waiters probe momentarily too (retries absorb
+                        # most). Only a sustained busy turn (a real holder)
+                        # restarts the frozen-head clock.
+                        busy_streak += 1
+                        if busy_streak >= 4:
+                            free_since = None
+                    else:
+                        _native_close(probe)  # momentary: we are not the head
+                        busy_streak = 0
+                        if free_since is None:
+                            free_since = now
+                if turn_native is not None:
+                    break
 
-            had_to_wait = True
-            waited = now - start
-            holder = _read_holder(qdir) if busy else None
-            if max_wait is not None and waited >= max_wait:
-                raise QueueTimeout({
-                    "reason": REASON_PROJECT_TURN,
-                    "holder": holder,
-                    "waited_seconds": round(waited, 3),
-                    "ahead": ahead,
-                    "max_wait_seconds": max_wait,
-                })
-            if on_wait is not None and (
-                not announced or now - last_progress >= PROGRESS_INTERVAL
-            ):
-                _safe_callback(on_wait, {
-                    "event": "queued" if not announced else "waiting",
-                    "waited_seconds": round(waited, 3),
-                    "ahead": ahead,
-                    "holder": holder,
-                })
-                announced = True
-                last_progress = now
+                had_to_wait = True
+                waited = now - start
+                sustained = busy and busy_streak >= _SUSTAINED_BUSY_READS
+                # Confirm a busy reading (one quick re-read) before acting on it.
+                continue_poll = busy and not sustained
+                short_sleep = continue_poll
+                holder = _read_holder(qdir) if sustained else None
+                if (
+                    max_wait is not None and waited >= max_wait
+                    and not continue_poll
+                ):
+                    raise QueueTimeout({
+                        "reason": REASON_PROJECT_TURN,
+                        "holder": holder,
+                        "waited_seconds": round(waited, 3),
+                        "ahead": ahead,
+                        "max_wait_seconds": max_wait,
+                    })
+                if not continue_poll and on_wait is not None and (
+                    not announced or now - last_progress >= PROGRESS_INTERVAL
+                ):
+                    _safe_callback(on_wait, {
+                        "event": "queued" if not announced else "waiting",
+                        "waited_seconds": round(waited, 3),
+                        "ahead": ahead,
+                        "holder": holder,
+                    })
+                    announced = True
+                    last_progress = now
+                transient = 0  # a whole pass worked
+            except (QueueTimeout, QueueCancelled):
+                raise
+            except Exception as exc:  # noqa: BLE001 - transient while queued
+                if turn_native is not None:
+                    _native_close(turn_native)
+                    turn_native = None
+                transient += 1
+                if transient > _MAX_TRANSIENT_FAILURES:
+                    raise QueueError(
+                        "project queue failed while waiting ({}: {})".format(
+                            type(exc).__name__, exc
+                        )
+                    ) from exc
+                if isinstance(exc, _TicketMissing):
+                    try:  # recreate (goes to the back: safe, never early)
+                        old = (name, ticket_handle)
+                        name, ticket_handle = _native_make_ticket(qdir)
+                        _native_drop_ticket(qdir, old[0], old[1])
+                    except Exception:
+                        pass
+                    last_ahead = None
+                short_sleep = True
             if cancel_event is not None:
-                cancel_event.wait(POLL_INTERVAL)
+                cancel_event.wait(0.02 if short_sleep else POLL_INTERVAL)
             else:
-                time.sleep(POLL_INTERVAL)
+                time.sleep(0.02 if short_sleep else POLL_INTERVAL)
 
-        # Turn taken. Clear the previous holder's record before dropping the ticket.
-        try:
-            os.unlink(qdir / _HOLDER_FILE)
-        except OSError:
-            pass
         waited_total = time.monotonic() - start
         handle = TurnHandle(
             project, qdir, turn_native,
@@ -628,16 +792,12 @@ def _acquire_blocking(
             ahead_at_start=ahead0 or 0,
         )
         turn_native = None
+        # Clear the previous holder's record before dropping the ticket.
+        try:
+            _clear_stale_holder(qdir, handle)
+        except Exception:
+            pass
         return handle
-    except (QueueTimeout, QueueCancelled):
-        raise
-    except Exception as exc:
-        return _bypass(
-            project, "unavailable",
-            "project queue failed ({}: {}); continuing without it".format(
-                type(exc).__name__, exc
-            ),
-        )
     finally:
         if turn_native is not None:
             _native_close(turn_native)
@@ -663,46 +823,54 @@ def acquire_turn_sync(
     return _acquire_blocking(project, fwdata_path, max_wait, on_wait, cancel_event)
 
 
-async def acquire_turn(
-    project: str,
-    *,
-    fwdata_path: Optional[Any] = None,
-    max_wait: Optional[float] = None,
-    on_wait: Optional[Callable[[Dict[str, Any]], Any]] = None,
-) -> TurnHandle:
-    """Async acquire. Polling runs on a daemon thread, off the event loop.
+async def _run_blocking_async(
+    blocking: Callable[[Optional[Callable[[Dict[str, Any]], None]], threading.Event], Any],
+    on_wait: Optional[Callable[[Dict[str, Any]], Any]],
+) -> Any:
+    """Run ``blocking(cb, cancel_event)`` on a daemon thread, off the loop.
 
     ``on_wait`` may be a plain function (called on the event loop) or a
-    coroutine function (scheduled on it). Cancelling the awaiting task drops
-    the ticket before the CancelledError propagates.
+    coroutine function (scheduled on it). Cancelling the awaiting task sets
+    ``cancel_event`` and waits (without blocking the loop) for the thread. A
+    result with a ``release()`` (a turn handle) that cannot be delivered is
+    released here, explicitly.
     """
     loop = asyncio.get_running_loop()
     cancel_event = threading.Event()
-    fut: "asyncio.Future[TurnHandle]" = loop.create_future()
-    finished = threading.Event()
+    fut: "asyncio.Future[Any]" = loop.create_future()
 
-    def _deliver(callback: Callable[..., None], *args: Any) -> None:
+    def _deliver(callback: Callable[..., None], *args: Any) -> bool:
         try:
             loop.call_soon_threadsafe(callback, *args)
+            return True
         except RuntimeError:  # loop closed
-            pass
+            return False
 
     def _cb(info: Dict[str, Any]) -> None:
         if on_wait is None:
             return
         if inspect.iscoroutinefunction(on_wait):
+            coro = on_wait(info)
             try:
-                asyncio.run_coroutine_threadsafe(on_wait(info), loop)
+                asyncio.run_coroutine_threadsafe(coro, loop)
             except RuntimeError:
-                pass
+                coro.close()  # no "never awaited" warning on a closed loop
         else:
             _deliver(lambda: _safe_callback(on_wait, info))
 
-    def _set_result(handle: TurnHandle) -> None:
+    def _drop(result: Any) -> None:
+        release = getattr(result, "release", None)
+        if release is not None:
+            try:
+                release()
+            except Exception:
+                pass
+
+    def _set_result(result: Any) -> None:
         if fut.done():  # cancelled while the thread was finishing
-            handle.release()
+            _drop(result)
         else:
-            fut.set_result(handle)
+            fut.set_result(result)
 
     def _set_exception(exc: BaseException) -> None:
         if not fut.done():
@@ -710,18 +878,14 @@ async def acquire_turn(
 
     def _run() -> None:
         try:
-            handle = _acquire_blocking(
-                project, fwdata_path, max_wait, _cb if on_wait else None, cancel_event
-            )
+            result = blocking(_cb if on_wait else None, cancel_event)
         except QueueCancelled:
-            finished.set()
             return
         except BaseException as exc:  # noqa: BLE001 - forwarded to the awaiter
-            finished.set()
             _deliver(_set_exception, exc)
             return
-        finished.set()
-        _deliver(_set_result, handle)
+        if not _deliver(_set_result, result):
+            _drop(result)  # loop closed mid-delivery (cycle 2 P2.8)
 
     thread = threading.Thread(target=_run, name="project-queue-wait", daemon=True)
     thread.start()
@@ -735,6 +899,25 @@ async def acquire_turn(
         except BaseException:  # noqa: BLE001 - a second cancel must not mask the first
             pass
         raise
+
+
+async def acquire_turn(
+    project: str,
+    *,
+    fwdata_path: Optional[Any] = None,
+    max_wait: Optional[float] = None,
+    on_wait: Optional[Callable[[Dict[str, Any]], Any]] = None,
+) -> TurnHandle:
+    """Async acquire. Polling runs on a daemon thread, off the event loop.
+
+    ``on_wait`` may be a plain function (called on the event loop) or a
+    coroutine function (scheduled on it). Cancelling the awaiting task drops
+    the ticket before the CancelledError propagates.
+    """
+    return await _run_blocking_async(
+        lambda cb, ev: _acquire_blocking(project, fwdata_path, max_wait, cb, ev),
+        on_wait,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -756,12 +939,13 @@ def queue_status(project: str, *, fwdata_path: Optional[Any] = None) -> Dict[str
         out["queue_dir"] = str(qdir)
         if not qdir.is_dir():
             return out
-        probe = _native_open_turn(qdir / _TURN_FILE, create=False)
-        if probe is not None:
-            _native_close(probe)
-        elif (qdir / _TURN_FILE).exists():
-            out["held"] = True
-            out["holder"] = _read_holder(qdir)
+        if (qdir / _TURN_FILE).exists():
+            probe = _try_open_turn(qdir / _TURN_FILE, create=False)
+            if probe is not None:
+                _native_close(probe)
+            else:  # sustained: not another probe's collision
+                out["held"] = True
+                out["holder"] = _read_holder(qdir)
         out["waiting"] = len(_native_list_tickets(qdir))
     except Exception as exc:
         out["error"] = "{}: {}".format(type(exc).__name__, exc)
@@ -874,4 +1058,324 @@ async def check_mutexes_async(
     """``check_mutexes`` without blocking the event loop."""
     return await asyncio.get_running_loop().run_in_executor(
         None, lambda: check_mutexes(names, allow_clear)
+    )
+
+
+# ---------------------------------------------------------------------------
+# D4: when may an abandoned <Project>_Mutex be cleared?
+# ---------------------------------------------------------------------------
+
+BLOCKER_SECTION_PRESENT = "commit_log_section_present"
+BLOCKER_SECTION_UNKNOWN = "commit_log_section_unknown"
+BLOCKER_LOCK_HOLDER_ALIVE = "lock_holder_alive"
+BLOCKER_LOCK_HOLDER_UNKNOWN = "lock_holder_unknown"
+BLOCKER_FWDATA_MISSING = "fwdata_missing"
+BLOCKER_FWDATA_MISSING_BAK = "fwdata_missing_bak_present"
+
+_FILE_MAP_READ = 0x0004
+_ERR_ACCESS_DENIED = 5
+
+
+def commit_log_section_name(project: str) -> str:
+    """OS name of the shared-memory section LCM creates for a project.
+
+    ``SharedXMLBackendProvider.CommitLogMetadataName`` is
+    ``ProjectId.Name + "_CommitLogMetadata"``, passed unchanged to
+    ``MemoryMappedFile.CreateOrOpen`` (liblcm,
+    ``Infrastructure/Impl/SharedXMLBackendProvider.cs:256-282``), which on
+    Windows is CreateFileMapping's lpName. Confirmed from the LCM source; not
+    observed on a live process.
+    """
+    return project + "_CommitLogMetadata"
+
+
+def _section_present(name: str) -> Optional[bool]:
+    """True/False if a named section exists, None if that cannot be told.
+
+    Read-only: OpenFileMappingW with FILE_MAP_READ, closed at once. Never maps
+    a view and never writes.
+    """
+    if not _IS_WIN:
+        return None
+    _k32.OpenFileMappingW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+    _k32.OpenFileMappingW.restype = wintypes.HANDLE
+    h = _k32.OpenFileMappingW(_FILE_MAP_READ, False, name)
+    if h:
+        _k32.CloseHandle(h)
+        return True
+    err = ctypes.get_last_error()
+    if err in (_ERR_FILE_NOT_FOUND, _ERR_PATH_NOT_FOUND):
+        return False
+    if err == _ERR_ACCESS_DENIED:
+        return True  # it exists; we just may not open it
+    return None
+
+
+def _default_fwdata_path(project: str) -> Optional[Path]:
+    try:
+        from .project_discovery import get_projects_directory, _FWDATA_EXT
+        got = get_projects_directory()
+        if got is None:
+            return None
+        return Path(got[0]) / project / (project + _FWDATA_EXT)
+    except Exception:
+        return None
+
+
+def _default_lock_holder_state(project: str) -> str:
+    """'none' / 'dead' / 'alive' / 'unknown' from the .fwdata.lock file."""
+    try:
+        from .project_access import read_lock_holder, _pid_is_alive
+        holder = read_lock_holder(project)
+        if holder is None:
+            return "none"
+        if holder.pid is None:
+            return "unknown"  # unparseable lock: do not guess
+        return "alive" if _pid_is_alive(holder.pid) else "dead"
+    except Exception:
+        return "unknown"
+
+
+def project_mutex_clear_decision(
+    project: str,
+    *,
+    fwdata_path: Optional[Any] = None,
+    section_check: Optional[Callable[[str], Optional[bool]]] = None,
+    lock_holder_state: Optional[Callable[[str], str]] = None,
+) -> Dict[str, Any]:
+    """May an ABANDONED ``<project>_Mutex`` be cleared? (design D4, rule 2).
+
+    Yes only when ALL hold:
+
+    * the named section ``<project>_CommitLogMetadata`` is absent (no LCM
+      process is attached, reader or not). This replaces the earlier "no
+      FieldWorks process" test, which missed FLExTools GUIs, script hosts and
+      Paratext plugins (cycle 2 lex-domain, f);
+    * the ``.fwdata.lock`` holder is dead (or there is no lock file);
+    * the ``.fwdata`` file exists.
+
+    A section whose state cannot be read blocks. If the section exists the
+    answer is no, even when the process attached is one of our own readers:
+    that exception is for the lead to rule on.
+
+    ``section_check(name) -> True/False/None`` and
+    ``lock_holder_state(project) -> 'none'|'dead'|'alive'|'unknown'`` are
+    injectable for tests. Returns ``{may_clear, blockers, fwdata_exists,
+    fwdata_missing_with_bak, commit_log_section, commit_log_section_present,
+    lock_holder}``. A missing ``.fwdata`` beside a ``.bak`` is reported with
+    its own blocker.
+    """
+    blockers: List[str] = []
+    section = commit_log_section_name(project)
+    try:
+        present = (section_check or _section_present)(section)
+    except Exception:
+        present = None
+    if present is True:
+        blockers.append(BLOCKER_SECTION_PRESENT)
+    elif present is None:
+        blockers.append(BLOCKER_SECTION_UNKNOWN)
+
+    try:
+        lock_state = (lock_holder_state or _default_lock_holder_state)(project)
+    except Exception:
+        lock_state = "unknown"
+    if lock_state == "alive":
+        blockers.append(BLOCKER_LOCK_HOLDER_ALIVE)
+    elif lock_state not in ("none", "dead"):
+        blockers.append(BLOCKER_LOCK_HOLDER_UNKNOWN)
+
+    fwdata = Path(str(fwdata_path)) if fwdata_path else _default_fwdata_path(project)
+    exists = False
+    missing_with_bak = False
+    if fwdata is None:
+        blockers.append(BLOCKER_FWDATA_MISSING)
+    else:
+        exists = fwdata.is_file()
+        if not exists:
+            try:
+                missing_with_bak = any(
+                    n.lower().endswith(".bak") and n.startswith(project)
+                    for n in os.listdir(fwdata.parent)
+                )
+            except OSError:
+                missing_with_bak = False
+            blockers.append(
+                BLOCKER_FWDATA_MISSING_BAK if missing_with_bak else BLOCKER_FWDATA_MISSING
+            )
+    return {
+        "may_clear": not blockers,
+        "blockers": blockers,
+        "fwdata_exists": exists,
+        "fwdata_missing_with_bak": missing_with_bak,
+        "commit_log_section": section,
+        "commit_log_section_present": present,
+        "lock_holder": lock_state,
+    }
+
+
+# ---------------------------------------------------------------------------
+# D4: the turn holder's wait on the LCM mutexes
+# ---------------------------------------------------------------------------
+
+def _wait_lcm_mutexes_blocking(
+    project: str,
+    fwdata_path: Optional[Any],
+    max_wait: Optional[float],
+    on_wait: Optional[Callable[[Dict[str, Any]], None]],
+    cancel_event: Optional[threading.Event],
+    poll_interval: float,
+    project_mutex: Optional[str],
+    machine_mutex: str,
+    mutex_checker: Callable[..., List[Dict[str, Any]]],
+    decision_kwargs: Dict[str, Any],
+) -> Dict[str, Any]:
+    pname = project_mutex or (project + "_Mutex")
+    start = time.monotonic()
+    warnings: List[str] = []
+    warned = set()
+    cleared: List[str] = []
+    announced = False
+    last_progress = 0.0
+
+    def _check(names, allow_clear):
+        res = mutex_checker(names, allow_clear)
+        return {r.get("name"): r for r in res}
+
+    def _warn(key: str, text: str) -> None:
+        if key not in warned:
+            warned.add(key)
+            warnings.append(text)
+
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            raise QueueCancelled()
+        now = time.monotonic()
+        waiting_on: Optional[str] = None
+        state = None
+        blockers: List[str] = []
+        try:
+            # Machine-wide mutex: cleared when abandoned, as today (#302).
+            m = _check([machine_mutex], True).get(machine_mutex, {})
+            ms = m.get("state")
+            if ms == STATE_ABANDONED_CLEARED:
+                if machine_mutex not in cleared:
+                    cleared.append(machine_mutex)
+            elif ms == STATE_BUSY or ms == STATE_ABANDONED:
+                waiting_on, state = machine_mutex, ms
+            elif ms == STATE_ERROR:
+                _warn(machine_mutex, "could not check {}: {}".format(
+                    machine_mutex, m.get("detail")))
+
+            if waiting_on is None:
+                p = _check([pname], False).get(pname, {})
+                ps = p.get("state")
+                if ps == STATE_BUSY:
+                    waiting_on, state = pname, ps
+                elif ps == STATE_ABANDONED:
+                    decision = project_mutex_clear_decision(
+                        project, fwdata_path=fwdata_path, **decision_kwargs
+                    )
+                    blockers = decision["blockers"]
+                    if decision["may_clear"]:
+                        p2 = _check([pname], True).get(pname, {})
+                        if p2.get("state") == STATE_ABANDONED_CLEARED:
+                            cleared.append(pname)
+                        elif p2.get("state") in (STATE_BUSY, STATE_ABANDONED):
+                            waiting_on, state = pname, p2.get("state")
+                    else:
+                        waiting_on, state = pname, ps
+                elif ps == STATE_ERROR:
+                    _warn(pname, "could not check {}: {}".format(pname, p.get("detail")))
+        except Exception as exc:  # noqa: BLE001 - checking failed: carry on
+            _warn("checker", "LCM mutex check failed ({}: {}); continuing".format(
+                type(exc).__name__, exc))
+            waiting_on = None
+
+        waited = now - start
+        if waiting_on is None:
+            return {
+                "waited_seconds": round(waited, 3), "cleared": cleared,
+                "warnings": warnings,
+                "reason": REASON_LCM_MUTEX if waited > 0 else None,
+            }
+        if max_wait is not None and waited >= max_wait:
+            raise QueueTimeout({
+                "reason": REASON_LCM_MUTEX, "holder": None,
+                "waited_seconds": round(waited, 3), "ahead": 0,
+                "max_wait_seconds": max_wait,
+                "mutex": waiting_on, "state": state, "blockers": blockers,
+            })
+        if on_wait is not None and (
+            not announced or now - last_progress >= PROGRESS_INTERVAL
+        ):
+            _safe_callback(on_wait, {
+                "event": "queued" if not announced else "waiting",
+                "waited_seconds": round(waited, 3), "ahead": 0, "holder": None,
+                "reason": REASON_LCM_MUTEX, "mutex": waiting_on, "state": state,
+                "blockers": blockers,
+            })
+            announced = True
+            last_progress = now
+        if cancel_event is not None:
+            cancel_event.wait(poll_interval)
+        else:
+            time.sleep(poll_interval)
+
+
+def wait_for_lcm_mutexes_sync(
+    project: str,
+    *,
+    fwdata_path: Optional[Any] = None,
+    max_wait: Optional[float] = None,
+    on_wait: Optional[Callable[[Dict[str, Any]], None]] = None,
+    cancel_event: Optional[threading.Event] = None,
+    poll_interval: float = LCM_POLL_INTERVAL,
+    project_mutex: Optional[str] = None,
+    machine_mutex: str = MACHINE_WS_MUTEX,
+    mutex_checker: Optional[Callable[..., List[Dict[str, Any]]]] = None,
+    section_check: Optional[Callable[[str], Optional[bool]]] = None,
+    lock_holder_state: Optional[Callable[[str], str]] = None,
+) -> Dict[str, Any]:
+    """Poll ``<project>_Mutex`` and the machine-wide mutex until both are free.
+
+    For the turn holder only (so one poller per project). Checks every
+    ``poll_interval`` (500 ms) up to ``max_wait`` seconds (0 = check once;
+    None = no limit). The machine-wide mutex is cleared when abandoned; the
+    project mutex only when :func:`project_mutex_clear_decision` allows it,
+    otherwise the wait continues. If a check itself fails, the wait ends with
+    a warning in the result. At the limit raises :class:`QueueTimeout` with
+    ``reason == "lcm_mutex"`` (extra detail: ``mutex``, ``state``,
+    ``blockers``). ``cancel_event`` raises :class:`QueueCancelled`.
+
+    Returns ``{waited_seconds, cleared, warnings, reason}``.
+    """
+    return _wait_lcm_mutexes_blocking(
+        project, fwdata_path, max_wait, on_wait, cancel_event, poll_interval,
+        project_mutex, machine_mutex, mutex_checker or check_mutexes,
+        {"section_check": section_check, "lock_holder_state": lock_holder_state},
+    )
+
+
+async def wait_for_lcm_mutexes(
+    project: str,
+    *,
+    fwdata_path: Optional[Any] = None,
+    max_wait: Optional[float] = None,
+    on_wait: Optional[Callable[[Dict[str, Any]], Any]] = None,
+    poll_interval: float = LCM_POLL_INTERVAL,
+    project_mutex: Optional[str] = None,
+    machine_mutex: str = MACHINE_WS_MUTEX,
+    mutex_checker: Optional[Callable[..., List[Dict[str, Any]]]] = None,
+    section_check: Optional[Callable[[str], Optional[bool]]] = None,
+    lock_holder_state: Optional[Callable[[str], str]] = None,
+) -> Dict[str, Any]:
+    """Async :func:`wait_for_lcm_mutexes_sync`; cancelling the task stops the poll."""
+    return await _run_blocking_async(
+        lambda cb, ev: _wait_lcm_mutexes_blocking(
+            project, fwdata_path, max_wait, cb, ev, poll_interval, project_mutex,
+            machine_mutex, mutex_checker or check_mutexes,
+            {"section_check": section_check, "lock_holder_state": lock_holder_state},
+        ),
+        on_wait,
     )

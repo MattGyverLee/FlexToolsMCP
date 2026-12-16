@@ -453,5 +453,6 @@ async def test_a_run_with_no_signal_never_stores_or_shows_false(wired):
 
 
 def test_the_warning_says_the_result_may_be_out_of_date():
-    assert PROJECT_CHANGED_WARNING.startswith("This result may be out of date")
+    assert PROJECT_CHANGED_WARNING.startswith("The project was edited after the parser loaded it")
     assert "wait until no parse is running" in PROJECT_CHANGED_WARNING
+    assert "flextools_parse_cancel" in PROJECT_CHANGED_WARNING

@@ -90,18 +90,24 @@ def _int_member(obj: Any, name: str) -> Optional[int]:
         return None
 
 
-def commit_log_filling(cache: Any) -> bool:
-    """Is the shared commit log more than `COMMIT_LOG_LIMIT` full? Never raises.
+def commit_log_filling_state(cache: Any) -> Optional[bool]:
+    """Is the shared commit log more than `COMMIT_LOG_LIMIT` full? None = cannot tell.
 
-    An unreadable length or size means False (carry on).
+    None when the state, the log length or the log size cannot be read (a
+    length of 0 is a readable, empty log). Never raises.
     """
     try:
         state = read_commit_state(cache)
-        if state is None or not state.log_length or not state.log_size:
-            return False
+        if state is None or state.log_length is None or not state.log_size:
+            return None
         return state.log_length / state.log_size > COMMIT_LOG_LIMIT
     except Exception:  # noqa: BLE001
-        return False
+        return None
+
+
+def commit_log_filling(cache: Any) -> bool:
+    """`commit_log_filling_state`, with "cannot tell" read as False (carry on)."""
+    return commit_log_filling_state(cache) is True
 
 
 def _read_commit_state_once(cache: Any) -> CommitState:

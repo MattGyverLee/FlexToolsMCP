@@ -49,10 +49,18 @@ class CommitLogFilling(Exception):
 
     error_code = "runtime_error"
 
-    def __init__(self) -> None:
+    def __init__(self, words_completed: int = 0) -> None:
+        # "Saved" only where it is true: a batch keeps the words it finished; a
+        # single word, or a run that had finished none, records nothing.
+        saved = (
+            f"The {words_completed} word(s) checked before this point are saved."
+            if words_completed > 0 else "No result was recorded."
+        )
         message = (
-            "Too much changed in the project while this run was going. Results so "
-            "far are kept. Wait a minute and start the run again."
+            "This run stopped because the project was edited too heavily while it "
+            "was running (for example by a large script or import in another "
+            f"program). {saved} Start the run again; it will read the project as "
+            "it is now. If it stops again, wait until the large edit has finished."
         )
         super().__init__(message)
         self.detail = {"error_code": "runtime_error", "error_type": "CommitLogFilling",
@@ -943,7 +951,9 @@ class ParseWorker:
         # T027: on EVERY word, apart from the early returns above. Not parsed;
         # coded so the server ends the run (an uncoded error is one bad word).
         if self._backend.commit_log_filling():
-            self._report_exception(CommitLogFilling(), meta.get("request_id"), word.run_id)
+            self._report_exception(
+                CommitLogFilling(self._completed.get(word.run_id, 0)),
+                meta.get("request_id"), word.run_id)
             return
 
         try:

@@ -425,6 +425,8 @@ class _RealBackend(_ParseBackend):
         #: them, so it never claims anything about the project).
         self._backend_kind: Optional[str] = None
         self._fwdata_before_open = None
+        #: T028: the guard's "could not read" is logged once per worker.
+        self._commit_log_unreadable_logged = False
 
     # -- lifetime ---------------------------------------------------------
 
@@ -569,9 +571,14 @@ class _RealBackend(_ParseBackend):
         if not (self._detached and self._backend_kind == SHARED_STORER_NAME):
             return False
         try:
-            return lcm_storer.commit_log_filling(self._project.project)
+            state = lcm_storer.commit_log_filling_state(self._project.project)
         except Exception:  # noqa: BLE001
-            return False
+            state = None
+        if state is None and not self._commit_log_unreadable_logged:
+            self._commit_log_unreadable_logged = True
+            _log("commit-log guard: its values could not be read; this worker cannot "
+                 "stop a run when the shared commit log fills (logged once).")
+        return state is True
 
     def _close_project(self) -> None:
         """Close the open project under the hung-close watchdog. Never raises."""

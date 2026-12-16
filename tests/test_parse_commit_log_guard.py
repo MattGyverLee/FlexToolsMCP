@@ -59,6 +59,61 @@ def test_an_unreadable_value_means_carry_on(reads, state):
     assert lcm_storer.commit_log_filling(object()) is False
 
 
+def test_an_unreadable_value_is_logged_once_per_worker(monkeypatch):
+    """T028: "cannot tell" is False for the run, but it is said, once, in the worker's log."""
+    logs = []
+    monkeypatch.setattr(wrb, "_log", logs.append)
+    monkeypatch.setattr(lcm_storer, "read_commit_state", lambda cache, attempts=3: None)
+    backend = wrb._RealBackend("P")
+    backend._project = type("Pr", (), {"project": object()})()
+    backend._backend_kind = SHARED_STORER_NAME
+    backend._detached = True
+    for _ in range(5):
+        assert backend.commit_log_filling() is False
+    assert len([m for m in logs if "commit-log guard" in m]) == 1
+    backend._close_project()  # a reopen is still the same worker: still once
+    backend._project = type("Pr", (), {"CloseProject": lambda self: None, "project": object()})()
+    backend._detached = True
+    assert backend.commit_log_filling() is False
+    assert len([m for m in logs if "commit-log guard" in m]) == 1
+
+
+def test_a_readable_value_is_not_logged(monkeypatch):
+    logs = []
+    monkeypatch.setattr(wrb, "_log", logs.append)
+    monkeypatch.setattr(lcm_storer, "read_commit_state", lambda cache, attempts=3: _state(10, 100))
+    backend = wrb._RealBackend("P")
+    backend._project = type("Pr", (), {"project": object()})()
+    backend._backend_kind = SHARED_STORER_NAME
+    backend._detached = True
+    assert backend.commit_log_filling() is False
+    assert logs == []
+
+
+def test_the_message_says_saved_only_when_words_were_saved():
+    from flextoolsmcp.server.parse.worker_loop import CommitLogFilling
+
+    none = CommitLogFilling(0).detail["message"]
+    assert "No result was recorded." in none and "saved" not in none
+    some = CommitLogFilling(3).detail["message"]
+    assert "The 3 word(s) checked before this point are saved." in some
+    assert "No result was recorded" not in some
+    assert "Wait a minute" not in some and "edited too heavily" in some
+
+
+def test_a_run_that_finished_words_says_they_are_saved():
+    backend = _Filling()
+    backend.filling = False
+    emitted = []
+    worker = ParseWorker("P", backend=backend, idle_timeout=5, emit=emitted.append)
+    _send(worker, "A", ["a1", "a2", "a3"])
+    worker._parse_one(worker._queue.dequeue())  # a1 is parsed
+    backend.filling = True
+    worker._parse_one(worker._queue.dequeue())  # a2 trips the guard
+    error = [m for m in emitted if m["type"] == "error"][0]
+    assert "The 1 word(s) checked before this point are saved." in error["message"]
+
+
 def test_the_check_never_raises(monkeypatch):
     def boom(cache, attempts=3):
         raise RuntimeError("x")
@@ -75,7 +130,7 @@ def test_the_check_never_raises(monkeypatch):
 def test_only_a_detached_reader_on_a_shared_backend_reads_the_log(
         monkeypatch, kind, detached, expect_read):
     calls = []
-    monkeypatch.setattr(lcm_storer, "commit_log_filling",
+    monkeypatch.setattr(lcm_storer, "commit_log_filling_state",
                         lambda cache: calls.append(1) or True)
     backend = wrb._RealBackend("P")
     backend._project = type("Pr", (), {"project": object()})()
@@ -132,7 +187,9 @@ def test_two_runs_trip_on_their_own_and_the_project_closes_only_when_none_is_ope
     assert [m["run_id"] for m in errors] == ["A", "A", "B"], "every word is checked"
     assert {m["error_code"] for m in errors} == {"runtime_error"}
     assert errors[0]["detail"]["error_type"] == "CommitLogFilling"
-    assert "wait a minute" in errors[0]["detail"]["message"].lower()
+    assert errors[0]["detail"]["message"].endswith(
+        "No result was recorded. Start the run again; it will read the project as it is now. "
+        "If it stops again, wait until the large edit has finished."), errors[0]["detail"]["message"]
     assert not [m for m in emitted if m["type"] == "result"]
     assert backend.parsed == [], "no word was parsed"
     assert backend.is_open() and backend.release_count == 0, (

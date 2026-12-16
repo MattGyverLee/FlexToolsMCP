@@ -87,3 +87,22 @@ def test_setup_without_open_project_refuses_by_name(tmp_path):
         backend.setup("r", {"record_root": str(tmp_path / "rec" / "r")})
     assert info.value.detail["error_type"] == "ProjectNotOpen"
     assert "not open" in str(info.value)
+
+
+def test_setup_runs_the_parser_preflight_before_resolving_the_agent(tmp_path):
+    """T088: the active parser is checked on the filing worker's own open."""
+    calls = []
+
+    class _Backend(FilingBackend):
+        def preflight(self):
+            calls.append("preflight")
+            raise RuntimeError("engine mismatch stand-in")
+
+        def _resolve_hc_agent(self):  # pragma: no cover -- must not be reached
+            calls.append("resolve")
+
+    backend = _Backend("Filing239")
+    backend._project = object()
+    with pytest.raises(RuntimeError, match="engine mismatch"):
+        backend.setup("r", {"record_root": str(tmp_path / "rec" / "r")})
+    assert calls == ["preflight"]

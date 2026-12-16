@@ -1016,7 +1016,8 @@ class ParseRunner:
     async def _end_filing_on_error(self, handle: RunHandle, worker: Any, exc: Exception) -> None:
         """A filing run that stopped on an error: persist what was filed, name why.
 
-        `refused_midrun` for a grammar the gate refused on a reload (FR-024:
+        `refused_midrun` for a grammar the gate refused on a reload, or an active
+        parser that is no longer HermitCrab (T088) (FR-024:
         whatever was already filed is persisted and reported, and nothing is
         asked); `crashed` when the worker process is gone (nothing can be
         persisted from a dead process, and the record says so); `failed`
@@ -1028,7 +1029,7 @@ class ParseRunner:
             alive = bool(worker is not None and worker.is_running())
         if handle.cancel_requested:
             state = "cancelled"
-        elif code == "grammar_load_unclean":
+        elif code in ("grammar_load_unclean", "parser_engine_mismatch"):
             state = "refused_midrun"
         elif not alive:
             state = "crashed"

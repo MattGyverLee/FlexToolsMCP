@@ -68,8 +68,10 @@ Requests (stdin):
            statement (FR-024).
     {"type": "resolve_scope", "request_id": str, "scope": {...}}
         -- scope resolution (US1). No parse: it reads texts and wordforms.
-    {"type": "parser_parameters", "request_id": str}
-        -- the stored parser parameters, READ as context for a slow parse
+    {"type": "parser_parameters", "request_id": str, "wait"?: "run"}
+        -- (`wait: "run"`, #499: this read is what opens the project, so it
+           waits for the project's turn like a run, with no 300 s limit)
+           the stored parser parameters, READ as context for a slow parse
            (US6, FR-055). Never written: CP3 has no project-data write.
 
   CP4 additions (additive; protocol stays 1) -- the FILING preflight's three
@@ -124,11 +126,25 @@ Responses (stdout):
                                "join_known": bool}
     {"type": "engine_changed", "run_id": str, "engine_at_submission": str,
                                "engine_now": str|null}
+    {"type": "project_changed", "run_id": str}
+        -- (#500, additive) the project changed after this worker opened it;
+           sent at most once per run, before the word's result. The run's
+           results describe the project as it was at the open.
     {"type": "load_baseline",  "run_id": str, "baseline": {...}}
     {"type": "cancelled", "run_id": str, "words_completed": int}
     {"type": "error",     "request_id": str|null, "run_id": str|null,
                           "error_code": str|null, "detail": {...}|null,
-                          "message": str}
+                          "message": str, "fatal"?: true, "open_failed"?: true}
+        -- (#499, additive) `fatal`: the error is about the worker, not the
+           word, so a batch ends at once instead of recording one bad word.
+           `open_failed`: the project would not open; the message reads
+           "Failed to open project ...". The worker opens on its first request
+           (after `ready`), and answers every waiting request this way.
+    {"type": "turn", "state": "queued"|"acquired"|"released", "run_ids": [str],
+                          "ahead": int, "holder": {...}|null, "reason": str,
+                          "waited_seconds": float, "stalled": bool}
+        -- (#499, additive) the worker's wait for its project's turn, around
+           its open; see worker_turn.py. `queued` only while it really waits.
     {"type": "pong"}
     {"type": "bye", "reason": "shutdown"|"idle"}
 
@@ -193,7 +209,6 @@ import json
 import os
 import sys
 import threading
-import traceback
 from typing import Optional
 
 from .worker_backend import _ParseBackend, _StubBackend
@@ -208,6 +223,7 @@ from .worker_protocol import (
 )
 from .worker_real_backend import _RealBackend
 from .worker_sandbox_backend import _SandboxBackend, _StubSandboxBackend
+from .worker_turn import ENV_STUB_OPEN_SECONDS, ENV_STUB_TURN, STUB_TURN_MODES, WorkerTurn
 
 # The worker's pieces live in the worker_*.py modules beside this one (#298);
 # these names stay importable from here, the module every caller and test
@@ -264,6 +280,17 @@ def _reader_thread(worker: ParseWorker, stream=None) -> None:
                 _log(f"handle_message failed: {type(exc).__name__}: {exc}")
     finally:
         worker._stdin_closed.set()
+
+
+#: Test hook: the stub worker's open fails with this message (and it starts closed).
+_ENV_STUB_OPEN_ERROR = "FLEXTOOLSMCP_STUB_OPEN_ERROR"
+
+
+def _float_env(name: str) -> float:
+    try:
+        return float(os.environ.get(name) or 0.0)
+    except ValueError:
+        return 0.0
 
 
 def _idle_timeout_from_env(default: float) -> float:
@@ -357,6 +384,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
 
     backend: _ParseBackend
+    #: #499: the turn taken around the open. Only the real read backend takes
+    #: one (and the stub, when a test asks); a sandbox worker opens no project.
+    turn: Optional[WorkerTurn] = None
     if args.sandbox:
         sandbox_kwargs = {
             "hc_params_path": args.hc_params,
@@ -371,33 +401,31 @@ def main(argv: Optional[list[str]] = None) -> int:
         else:
             backend = _SandboxBackend(args.config, **sandbox_kwargs)
     elif args.stub:
-        backend = _StubBackend(parse_seconds=args.parse_delay)
+        # Test hooks (#499): start closed like the real worker, and/or fail the
+        # open with this message. Unset = the stub is open from the start.
+        stub_open_error = os.environ.get(_ENV_STUB_OPEN_ERROR) or None
+        stub_turn_mode = os.environ.get(ENV_STUB_TURN) or None
+        if stub_turn_mode is not None and stub_turn_mode not in STUB_TURN_MODES:
+            parser.error(f"{ENV_STUB_TURN} must be one of {STUB_TURN_MODES}")
+        backend = _StubBackend(
+            parse_seconds=args.parse_delay,
+            start_closed=bool(stub_open_error or stub_turn_mode),
+            open_error=stub_open_error,
+            open_seconds=_float_env(ENV_STUB_OPEN_SECONDS),
+            turn_mode=stub_turn_mode or "detached",
+        )
+        if stub_turn_mode:
+            turn = WorkerTurn(args.project)
     else:
+        # NOT opened here (#499 T020). The worker says `ready` first and opens
+        # the project on its first request (`ParseWorker._open_if_wanted`): the
+        # open may have to wait for its turn, and nothing waiting may sit
+        # inside `WorkerPool._lock`, which covers every project. A failure to
+        # open is answered per request, so it still reaches the caller.
         backend = _RealBackend(args.project)
-        try:
-            backend.open()
-        except Exception as exc:  # noqa: BLE001
-            # Opening the project is the one failure that must be reported
-            # before `ready`: the server waits for that handshake, and a
-            # worker that never sends it would otherwise surface as a
-            # startup timeout naming nothing.
-            _log(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}")
-            _emit(
-                {
-                    "type": "error",
-                    "request_id": None,
-                    "run_id": None,
-                    "error_code": None,
-                    "detail": None,
-                    "message": (
-                        f"Failed to open project {args.project!r}: "
-                        f"{type(exc).__name__}: {exc}"
-                    ),
-                }
-            )
-            return 2
+        turn = WorkerTurn(args.project)
 
-    worker = ParseWorker(args.project, backend=backend, idle_timeout=idle_timeout)
+    worker = ParseWorker(args.project, backend=backend, idle_timeout=idle_timeout, turn=turn)
 
     # `ready` is emitted BEFORE the reader thread starts, so it is always
     # the first line on the wire. Started first, the reader can answer a

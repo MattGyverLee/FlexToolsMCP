@@ -95,6 +95,35 @@ sorted position, not the top). Changes without an issue go under Other.
     does not produce `false`.
   - The advertised `outputSchema` no longer admits `status: "error"`, which was
     never sent as `structuredContent`. See `docs/TOOL-CONTRACT.md`.
+- **A parse worker no longer risks other processes' edits on a shared project
+  (#500)**: with project sharing ON, a read-only parse or measurement worker
+  that opened first became the Master that writes everyone's saved edits to
+  `.fwdata` on a timer. Killing it (at the 5 s or 60 s close limit) before that
+  save could lose an edit another process had already saved. The worker now
+  detaches right after opening (stops its save timer and releases the project
+  lock) and keeps reading from memory. Sharing OFF is unchanged. If the detach
+  fails after the timer stopped, the worker closes and reopens without
+  detaching, once.
+  A parse result now says so when the project changed after the worker opened
+  it (`project_changed_since_open: true` plus a `warnings` entry on `try_word`,
+  `parse_status`, `parse_log` summary and batch results). The warning says the
+  result may be out of date, for example after an edit made in FieldWorks, and
+  to retest once no parse is running on the project. With sharing ON the check
+  compares the commit log's generation with the worker's own; with sharing OFF
+  it compares `.fwdata` size and time with the values noted before the open.
+  When the check cannot be made, or sees no change, the key is absent (stored
+  as null, never false).
+  Because a detached worker holds no project lock, filing and `run_module`
+  edits are no longer refused while a parse runs on a shared project, and
+  `flextools_health` shows that project as free then. Confirmed filing now
+  also checks the active parser on its own fresh open and refuses
+  (`parser_engine_mismatch`, run state `refused_midrun`, nothing filed) when it
+  is not HermitCrab, since a batch no longer notices a parser switched
+  mid-run. A detached worker on a shared project also watches the commit log:
+  at half full it stops the run before parsing the next word (`runtime_error`,
+  `error_type` `CommitLogFilling`), keeps the results so far, and asks the
+  user to wait a minute and start the run again, so other programs' saves are
+  not blocked.
 - **`report.Result()` is no longer rejected on write runs (#501)**: preflight
   took it for `IScrCheckRun.Result` and returned `casting_issues_detected` with
   advice to cast `report`. The runner's reporter is now exempt from the casting

@@ -18,6 +18,14 @@ which worker is it", so the two call sites (filing's preview gate and
 `run_module`'s write gate) cannot drift apart on the answer, per issue #223's
 explicit ask to share detection rather than duplicate it.
 
+#499 (D6.8): a parse or measurement worker now DETACHES after its open, in both
+sharing modes, so a busy one holds no `.fwdata.lock`. Everything here starts
+from a refusing lock probe, so such a worker is never named: an edit or a read
+is not refused because of it (it waits for the worker's open, through the
+project's turn). A worker that stayed attached (unknown backend, a model
+version that differs from the LCM's, unsaved changes) still holds the lock and
+is named and refused as before.
+
 #223's follow-up made the worker release the project as soon as its queue
 goes idle (`parse/worker_main.py`'s `ParseWorker._release_if_idle`), instead
 of holding it for the rest of the idle timeout. #235 adds a `run_end`

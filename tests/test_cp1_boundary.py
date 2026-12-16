@@ -732,6 +732,34 @@ CP4_FILING_ALLOWLIST = {
 }
 
 
+#: #500 (project-access-queue) -- the fourth amendment this file has taken, and
+#: the narrowest. A read worker must tell whether the project changed after it
+#: opened it. With project sharing ON the only honest signal is LCM's commit-log
+#: metadata, which LCM itself reads through the PRIVATE STATIC
+#: `SharedXMLBackendProvider.GetMetadata(stream)`; there is no public member for
+#: it, so `lcm_storer.py` calls it through `MethodInfo.Invoke`. That is a READ of
+#: a counter. It builds no parser and runs no parse. The exemption is exactly one
+#: line of exactly one module: the `Invoke` that sits on the same line as
+#: `GetMethod("GetMetadata"`. Any other `Invoke`, `CreateInstance` or
+#: `InvokeMember` there, and every other module, stays flagged. Pinned by
+#: ``TestTheStorerAllowlistIsPinned``.
+STORER_ALLOWLIST = {
+    "src/flextoolsmcp/server/parse/lcm_storer.py": 'GetMethod("GetMetadata"',
+}
+
+
+def _storer_allowed(violation: "Violation", rel_path: str, source: str) -> bool:
+    """True only for the one `GetMetadata` read in `lcm_storer.py`."""
+    marker = STORER_ALLOWLIST.get(rel_path.replace("\\", "/"))
+    if not marker or violation[0] != "reflective_instantiation":
+        return False
+    if not violation[3].startswith("Invoke("):
+        return False
+    lines = source.splitlines()
+    lineno = violation[2]
+    return 1 <= lineno <= len(lines) and marker in lines[lineno - 1]
+
+
 def _is_parse_operation_allowed(rel_path: str) -> bool:
     return rel_path.replace("\\", "/") in CP2B_PARSE_OPERATION_ALLOWLIST
 
@@ -757,6 +785,7 @@ def scan_with_cp2b_allowlist(source: str, rel_path: str) -> List[Violation]:
     """
     violations = scan_source_for_construction(source, rel_path)
     violations = [v for v in violations if not _filing_allowed(v, rel_path)]
+    violations = [v for v in violations if not _storer_allowed(v, rel_path, source)]
     if not _is_parse_operation_allowed(rel_path):
         return violations
     return [v for v in violations if v[0] != "parse_operation"]
@@ -963,6 +992,56 @@ class TestTheFilingAllowlistIsPinned:
         path = REPO_ROOT / "src/flextoolsmcp/server/filing/worker_filing.py"
         rel = "src/flextoolsmcp/server/filing/worker_filing.py"
         assert scan_source_for_construction(path.read_text(encoding="utf-8"), rel) == []
+
+
+class TestTheStorerAllowlistIsPinned:
+    """#500's exemption must stay exactly one reflective read in one module."""
+
+    STORER = "src/flextoolsmcp/server/parse/lcm_storer.py"
+
+    def test_the_allowlist_is_exactly_the_storer_and_its_marker(self):
+        assert STORER_ALLOWLIST == {self.STORER: 'GetMethod("GetMetadata"'}, (
+            "The storer allowlist changed. It exempts one line: the "
+            "MethodInfo.Invoke of LCM's private GetMetadata, a read of the "
+            "commit-log counters. Anything more is a second reflective "
+            "invocation; justify it here or revert it."
+        )
+
+    def test_the_exemption_suppresses_exactly_one_violation(self):
+        path = REPO_ROOT / self.STORER
+        source = path.read_text(encoding="utf-8")
+        raw = scan_source_for_construction(source, self.STORER)
+        allowed = [v for v in raw if _storer_allowed(v, self.STORER, source)]
+        assert len(allowed) == 1, "the exemption is exempting nothing, or too much"
+        assert [v for v in raw if not _storer_allowed(v, self.STORER, source)] == []
+
+    def test_the_tree_scan_reports_the_storer_clean(self):
+        path = REPO_ROOT / self.STORER
+        assert scan_with_cp2b_allowlist(path.read_text(encoding="utf-8"), self.STORER) == []
+
+    def test_another_invoke_in_the_storer_is_still_caught(self):
+        planted = (
+            'def f(t, s):\n'
+            '    a = t.GetMethod("GetMetadata", 1).Invoke(None, [s])\n'
+            '    return t.GetMethod("Other", 1).Invoke(None, [s])\n'
+        )
+        violations = scan_with_cp2b_allowlist(planted, self.STORER)
+        assert [v[2] for v in violations if v[0] == "reflective_instantiation"] == [3]
+
+    def test_instantiation_and_parser_construction_in_the_storer_are_still_caught(self):
+        planted = (
+            "def f(cache, t):\n"
+            "    Activator.CreateInstance(t)\n"
+            "    return HCParser(cache)\n"
+        )
+        kinds = {v[0] for v in scan_with_cp2b_allowlist(planted, self.STORER)}
+        assert {"reflective_instantiation", "direct_construction"} <= kinds
+
+    def test_the_same_invoke_in_any_other_module_is_caught(self):
+        planted = 'def f(t, s):\n    return t.GetMethod("GetMetadata", 1).Invoke(None, [s])\n'
+        other = "src/flextoolsmcp/server/parse/worker_loop.py"
+        violations = scan_with_cp2b_allowlist(planted, other)
+        assert any(v[0] == "reflective_instantiation" for v in violations)
 
 
 #: Parser-check CP5 re-plan (D2, contracts/sandbox-worker.md section 3) --

@@ -1052,6 +1052,10 @@ class SessionState:
         # recorded state (#340 inline discovery) or by a different argument
         # (skip_module_check, write_enabled, confirmed). Then the "same answer"
         # message would be false.
+        if error_code == "project_busy":
+            # Not a fault in the script (project-access-queue D5): another
+            # request holds the project. Never counts towards the detector.
+            return None
         identical = self.is_identical_resubmit() and (
             (error_code or "") == self.current_previous_error_code
         )

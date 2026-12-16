@@ -343,3 +343,34 @@ class TestParseRelease:
         assert sorted(runner.released) == [
             ("TwoRolesProj", "measurement"), ("TwoRolesProj", "shared"),
         ]
+
+
+async def test_a_busy_worker_that_holds_no_lock_is_never_named_by_the_gate():
+    """#499 D6.8: a detached worker holds no `.fwdata.lock`, so the lock probe does
+    not refuse and no refusal is built from the worker. The edit goes on to wait
+    for the worker's open, not its run. A worker that stayed attached (it still
+    holds the lock and is the probed holder) is named as before."""
+    from types import SimpleNamespace
+
+    from flextoolsmcp.server.parse import own_worker
+
+    class _Busy:
+        def worker_busy(self, project_name, *, role):
+            return True
+
+        def own_worker_role_for_pid(self, project_name, pid):
+            return "shared" if pid == 4242 else None
+
+        async def release_worker_if_idle(self, project_name, *, role):
+            raise AssertionError("a busy worker is never released")
+
+    free = SimpleNamespace(refusal=None, access=SimpleNamespace(holder=None))
+    outcome, role, decision = await own_worker.settle_own_worker_hold(
+        _Busy(), "P", free, lambda name: free)
+    assert outcome == own_worker.NOT_OURS and role is None and decision is free
+
+    attached = SimpleNamespace(
+        refusal={"sharing_enabled": False}, access=SimpleNamespace(holder=SimpleNamespace(pid=4242)))
+    outcome, role, _ = await own_worker.settle_own_worker_hold(
+        _Busy(), "P", attached, lambda name: attached)
+    assert outcome == own_worker.BUSY and role == "shared"

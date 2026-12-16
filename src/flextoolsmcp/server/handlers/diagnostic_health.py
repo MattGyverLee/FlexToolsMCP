@@ -85,6 +85,11 @@ except (ImportError, ValueError):
     from server.project_access import probe_project_access
 
 try:
+    from ..project_queue import lcm_mutex_health_snapshot
+except (ImportError, ValueError):
+    from server.project_queue import lcm_mutex_health_snapshot
+
+try:
     from ..parser_probe import (
         COMPONENT_FIELDWORKS_HERMITCRAB,
         FIELDWORKS_REPAIR_HINT,
@@ -711,9 +716,18 @@ def _build_recent_operations(limit: int = 5) -> List[Dict[str, Any]]:
     ]
 
 
+def _build_lcm_mutex_block() -> Dict[str, Any]:
+    """Issue #499: mutex probe for the session project (read-only, never clears)."""
+    project_name = session_state.project_name or ""
+    if not project_name:
+        return lcm_mutex_health_snapshot("")
+    return lcm_mutex_health_snapshot(project_name)
+
+
 def _build_verbose_block() -> Dict[str, Any]:
     return {
         "project_access": _build_project_access_block(),
+        "lcm_mutexes": _build_lcm_mutex_block(),
         "flexinit_importable": _check_flexinit_importable(),
         "pythonnet_available": _check_pythonnet_available(),
         "recent_operations": _build_recent_operations(5),

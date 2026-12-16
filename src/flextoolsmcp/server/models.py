@@ -484,6 +484,18 @@ class RunModuleInput(BaseModel):
         le=3600,
         description="Maximum execution time in seconds"
     )
+    queue_timeout_seconds: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=3600,
+        description="How many seconds to wait for other work on the same project "
+                    "before giving up with error_code='project_busy' (nothing is run). "
+                    "If a client gives up WITHOUT cancelling the tool call, the "
+                    "request stays queued and it WILL still run later, which matters "
+                    "most for confirmed writes; cancel the call to drop it. "
+                    "Defaults: 300 for reads, 60 for writes (write_enabled=true); "
+                    "0 = do not wait."
+    )
     show_code: bool = Field(
         default=True,
         description="Include executed code in response for learning"

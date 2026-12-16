@@ -42,6 +42,7 @@ from .filing import (
     _read_refused_during_filing,
 )
 from .summary import (
+    _add_snapshot_warning,
     _failure_rungs,
     _worker_error_response,
 )
@@ -118,6 +119,11 @@ async def handle_flextools_try_word(args: dict) -> List[TextContent]:
             detail.pop("error_code", None)
             hint = detail.get("hint") or str(refused)
             return error_response("parse_morph_unresolved", hint, **detail)
+        except WorkerError as exc:
+            # The worker opens its project on this request (#499): a project
+            # that will not open, or is busy, comes back here with its message
+            # and code, as it did from the worker's startup.
+            return _worker_error_response(exc)
 
     runner = get_runner()
     try:
@@ -281,6 +287,7 @@ def _overflow_response(
             _grammar_scan_rung(project_name),
         ],
     }
+    _add_snapshot_warning(result, handle)
     return json_response(build_response_with_context(result))
 
 
@@ -360,6 +367,9 @@ def _inline_response(
             result["restricted_to"] = list(restricted_to)
 
     result.update(_level_guidance(level, result))
+    # #500: the project changed after the worker opened it, so this answer
+    # describes it as it was at the open. Additive: present only when true.
+    _add_snapshot_warning(result, handle)
     return result
 
 

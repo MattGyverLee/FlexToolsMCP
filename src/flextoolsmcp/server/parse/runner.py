@@ -89,7 +89,13 @@ from .stages import (
     is_terminal,
     working_stage,
 )
-from .worker_client import MEASUREMENT_ROLE, SHARED_ROLE, WorkerError, WorkerPool
+from .worker_client import (
+    MEASUREMENT_ROLE,
+    SHARED_ROLE,
+    WorkerError,
+    WorkerPool,
+    WorkerStartupError,
+)
 from ..sandbox.client import SANDBOX_ROLE, SandboxClient
 from ..sandbox.pool import SandboxWorkerPool
 
@@ -215,6 +221,10 @@ class RunHandle:
     #: A WARNING on the summary, never a refusal (FR-024).
     engine_changed_midjob: bool = False
     engine_now: Optional[str] = None
+    #: A WARNING for any run (single word or batch), never a refusal (#500):
+    #: the project changed after the worker opened it. Only True or None is
+    #: ever stored (T089): "unknown" is never "unchanged".
+    project_changed_since_open: Optional[bool] = None
     load_error_baseline: Optional[dict[str, Any]] = None
     vernacular_ws: Optional[str] = None
     counters: Optional[HostCounters] = None
@@ -547,6 +557,7 @@ class ParseRunner:
             "words_completed": handle.words_completed,
             "words_total": handle.words_total,
             "interleaved_by": handle.interleaved_by,
+            "project_changed_since_open": handle.project_changed_since_open,
         }
         if handle.is_batch:
             updates["engine_changed_midjob"] = handle.engine_changed_midjob
@@ -1012,7 +1023,8 @@ class ParseRunner:
     async def _end_filing_on_error(self, handle: RunHandle, worker: Any, exc: Exception) -> None:
         """A filing run that stopped on an error: persist what was filed, name why.
 
-        `refused_midrun` for a grammar the gate refused on a reload (FR-024:
+        `refused_midrun` for a grammar the gate refused on a reload, or an active
+        parser that is no longer HermitCrab (T088) (FR-024:
         whatever was already filed is persisted and reported, and nothing is
         asked); `crashed` when the worker process is gone (nothing can be
         persisted from a dead process, and the record says so); `failed`
@@ -1024,7 +1036,7 @@ class ParseRunner:
             alive = bool(worker is not None and worker.is_running())
         if handle.cancel_requested:
             state = "cancelled"
-        elif code == "grammar_load_unclean":
+        elif code in ("grammar_load_unclean", "parser_engine_mismatch"):
             state = "refused_midrun"
         elif not alive:
             state = "crashed"
@@ -1045,6 +1057,11 @@ class ParseRunner:
         if not handle.is_batch or handle.cancel_requested:
             return False
         if getattr(exc, "error_code", None):
+            return False
+        # #499: "the project would not open" and "the worker is stopping" are
+        # about the worker, not the word; without this a batch would record
+        # each of its words as a bad word, one error per word.
+        if getattr(exc, "run_fatal", False) or isinstance(exc, WorkerStartupError):
             return False
         try:
             return bool(worker.is_running())
@@ -1245,6 +1262,12 @@ class ParseRunner:
             # its results stay labelled with the submission engine.
             handle.engine_changed_midjob = True
             handle.engine_now = message.get("engine_now")
+            self._persist_progress(handle)
+        elif kind == "project_changed":
+            # A warning for any run, never a refusal (#500): the worker's
+            # snapshot is older than the project. Sent once per run, before
+            # the word's result, so it is set by the time the run ends.
+            handle.project_changed_since_open = True
             self._persist_progress(handle)
         elif kind == "load_baseline":
             # Keyed to the fingerprint and stored BESIDE it (FR-023, D-3).

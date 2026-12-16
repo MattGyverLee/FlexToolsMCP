@@ -36,11 +36,42 @@ from .worker_sandbox_backend import (
     SANDBOX_REFUSED_MESSAGES,
     SandboxJobFailed,
 )
+from .worker_turn import RUN_WAIT, TurnWaitEnded, WorkerStopping, WorkerTurn
 
 
 # ---------------------------------------------------------------------------
 # The worker
 # ---------------------------------------------------------------------------
+
+
+class CommitLogFilling(Exception):
+    """T027: a detached reader's shared commit log is filling (reported as runtime_error)."""
+
+    error_code = "runtime_error"
+
+    def __init__(self, words_completed: int = 0) -> None:
+        # "Saved" only where it is true: a batch keeps the words it finished; a
+        # single word, or a run that had finished none, records nothing.
+        saved = (
+            f"The {words_completed} word(s) checked before this point are saved."
+            if words_completed > 0 else "No result was recorded."
+        )
+        message = (
+            "This run stopped because the project was edited too heavily while it "
+            "was running (for example by a large script or import in another "
+            f"program). {saved} Start the run again; it will read the project as "
+            "it is now. If it stops again, wait until the large edit has finished."
+        )
+        super().__init__(message)
+        self.detail = {"error_code": "runtime_error", "error_type": "CommitLogFilling",
+                       "message": message}
+
+
+def _in_hand(messages: list[dict[str, Any]]) -> tuple:
+    """`(request_id, run_id)` of messages a drain took off its list."""
+    return tuple(
+        (m.get("request_id"), m.get("run_id"), m.get("wait") == RUN_WAIT) for m in messages
+    )
 
 
 class ParseWorker:
@@ -64,9 +95,14 @@ class ParseWorker:
         backend: Optional[_ParseBackend] = None,
         idle_timeout: float = DEFAULT_IDLE_TIMEOUT_SECONDS,
         emit=_emit,
+        turn: Optional[WorkerTurn] = None,
     ) -> None:
         self.project_name = project_name
         self._backend = backend if backend is not None else _StubBackend()
+        #: #499 T021: the turn taken around the open. Given only by
+        #: `worker_main` (the real read backend), never to a filing worker, so
+        #: every other worker opens exactly as before.
+        self._turn = turn
         self._idle_timeout = idle_timeout
         self._emit = emit
 
@@ -115,6 +151,10 @@ class ParseWorker:
         #: Runs already told the active engine changed under them. Reported
         #: once per run: the warning is about the run, not about each word.
         self._engine_change_reported: set[str] = set()
+        #: Runs already told that the project changed after it was opened.
+        self._project_change_reported: set[str] = set()
+        #: Runs whose "unknown" read was already logged (log once per run).
+        self._project_change_unknown_logged: set[str] = set()
         #: The load-error baseline of this worker's most recent grammar load,
         #: and the runs it has been sent to (FR-023). ONE held grammar, so
         #: ONE current baseline: an interleaving word uses the same grammar
@@ -127,6 +167,12 @@ class ParseWorker:
         #: words of the same run and `_release_if_idle` would drop the
         #: project and reload the grammar for every word.
         self._open_runs: set[str] = set()
+        #: #499 T023: runs whose snapshot was settled (kept, or refreshed) at their
+        #: first request, so a run never changes grammar part-way.
+        self._served_runs: set[str] = set()
+        #: True from an open until the next pass of the main loop: a snapshot
+        #: opened for this very request is fresh by definition.
+        self._pass_opened = False
 
     # -- inbound ----------------------------------------------------------
 
@@ -199,6 +245,7 @@ class ParseWorker:
             run_id = message.get("run_id")
             if run_id:
                 self._open_runs.discard(str(run_id))
+                self._served_runs.discard(str(run_id))
         elif kind == "shutdown":
             self._exit_reason = "shutdown"
             self._draining.set()
@@ -305,7 +352,12 @@ class ParseWorker:
         by invalidating this worker's own caches too (see its docstring).
         """
         while True:
+            self._pass_opened = False
             self._drain_cancellations()
+            # The one place the project is opened for waiting work (#499 T020):
+            # before anything is taken off the queues, so a failure or a long
+            # wait still finds every request where it can be answered.
+            self._open_if_wanted()
             # Answered at a word boundary, like everything else that is not
             # a parse. One word of latency, never more.
             self._drain_resolves()
@@ -363,11 +415,231 @@ class ParseWorker:
         longer exists once the grammar is rebuilt, so it is dropped too
         rather than served stale until the next load overwrites it.
         """
+        self._ensure_project_open_for()
+
+    def _ensure_project_open_for(self, in_hand: tuple = (), words: bool = False) -> set:
+        """Open the project if it is closed; returns request ids answered while waiting.
+
+        With a turn (#499) the open waits for the project's turn first, on this
+        thread, answering cancels and the rest as it waits (`worker_turn.py`).
+        """
         if self._backend.is_open():
-            return
-        self._backend.open()
+            return set()
+        answered: set = set()
+        if self._turn is None:
+            self._backend.open()
+        else:
+            answered = self._turn.open_project(self, in_hand, words)
         self._index = None
         self._load_baseline = None
+        self._pass_opened = True
+        return answered
+
+    def _refresh_stale_snapshot(self, run_id: Optional[str]) -> None:
+        """Reopen an old snapshot before a NEW run or a control request (#499 T023).
+
+        A worker that detaches reads the project as it was at its open. Without a
+        run in progress that snapshot is not worth keeping: unless
+        `project_changed()` is exactly False (True and unknown both reopen), the
+        project is closed here and the caller's `_open_or_fail` opens it afresh
+        (waiting its turn). Nothing changes while ANOTHER run is open: a run never
+        changes grammar part-way, and the changed-project warning covers that case.
+        Reopening drops what `_ensure_project_open_for` drops (index, baseline) and
+        the backend's own release drops the grammar and caches.
+
+        Only a worker given a turn does this (the real read worker): a filing
+        worker keeps its project for its whole job. A project opened in this very
+        pass is fresh. At most once per run.
+        """
+        if self._turn is None:
+            return
+        if run_id is not None:
+            if run_id in self._served_runs:
+                return
+            self._served_runs.add(run_id)
+        if self._pass_opened or not self._backend.is_open():
+            return
+        if self._open_runs - ({run_id} if run_id is not None else set()):
+            return  # another run is using this snapshot: it stays
+        try:
+            changed = self._backend.project_changed()
+        except Exception as exc:  # noqa: BLE001 -- unknown means reopen
+            _log(f"project-change check failed before a new run: {type(exc).__name__}: {exc}")
+            changed = None
+        if changed is False:
+            return
+        _log("reopening the project: it may have changed since this worker opened it"
+             if changed is None else "reopening the project: it changed since this worker opened it")
+        self._close_project()
+        self._index = None
+        self._load_baseline = None
+
+    #: The control messages that need the project open. `_open_if_wanted` looks
+    #: only at these: a subclass's own controls (filing's) decide for themselves.
+    _OPENING_CONTROLS = (
+        "engine_check", "resolve_scope", "parser_parameters",
+        "agent_probe", "filing_gate", "filing_preview",
+    )
+
+    def _anything_wants_open(self) -> bool:
+        """Is a word (of a run not cancelled) or a project read waiting?"""
+        if self._queue.pending_count() > 0:
+            return True
+        with self._resolve_lock:
+            # A resolve that only asks "is the index ready?" never opens the
+            # project and never waits for it (see `_answer_unindexed_resolves`).
+            return any(not m.get("only_if_indexed") for m in self._resolve_pending) or any(
+                m.get("type") in self._OPENING_CONTROLS for m in self._control_pending
+            )
+
+    def _is_unindexed_resolve(self, message: dict[str, Any]) -> bool:
+        """An `only_if_indexed` resolve whose answer is already known: not ready.
+
+        The index is dropped at every open (HVOs are renumbered), so a closed
+        project, or one whose index was never built, cannot have it.
+        """
+        return bool(message.get("only_if_indexed")) and (
+            not self._backend.is_open() or self._index is None
+        )
+
+    def _answer_not_indexed(self, messages: list[dict[str, Any]]) -> None:
+        for message in messages:
+            self._emit(
+                {
+                    "type": "resolved",
+                    "request_id": message.get("request_id"),
+                    "run_id": message.get("run_id"),
+                    "resolutions": [],
+                    "index_ready": False,
+                    "index_entries": 0,
+                }
+            )
+
+    def _answer_unindexed_resolves(self) -> None:
+        """Answer parked `only_if_indexed` resolves that cannot succeed, at once.
+
+        Never opens the project and never waits for a turn: a courtesy
+        proposal must not block its caller behind another server's run (#499).
+        Called from the main loop and, while it waits for a turn, from the
+        wait's probe. Other resolves stay parked.
+        """
+        with self._resolve_lock:
+            taken = [m for m in self._resolve_pending if self._is_unindexed_resolve(m)]
+            if taken:
+                self._resolve_pending = [
+                    m for m in self._resolve_pending if not self._is_unindexed_resolve(m)
+                ]
+        self._answer_not_indexed(taken)
+
+    def _open_if_wanted(self) -> None:
+        """Open the project now if it is closed and something is waiting for it.
+
+        The worker no longer opens before `ready` (#499 T020), so the first
+        request opens it here, and so does any request that arrives after an
+        idle close (#223). A failure answers every waiting request with the
+        error and leaves the worker alive and closed; the next request tries
+        again. It never raises.
+        """
+        if self._backend.is_open() or not self._anything_wants_open():
+            return
+        self._open_or_fail()
+
+    def _open_or_fail(self, in_hand: tuple = (), words: bool = False) -> Optional[set]:
+        """`_ensure_project_open`, but a failure is answered, never raised.
+
+        `in_hand` lists `(request_id, run_id, unlimited)` of requests the caller already
+        took off the queues (the word `_parse_one` holds -- `words=True` -- or
+        the messages a drain swapped out); they get the error too, with
+        everything still waiting. Returns None if the project is not open (every
+        request was answered), else the request ids answered while waiting for
+        the turn (a cancelled word, a control that waited too long): the caller
+        must not answer those again.
+        """
+        try:
+            return self._ensure_project_open_for(in_hand, words)
+        except TurnWaitEnded:
+            return None  # nothing wants the project; the probe answered everything
+        except WorkerStopping as stop:
+            self._answer_everything_pending(
+                str(stop), in_hand, answered=getattr(stop, "answered_request_ids", None))
+            return None
+        except Exception as exc:  # noqa: BLE001 -- answered below
+            self._project_open_failed(exc, in_hand)
+            return None
+
+    def _project_open_failed(self, exc: Exception, in_hand: tuple = ()) -> None:
+        _log(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}")
+        message = (
+            f"Failed to open project {self.project_name!r}: "
+            f"{type(exc).__name__}: {exc}"
+        )
+        try:  # drop anything half-open; a later request opens from scratch
+            self._backend.release()
+        except Exception as release_exc:  # noqa: BLE001
+            _log(f"release after a failed open failed: {release_exc}")
+        self._answer_everything_pending(
+            message, in_hand, open_failed=True,
+            answered=getattr(exc, "answered_request_ids", None))
+
+    def _answer_everything_pending(
+        self,
+        message: str,
+        in_hand: tuple = (),
+        *,
+        open_failed: bool = False,
+        error_code: Optional[str] = None,
+        detail: Optional[dict[str, Any]] = None,
+        answered: Optional[set] = None,
+    ) -> None:
+        """Answer every request waiting for the project with one error.
+
+        `answered` holds request ids the wait for the turn already answered
+        (a cancelled word, a control that waited too long): not answered twice.
+
+        `fatal` tells the server the error is about the worker, not about the
+        word: a batch ends at once instead of recording one bad word per word
+        (an error with no code counts as a single bad word).
+        """
+
+        done = answered or set()
+
+        def _error(request_id: Any, run_id: Any) -> None:
+            if request_id is None or request_id in done:
+                return
+            self._emit(
+                {
+                    "type": "error",
+                    "request_id": request_id,
+                    "run_id": run_id,
+                    "error_code": error_code,
+                    "detail": detail,
+                    "message": message,
+                    "fatal": True,
+                    "open_failed": open_failed,
+                }
+            )
+
+        for request_id, run_id, *_ in in_hand:
+            _error(request_id, run_id)
+        # Every queued word: drain the queue and answer each one's request.
+        # A cancelled run's words are not returned by `dequeue()`; they are
+        # answered as cancelled by `_drain_cancellations`.
+        while True:
+            word = self._queue.dequeue()
+            if word is None:
+                break
+            meta = self._pending_meta.pop((word.run_id, word.index_in_run), None)
+            if meta is not None:
+                _error(meta.get("request_id"), word.run_id)
+        with self._resolve_lock:
+            resolves, self._resolve_pending = self._resolve_pending, []
+            mine = [m for m in self._control_pending
+                    if m.get("type") in self._OPENING_CONTROLS]
+            self._control_pending = [m for m in self._control_pending
+                                     if m.get("type") not in self._OPENING_CONTROLS]
+        for pending in (resolves, mine):
+            for msg in pending:
+                _error(msg.get("request_id"), msg.get("run_id"))
 
     def _release_if_idle(self) -> None:
         """Drop the project -- and its fwdata lock -- now that nothing is
@@ -381,7 +653,15 @@ class ParseWorker:
         if self._open_runs:
             return
         if self._backend.is_open():
+            self._close_project()
+
+    def _close_project(self) -> None:
+        """Close the project, then give back a turn that was kept until now (#499)."""
+        try:
             self._backend.release()
+        finally:
+            if self._turn is not None:
+                self._turn.project_closed()
 
     def _drain_resolves(self) -> None:
         """Answer every parked resolve request. Runs on the main loop only.
@@ -401,9 +681,16 @@ class ParseWorker:
         """
         with self._resolve_lock:
             pending, self._resolve_pending = self._resolve_pending, []
+        # Before any open: these are answered now, whatever else is waiting.
+        self._answer_not_indexed([m for m in pending if self._is_unindexed_resolve(m)])
+        pending = [m for m in pending if not self._is_unindexed_resolve(m)]
         if not pending:
             return
-        self._ensure_project_open()
+        self._refresh_stale_snapshot(pending[0].get("run_id"))
+        answered = self._open_or_fail(_in_hand(pending))
+        if answered is None:
+            return
+        pending = [m for m in pending if m.get("request_id") not in answered]
 
         from .resolver import LexiconIndex, resolve_spec
 
@@ -482,7 +769,12 @@ class ParseWorker:
             pending, self._control_pending = self._control_pending, []
         if not pending:
             return
-        self._ensure_project_open()
+        if any(m.get("type") in self._OPENING_CONTROLS for m in pending):
+            self._refresh_stale_snapshot(pending[0].get("run_id"))
+        answered = self._open_or_fail(_in_hand(pending))
+        if answered is None:
+            return
+        pending = [m for m in pending if m.get("request_id") not in answered]
         for message in pending:
             request_id = message.get("request_id")
             try:
@@ -638,11 +930,31 @@ class ParseWorker:
             return
 
         self._note_interleave(word)
+        self._refresh_stale_snapshot(word.run_id)
         # #223: reopen first if `_release_if_idle` closed the project since
         # the last word -- covers BOTH the gated path (`preflight()` inside
         # `_before_parse`) and the batch path, which skips `preflight()`
         # for a word carrying `engine_at_submission` (see `_before_parse`).
-        self._ensure_project_open()
+        answered = self._open_or_fail(
+            ((meta.get("request_id"), word.run_id, False),), words=True)
+        if answered is None or (
+            meta.get("request_id") is not None and meta.get("request_id") in answered
+        ):
+            return
+
+        # Before the word is parsed and BEFORE its result is emitted: the
+        # server applies a run message at once but a result a tick later, and
+        # drops the run's listener when the run ends. A warning sent after
+        # the result of a one-word run would be lost.
+        self._observe_project_change(word.run_id)
+
+        # T027: on EVERY word, apart from the early returns above. Not parsed;
+        # coded so the server ends the run (an uncoded error is one bad word).
+        if self._backend.commit_log_filling():
+            self._report_exception(
+                CommitLogFilling(self._completed.get(word.run_id, 0)),
+                meta.get("request_id"), word.run_id)
+            return
 
         try:
             load_started = self._before_parse(word, meta)
@@ -746,6 +1058,10 @@ class ParseWorker:
         A read, not the gate: nothing here raises, and the word goes on to
         be parsed. The results stay labelled with the submission engine,
         which is the one the run was admitted under (FR-024).
+
+        It cannot fire for a DETACHED worker: that worker reads a snapshot and
+        never sees a parser switched after its open (#500). The general
+        "project changed" warning is what covers that case.
         """
         if run_id in self._engine_change_reported:
             return
@@ -761,6 +1077,31 @@ class ParseWorker:
                 "engine_now": engine_now,
             }
         )
+
+    def _observe_project_change(self, run_id: str) -> None:
+        """Tell a run, once, that the project changed after this worker opened it.
+
+        Checked at every word boundary, reported at most once per run. The
+        read is True / False / None: only True is reported. "Unknown" is
+        logged (once per run) and NEVER reported as unchanged, and nothing
+        here can fail or delay a parse: it never raises.
+        """
+        if run_id in self._project_change_reported:
+            return
+        try:
+            changed = self._backend.project_changed()
+        except Exception as exc:  # noqa: BLE001 -- a report, not a gate
+            _log(f"project-change check failed: {type(exc).__name__}: {exc}")
+            return
+        if changed is None:
+            if run_id not in self._project_change_unknown_logged:
+                self._project_change_unknown_logged.add(run_id)
+                _log("project-change check: unknown (the read failed or was torn).")
+            return
+        if not changed:
+            return
+        self._project_change_reported.add(run_id)
+        self._emit({"type": "project_changed", "run_id": run_id})
 
     def _answer_filing_gate(self, message: dict[str, Any]) -> None:
         """The refuse-to-file gate's inputs (CP4 FR-020..FR-023, FR-039).
@@ -923,6 +1264,6 @@ class ParseWorker:
     def release(self) -> None:
         """Drop the grammar and the project. Safe to call twice."""
         try:
-            self._backend.release()
+            self._close_project()
         except Exception as exc:  # noqa: BLE001
             _log(f"backend release failed: {type(exc).__name__}: {exc}")

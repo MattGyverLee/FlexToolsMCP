@@ -440,7 +440,18 @@ def _resolve_project(project_name: Optional[str]):
             resolved,
             log_context="flextools_try_word",
         )
-    return name, None
+    # T083: LCM names its mutex and commit-log section from the spelling it is
+    # opened with, and Windows object names are case-sensitive. The resolver
+    # returns the project FOLDER's spelling (or the caller's, when discovery
+    # is unavailable); the worker must open with the .fwdata file's own.
+    try:
+        from ...project_queue import on_disk_project_stem
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.project_queue import on_disk_project_stem
+        except ImportError as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
+    return on_disk_project_stem(name), None
 
 
 # ---------------------------------------------------------------------------

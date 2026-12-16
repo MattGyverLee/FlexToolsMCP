@@ -34,6 +34,7 @@ if src_path not in [p for p in _existing_pythonpath.split(os.pathsep) if p]:
 # Issue #173: isolate logs for the whole suite before any test module imports
 # flextoolsmcp.server.kernel (several test files import kernel at collection time).
 _PYTEST_LOG_DIR: Path | None = None
+_PYTEST_QUEUE_DIR: Path | None = None
 
 
 def pytest_configure(config):
@@ -50,6 +51,16 @@ def pytest_configure(config):
     # Issue #482: no test may start the update-check thread (real-home write +
     # PyPI egress). Must precede the early return below.
     os.environ.setdefault("FLEXTOOLSMCP_NO_UPDATE_CHECK", "1")
+    # project-access-queue (#499): the cross-process project queue must never
+    # touch the real %LOCALAPPDATA% queue directory. Child processes inherit it.
+    global _PYTEST_QUEUE_DIR
+    if not os.environ.get("FLEXTOOLSMCP_QUEUE_DIR"):
+        _PYTEST_QUEUE_DIR = Path(tempfile.mkdtemp(prefix="flextoolsmcp_pytest_queue_"))
+        os.environ["FLEXTOOLSMCP_QUEUE_DIR"] = str(_PYTEST_QUEUE_DIR)
+    # project_turn's default LCM mutex checker would open the real, machine-wide
+    # SIL writing-system mutex (and may clear it). Under pytest it reports every
+    # name free; child processes inherit this. Opt in with `real_lcm_mutexes`.
+    os.environ["FLEXTOOLSMCP_LCM_MUTEX_CHECK"] = "off"
     if os.environ.get("FLEXTOOLSMCP_LOG_DIR"):
         return
     _PYTEST_LOG_DIR = Path(tempfile.mkdtemp(prefix="flextoolsmcp_pytest_logs_"))
@@ -117,6 +128,10 @@ def pytest_unconfigure(config):
     if _PYTEST_LOG_DIR is not None and _PYTEST_LOG_DIR.exists():
         shutil.rmtree(_PYTEST_LOG_DIR, ignore_errors=True)
     _PYTEST_LOG_DIR = None
+    global _PYTEST_QUEUE_DIR
+    if _PYTEST_QUEUE_DIR is not None and _PYTEST_QUEUE_DIR.exists():
+        shutil.rmtree(_PYTEST_QUEUE_DIR, ignore_errors=True)
+    _PYTEST_QUEUE_DIR = None
 
 
 def require_live_flexicon():
@@ -405,3 +420,9 @@ def _load_server_module(module_name: str = "_server_module_under_test"):
     assert spec.loader is not None
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.fixture
+def real_lcm_mutexes(monkeypatch):
+    """Opt in to the real LCM mutex checker (project_turn); use made-up names only."""
+    monkeypatch.delenv("FLEXTOOLSMCP_LCM_MUTEX_CHECK", raising=False)

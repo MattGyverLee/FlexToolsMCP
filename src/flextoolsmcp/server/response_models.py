@@ -7,7 +7,7 @@ Provides:
 - BaseEnvelope: common _contract / status / op_id fields
 - Per-tool *Success models (extra="ignore" for forward-compat)
 - RejectionEnvelope with a discriminated union keyed on error_code
-- 49 per-code detail models (12 existing + 4 folded in + nested_unit_of_work
+- 50 per-code detail models (12 existing + 4 folded in + nested_unit_of_work
   + hvo_literal_write_risk + raw_addcustomfield_write_risk + invalid_api_mode
   + 4 parser-check CP1 codes
   + 3 parser-check CP2b codes: parse_morph_unresolved, parse_run_not_found,
@@ -26,7 +26,8 @@ Provides:
   + unknown_method (#306)
    + unknown_method (#306)
    + unknown_import (#305)
-   + requires_exclusive_access (exclusive-access-gate))
+   + requires_exclusive_access (exclusive-access-gate)
+   + project_busy (project-access-queue, #499))
 
 All field aliases reference KEY_* constants from response_keys so renames
 propagate automatically.
@@ -619,6 +620,37 @@ class RequiresExclusiveAccessDetail(BaseModel):
     stage: Optional[str] = None
 
 
+class ProjectBusyDetail(BaseModel):
+    """Detail payload for project_busy (project-access-queue D5, #499).
+
+    The project's turn, or one of LCM's named mutexes, was not free within
+    ``queue_timeout_seconds``. Retryable: nothing was executed and nothing was
+    written, so this NEVER carries ``writes_committed`` (not even as null).
+    ``reason``: ``project_turn`` (another process holds the turn),
+    ``lcm_mutex`` (an LCM mutex is busy or abandoned) or ``queue_error`` (the
+    queue itself failed after joining; writes only).
+    """
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    error_code: Literal["project_busy"] = "project_busy"
+    # Always set by the handler; optional so the model builds from the code alone.
+    reason: Optional[Literal["project_turn", "lcm_mutex", "queue_error"]] = None
+    # holder.json of the turn's holder (server_pid, runner_pid, kind, op_id,
+    # started_epoch, token), or None when unknown / not a turn wait.
+    holder: Optional[Dict[str, Any]] = None
+    waited_seconds: float = 0.0
+    ahead: int = 0
+    max_wait_seconds: Optional[float] = None
+    # reason == "lcm_mutex": the mutex that stayed busy, its state, and why a
+    # clear was refused.
+    mutex: Optional[str] = None
+    mutex_state: Optional[str] = None
+    blockers: List[str] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
+    retryable: bool = True
+    guidance: str = ""
+    next_steps: List[Any] = Field(default_factory=list)
+
+
 class ProjectDriveUnavailableDetail(BaseModel):
     """Detail payload for project_drive_unavailable rejections."""
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -1173,7 +1205,7 @@ class RecipeNotFoundDetail(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Discriminated union over all 49 per-code detail models
+# Discriminated union over all 50 per-code detail models
 # ---------------------------------------------------------------------------
 
 AnyDetail = Union[
@@ -1201,6 +1233,7 @@ AnyDetail = Union[
     NoUnitOfWorkDetail,
     ProjectLockedDetail,
     RequiresExclusiveAccessDetail,
+    ProjectBusyDetail,
     ProjectDriveUnavailableDetail,
     ProjectPathMismatchDetail,
     ProjectNotFoundDetail,

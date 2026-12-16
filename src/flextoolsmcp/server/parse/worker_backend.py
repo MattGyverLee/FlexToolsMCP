@@ -51,6 +51,20 @@ class _ParseBackend:
         """
         return None
 
+    def turn_facts(self) -> dict[str, Any]:
+        """What the worker needs to know to decide which turn to keep (#499).
+
+        `{"detached": bool, "shared": bool | None}`, read right after `open()`.
+        Detached: the process let go of the project. Shared: sharing is ON
+        (None = not known, treated as OFF: the safe side keeps the turn). A
+        backend that opens nothing keeps no turn, so the default says so.
+        """
+        return {"detached": True, "shared": None}
+
+    def commit_log_filling(self) -> bool:
+        """T027: True when a detached reader's shared commit log is over the limit."""
+        return False
+
     def preflight(self) -> None:
         """The engine gate. Called FIRST, before anything else per request.
 
@@ -98,6 +112,14 @@ class _ParseBackend:
         gate once, at submission, and from then on its words observe the
         engine through this read so a mid-job change becomes a warning on the
         run rather than a refusal of the words still queued.
+        """
+        return None
+
+    def project_changed(self) -> Optional[bool]:
+        """Has the project changed since this backend opened it? (#500)
+
+        True / False / None (unknown). Default None: a backend that cannot
+        tell says so, and the worker then reports nothing. Never raises.
         """
         return None
 
@@ -183,7 +205,15 @@ class _StubBackend(_ParseBackend):
     #: assert the resolved order: descending occurrence, then alphabetical.
     STUB_CORPUS: dict[str, int] = {"pukul": 3, "kirim": 3, "kosong": 1, "memukul": 2}
 
-    def __init__(self, *, parse_seconds: float = 0.0) -> None:
+    def __init__(
+        self,
+        *,
+        parse_seconds: float = 0.0,
+        start_closed: bool = False,
+        open_error: Optional[str] = None,
+        open_seconds: float = 0.0,
+        turn_mode: str = "detached",
+    ) -> None:
         self._loaded = False
         self._parse_seconds = parse_seconds
         #: Counts every load. A test asserts this is exactly 1 across a
@@ -202,7 +232,15 @@ class _StubBackend(_ParseBackend):
         #: later request. True at construction -- `main()` never calls
         #: `open()` for the stub branch, so it starts ready like the real
         #: backend does after its own startup `open()`.
-        self._project_open = True
+        self._project_open = not start_closed
+        #: #499: a worker started the way the real one now is (closed until
+        #: its first request), and one whose open fails with this message.
+        #: Only `worker_main` sets them, from test environment variables.
+        self._open_error = open_error
+        self._open_seconds = open_seconds
+        #: What `turn_facts()` reports: `detached`, `detached_unshared`,
+        #: `attached_shared` or `attached_unshared` (a stub worker with a turn, under test only).
+        self._turn_mode = turn_mode
         self.open_count = 0
         self.release_count = 0
 
@@ -210,8 +248,18 @@ class _StubBackend(_ParseBackend):
         return self._project_open
 
     def open(self) -> None:
+        if self._open_seconds:
+            time.sleep(self._open_seconds)
+        if self._open_error:
+            raise RuntimeError(self._open_error)
         self._project_open = True
         self.open_count += 1
+
+    def turn_facts(self) -> dict[str, Any]:
+        return {
+            "detached": self._turn_mode in ("detached", "detached_unshared"),
+            "shared": self._turn_mode not in ("attached_unshared", "detached_unshared"),
+        }
 
     def ensure_grammar(self, run_id: str) -> bool:
         if self._loaded:

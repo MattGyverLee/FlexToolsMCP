@@ -51,6 +51,16 @@ class _ParseBackend:
         """
         return None
 
+    def turn_facts(self) -> dict[str, Any]:
+        """What the worker needs to know to decide which turn to keep (#499).
+
+        `{"detached": bool, "shared": bool | None}`, read right after `open()`.
+        Detached: the process let go of the project. Shared: sharing is ON
+        (None = not known, treated as OFF: the safe side keeps the turn). A
+        backend that opens nothing keeps no turn, so the default says so.
+        """
+        return {"detached": True, "shared": None}
+
     def commit_log_filling(self) -> bool:
         """T027: True when a detached reader's shared commit log is over the limit."""
         return False
@@ -201,6 +211,8 @@ class _StubBackend(_ParseBackend):
         parse_seconds: float = 0.0,
         start_closed: bool = False,
         open_error: Optional[str] = None,
+        open_seconds: float = 0.0,
+        turn_mode: str = "detached",
     ) -> None:
         self._loaded = False
         self._parse_seconds = parse_seconds
@@ -225,6 +237,10 @@ class _StubBackend(_ParseBackend):
         #: its first request), and one whose open fails with this message.
         #: Only `worker_main` sets them, from test environment variables.
         self._open_error = open_error
+        self._open_seconds = open_seconds
+        #: What `turn_facts()` reports: `detached`, `attached_shared` or
+        #: `attached_unshared` (a stub worker with a turn, under test only).
+        self._turn_mode = turn_mode
         self.open_count = 0
         self.release_count = 0
 
@@ -232,10 +248,18 @@ class _StubBackend(_ParseBackend):
         return self._project_open
 
     def open(self) -> None:
+        if self._open_seconds:
+            time.sleep(self._open_seconds)
         if self._open_error:
             raise RuntimeError(self._open_error)
         self._project_open = True
         self.open_count += 1
+
+    def turn_facts(self) -> dict[str, Any]:
+        return {
+            "detached": self._turn_mode == "detached",
+            "shared": self._turn_mode != "attached_unshared",
+        }
 
     def ensure_grammar(self, run_id: str) -> bool:
         if self._loaded:

@@ -54,7 +54,7 @@ from typing import Any, Callable, Optional
 
 from .priority import Priority
 from .stages import RunStage
-from .worker_client import MEASUREMENT_ROLE
+from .worker_client import MEASUREMENT_ROLE, WorkerError
 
 __all__ = [
     "DEFAULT_BOUND_SECONDS",
@@ -255,6 +255,46 @@ async def measure_word(
         return await _measure_alone(runner, project_name, wordform, bound, clock)
 
 
+def _queued_seconds(worker: Any) -> float:
+    """Seconds the worker has spent waiting for its turn (0 for a double with no such notion)."""
+    reader = getattr(worker, "queued_seconds", None)
+    try:
+        return float(reader()) if callable(reader) else 0.0
+    except Exception:  # noqa: BLE001 -- a double that cannot say
+        return 0.0
+
+
+def _ends_measurement(exc: Exception) -> bool:
+    """Does this failure of the parameter read end the measurement (#499)?
+
+    A project that would not open, or is busy: the word would only meet the
+    same refusal after another wait.
+    """
+    if not isinstance(exc, WorkerError):
+        return False
+    if getattr(exc, "error_code", None) == "project_busy":
+        return True
+    return bool(getattr(exc, "run_fatal", False))
+
+
+async def _wait_out_queue(handle, worker, started, queued_before, bound, clock) -> None:
+    """Wait on, past the grace window, for the time the worker spent queued.
+
+    `start_run` stops waiting after `bound` wall seconds. While the worker
+    waited for its turn the grammar was not running, so that time is given
+    back: wait until `bound` seconds NOT queued have passed.
+    """
+    while not handle.is_terminal:
+        queued = _queued_seconds(worker) - queued_before
+        if queued <= 0:
+            return  # never queued: the window was the bound
+        remaining = bound - (clock() - started - queued)
+        if remaining <= 0.001:
+            return
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(asyncio.shield(handle.done.wait()), timeout=remaining)
+
+
 async def _measure_alone(runner, project_name, wordform, bound, clock):
     """One measurement, with the project's measurement worker to itself."""
     try:
@@ -265,16 +305,28 @@ async def _measure_alone(runner, project_name, wordform, bound, clock):
         await runner.release_worker(project_name, role=MEASUREMENT_ROLE)
         raise
 
+    # The worker opens its project on its first request (#499), possibly after
+    # waiting for its turn behind other servers. This request IS that open, so
+    # it has no limit but the caller's own cancel, and the clock starts only
+    # after it. Its answer is context, never a gate (a worker that cannot read
+    # the parameters still measures) -- except that a project which would not
+    # open, or is busy, ends the measurement with that error rather than being
+    # tried a second time by the word.
     parameters: Optional[dict[str, Any]] = None
-    with contextlib.suppress(Exception):
-        # Context, never a gate: a worker that cannot read them still
-        # measures. Asked before the parse, while the worker is idle.
+    try:
         parameters = await worker.parser_parameters(
             request_id=f"params:{uuid.uuid4().hex[:12]}",
-            timeout=min(bound, 30.0),
+            timeout=None,
         )
+    except BaseException as exc:
+        if isinstance(exc, Exception) and not _ends_measurement(exc):
+            pass  # context only: measure without it
+        else:
+            await runner.release_worker(project_name, role=MEASUREMENT_ROLE)
+            raise
 
     started = clock()
+    queued_before = _queued_seconds(worker)
     handle = await runner.start_run(
         project_name=project_name,
         wordforms=[wordform],
@@ -285,8 +337,12 @@ async def _measure_alone(runner, project_name, wordform, bound, clock):
     )
 
     try:
+        # If the first word had to reopen the project and wait for its turn,
+        # that wait is not the grammar's time: keep waiting for what is left.
+        await _wait_out_queue(handle, worker, started, queued_before, bound, clock)
+        queued = max(0.0, _queued_seconds(worker) - queued_before)
         if handle.is_terminal:
-            elapsed = clock() - started
+            elapsed = max(0.0, clock() - started - queued)
             if handle.stage is RunStage.FAILED:
                 raise MeasurementFailed(handle)
             return BoundedMeasurement(
@@ -307,7 +363,8 @@ async def _measure_alone(runner, project_name, wordform, bound, clock):
         # `cancelled`, and what matters is where the grammar had got to.
         stage_at_bound = handle.stage.value
         await runner.terminate_run(handle.run_id)
-        elapsed = clock() - started
+        queued = max(0.0, _queued_seconds(worker) - queued_before)
+        elapsed = max(0.0, clock() - started - queued)
         return BoundedMeasurement(
             wordform=wordform,
             bound_seconds=bound,

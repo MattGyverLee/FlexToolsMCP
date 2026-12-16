@@ -447,6 +447,18 @@ class _RealBackend(_ParseBackend):
             cache, self._backend_kind, self._project_name, self._fwdata_before_open
         )
 
+    def turn_facts(self) -> dict[str, Any]:
+        """#499: did the last open end detached, and is the project shared?
+
+        Read right after `open()`. `shared` is None when the backend class is
+        unknown (the worker then keeps its turn until it closes).
+        """
+        kind = self._backend_kind
+        return {
+            "detached": bool(self._detached),
+            "shared": None if kind is None else kind == SHARED_STORER_NAME,
+        }
+
     def commit_log_filling(self) -> bool:
         """T027: a detached reader on a shared project, and the commit log is
         past `lcm_storer.COMMIT_LOG_LIMIT`. False when unreadable or not applicable."""

@@ -52,6 +52,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
@@ -206,6 +207,14 @@ class ParseWorkerClient:
         self._exit_code: Optional[int] = None
         self._closed = False
         self._write_lock = asyncio.Lock()
+        #: #499: the worker's wait for its project's turn. `queued` while it
+        #: waits; time spent so does not count against any request's timeout
+        #: (`_await_answer`). `last_turn` is the newest `turn` message.
+        self._turn_queued = False
+        self._queued_since: Optional[float] = None
+        self._queued_total = 0.0
+        self.last_turn: Optional[dict[str, Any]] = None
+        self.turn_listener: Optional[Callable[[dict[str, Any]], None]] = None
 
     # -- lifecycle --------------------------------------------------------
 
@@ -544,6 +553,10 @@ class ParseWorkerClient:
                     _log.warning("Run listener failed: %s", exc)
             return
 
+        if kind == "turn":
+            self._on_turn(message)
+            return
+
         if kind == "assemblies":
             waiters, self._assembly_waiters = self._assembly_waiters, []
             for future in waiters:
@@ -555,6 +568,70 @@ class ParseWorkerClient:
             return
 
         _log.warning("Unknown worker message type %r", kind)
+
+    def _on_turn(self, message: dict[str, Any]) -> None:
+        """The worker's wait for the project's turn (#499): note it, then tell everyone.
+
+        Routed to this client (queued state, `last_turn`, `turn_listener`) and
+        to the listener of EVERY run on this worker: the worker waits once for
+        all of them. Listeners ignore what they do not know.
+        """
+        now = time.monotonic()
+        queued = message.get("state") == "queued"
+        if queued and not self._turn_queued:
+            self._queued_since = now
+        elif not queued and self._turn_queued and self._queued_since is not None:
+            self._queued_total += now - self._queued_since
+            self._queued_since = None
+        self._turn_queued = queued
+        self.last_turn = dict(message)
+        for callback in [self.turn_listener, *self._run_listeners.values()]:
+            if callback is None:
+                continue
+            try:
+                callback(message)
+            except Exception as exc:  # noqa: BLE001
+                _log.warning("Turn listener failed: %s", exc)
+
+    @property
+    def turn_queued(self) -> bool:
+        """Is the worker waiting for its project's turn right now?"""
+        return self._turn_queued
+
+    def queued_seconds(self) -> float:
+        """Total seconds this worker has spent waiting for its turn (running total)."""
+        total = self._queued_total
+        if self._turn_queued and self._queued_since is not None:
+            total += time.monotonic() - self._queued_since
+        return total
+
+    async def _await_answer(
+        self, future: "asyncio.Future", timeout: Optional[float]
+    ) -> dict[str, Any]:
+        """Await `future` for `timeout` seconds NOT counting time the worker spent queued.
+
+        A worker that waits for its project's turn answers nothing until it
+        has one, and that wait is no fault of the request (#499). `None` waits
+        without limit. On expiry the future is cancelled and `asyncio.
+        TimeoutError` raised, as `asyncio.wait_for` does.
+        """
+        if timeout is None:
+            return await future
+        start = time.monotonic()
+        queued_at_start = self.queued_seconds()
+        try:
+            while True:
+                spent = (time.monotonic() - start) - (self.queued_seconds() - queued_at_start)
+                left = timeout - spent
+                if left <= 0:
+                    future.cancel()
+                    raise asyncio.TimeoutError()
+                done, _ = await asyncio.wait({future}, timeout=left)
+                if done:
+                    return future.result()
+        except asyncio.CancelledError:
+            future.cancel()
+            raise
 
     def _fail_pending(self, exc: Exception) -> None:
         """Resolve every waiting caller rather than leaving them hanging.
@@ -651,7 +728,9 @@ class ParseWorkerClient:
 
         return await future
 
-    async def _request(self, message: dict[str, Any], timeout: float) -> dict[str, Any]:
+    async def _request(
+        self, message: dict[str, Any], timeout: Optional[float]
+    ) -> dict[str, Any]:
         """Send one request that carries a `request_id` and await its answer."""
         loop = asyncio.get_running_loop()
         future: asyncio.Future = loop.create_future()
@@ -663,7 +742,7 @@ class ParseWorkerClient:
             self._pending.pop(request_id, None)
             raise
         try:
-            return await asyncio.wait_for(future, timeout=timeout)
+            return await self._await_answer(future, timeout)
         finally:
             self._pending.pop(request_id, None)
 
@@ -680,7 +759,7 @@ class ParseWorkerClient:
         return str(answer.get("engine") or "")
 
     async def parser_parameters(
-        self, *, request_id: str, timeout: float = 60.0
+        self, *, request_id: str, timeout: Optional[float] = 60.0
     ) -> Optional[dict[str, Any]]:
         """The project's stored parser parameters, READ (FR-055).
 
@@ -831,7 +910,7 @@ class ParseWorkerClient:
             self._pending.pop(request_id, None)
             raise
 
-        return await asyncio.wait_for(future, timeout=timeout)
+        return await self._await_answer(future, timeout)
 
     async def loaded_assemblies(self, *, timeout: float = 30.0) -> list:
         """The worker's OWN loaded CLR assemblies, by simple name.

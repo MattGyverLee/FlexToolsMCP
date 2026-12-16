@@ -36,6 +36,7 @@ from .worker_sandbox_backend import (
     SANDBOX_REFUSED_MESSAGES,
     SandboxJobFailed,
 )
+from .worker_turn import TurnWaitEnded, WorkerStopping, WorkerTurn
 
 
 # ---------------------------------------------------------------------------
@@ -84,9 +85,14 @@ class ParseWorker:
         backend: Optional[_ParseBackend] = None,
         idle_timeout: float = DEFAULT_IDLE_TIMEOUT_SECONDS,
         emit=_emit,
+        turn: Optional[WorkerTurn] = None,
     ) -> None:
         self.project_name = project_name
         self._backend = backend if backend is not None else _StubBackend()
+        #: #499 T021: the turn taken around the open. Given only by
+        #: `worker_main` (the real read backend), never to a filing worker, so
+        #: every other worker opens exactly as before.
+        self._turn = turn
         self._idle_timeout = idle_timeout
         self._emit = emit
 
@@ -391,11 +397,24 @@ class ParseWorker:
         longer exists once the grammar is rebuilt, so it is dropped too
         rather than served stale until the next load overwrites it.
         """
+        self._ensure_project_open_for()
+
+    def _ensure_project_open_for(self, in_hand: tuple = (), words: bool = False) -> set:
+        """Open the project if it is closed; returns request ids answered while waiting.
+
+        With a turn (#499) the open waits for the project's turn first, on this
+        thread, answering cancels and the rest as it waits (`worker_turn.py`).
+        """
         if self._backend.is_open():
-            return
-        self._backend.open()
+            return set()
+        answered: set = set()
+        if self._turn is None:
+            self._backend.open()
+        else:
+            answered = self._turn.open_project(self, in_hand, words)
         self._index = None
         self._load_baseline = None
+        return answered
 
     #: The control messages that need the project open. `_open_if_wanted` looks
     #: only at these: a subclass's own controls (filing's) decide for themselves.
@@ -426,20 +445,27 @@ class ParseWorker:
             return
         self._open_or_fail()
 
-    def _open_or_fail(self, in_hand: tuple = ()) -> bool:
+    def _open_or_fail(self, in_hand: tuple = (), words: bool = False) -> Optional[set]:
         """`_ensure_project_open`, but a failure is answered, never raised.
 
         `in_hand` lists `(request_id, run_id)` of requests the caller already
-        took off the queues (the word `_parse_one` holds, the messages a drain
-        swapped out); they get the error too, with everything still waiting.
-        Returns True if the project is open.
+        took off the queues (the word `_parse_one` holds -- `words=True` -- or
+        the messages a drain swapped out); they get the error too, with
+        everything still waiting. Returns None if the project is not open (every
+        request was answered), else the request ids answered while waiting for
+        the turn (a cancelled word, a control that waited too long): the caller
+        must not answer those again.
         """
         try:
-            self._ensure_project_open()
-            return True
+            return self._ensure_project_open_for(in_hand, words)
+        except TurnWaitEnded:
+            return None  # nothing wants the project; the probe answered everything
+        except WorkerStopping as stop:
+            self._answer_everything_pending(str(stop), in_hand)
+            return None
         except Exception as exc:  # noqa: BLE001 -- answered below
             self._project_open_failed(exc, in_hand)
-            return False
+            return None
 
     def _project_open_failed(self, exc: Exception, in_hand: tuple = ()) -> None:
         _log(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}")
@@ -519,7 +545,15 @@ class ParseWorker:
         if self._open_runs:
             return
         if self._backend.is_open():
+            self._close_project()
+
+    def _close_project(self) -> None:
+        """Close the project, then give back a turn that was kept until now (#499)."""
+        try:
             self._backend.release()
+        finally:
+            if self._turn is not None:
+                self._turn.project_closed()
 
     def _drain_resolves(self) -> None:
         """Answer every parked resolve request. Runs on the main loop only.
@@ -541,8 +575,10 @@ class ParseWorker:
             pending, self._resolve_pending = self._resolve_pending, []
         if not pending:
             return
-        if not self._open_or_fail(_in_hand(pending)):
+        answered = self._open_or_fail(_in_hand(pending))
+        if answered is None:
             return
+        pending = [m for m in pending if m.get("request_id") not in answered]
 
         from .resolver import LexiconIndex, resolve_spec
 
@@ -621,8 +657,10 @@ class ParseWorker:
             pending, self._control_pending = self._control_pending, []
         if not pending:
             return
-        if not self._open_or_fail(_in_hand(pending)):
+        answered = self._open_or_fail(_in_hand(pending))
+        if answered is None:
             return
+        pending = [m for m in pending if m.get("request_id") not in answered]
         for message in pending:
             request_id = message.get("request_id")
             try:
@@ -782,7 +820,10 @@ class ParseWorker:
         # the last word -- covers BOTH the gated path (`preflight()` inside
         # `_before_parse`) and the batch path, which skips `preflight()`
         # for a word carrying `engine_at_submission` (see `_before_parse`).
-        if not self._open_or_fail(((meta.get("request_id"), word.run_id),)):
+        answered = self._open_or_fail(((meta.get("request_id"), word.run_id),), words=True)
+        if answered is None or (
+            meta.get("request_id") is not None and meta.get("request_id") in answered
+        ):
             return
 
         # Before the word is parsed and BEFORE its result is emitted: the
@@ -1105,6 +1146,6 @@ class ParseWorker:
     def release(self) -> None:
         """Drop the grammar and the project. Safe to call twice."""
         try:
-            self._backend.release()
+            self._close_project()
         except Exception as exc:  # noqa: BLE001
             _log(f"backend release failed: {type(exc).__name__}: {exc}")

@@ -518,7 +518,7 @@ class ParseWorkerClient:
             future = self._pending.pop(request_id, None) if request_id else None
             if future is not None and not future.done():
                 if kind == "error":
-                    future.set_exception(_error_from(message))
+                    future.set_exception(_error_from(message, self.project_name))
                 else:
                     future.set_result(message)
                 return
@@ -891,15 +891,29 @@ class ParseWorkerClient:
             return
 
 
-def _error_from(message: dict[str, Any]) -> Exception:
+def _error_from(message: dict[str, Any], project_name: Optional[str] = None) -> Exception:
     """Rebuild a worker-side failure as a server-side exception.
 
     A `detail` dict is carried through **unchanged** and attached as
     `.detail`, because the worker already shapes it exactly like the
     matching `response_models` detail model. Rewriting it here is where the
     field names would quietly drift apart (R-03).
+
+    `open_failed` (#499): the worker now opens its project after `ready`, on
+    its first request. A failure to open reads exactly as the startup failure
+    it replaces -- a `WorkerStartupError` -- so callers see the same text and
+    type. `fatal` marks an error about the worker rather than the word
+    (`run_fatal`), which ends a batch at once.
     """
-    exc = WorkerError(message.get("message") or "Parse worker error.")
+    text = message.get("message") or "Parse worker error."
+    if message.get("open_failed"):
+        exc: WorkerError = WorkerStartupError(
+            f"Parse worker for {project_name!r} did not start: {text}"
+            if project_name else text
+        )
+    else:
+        exc = WorkerError(text)
+    exc.run_fatal = bool(message.get("fatal") or message.get("open_failed"))  # type: ignore[attr-defined]
     detail = message.get("detail")
     if isinstance(detail, dict):
         exc.detail = detail  # type: ignore[attr-defined]

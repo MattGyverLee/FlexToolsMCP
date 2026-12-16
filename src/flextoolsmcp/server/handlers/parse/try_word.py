@@ -119,6 +119,11 @@ async def handle_flextools_try_word(args: dict) -> List[TextContent]:
             detail.pop("error_code", None)
             hint = detail.get("hint") or str(refused)
             return error_response("parse_morph_unresolved", hint, **detail)
+        except WorkerError as exc:
+            # The worker opens its project on this request (#499): a project
+            # that will not open, or is busy, comes back here with its message
+            # and code, as it did from the worker's startup.
+            return _worker_error_response(exc)
 
     runner = get_runner()
     try:

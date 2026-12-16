@@ -195,7 +195,13 @@ class _StubBackend(_ParseBackend):
     #: assert the resolved order: descending occurrence, then alphabetical.
     STUB_CORPUS: dict[str, int] = {"pukul": 3, "kirim": 3, "kosong": 1, "memukul": 2}
 
-    def __init__(self, *, parse_seconds: float = 0.0) -> None:
+    def __init__(
+        self,
+        *,
+        parse_seconds: float = 0.0,
+        start_closed: bool = False,
+        open_error: Optional[str] = None,
+    ) -> None:
         self._loaded = False
         self._parse_seconds = parse_seconds
         #: Counts every load. A test asserts this is exactly 1 across a
@@ -214,7 +220,11 @@ class _StubBackend(_ParseBackend):
         #: later request. True at construction -- `main()` never calls
         #: `open()` for the stub branch, so it starts ready like the real
         #: backend does after its own startup `open()`.
-        self._project_open = True
+        self._project_open = not start_closed
+        #: #499: a worker started the way the real one now is (closed until
+        #: its first request), and one whose open fails with this message.
+        #: Only `worker_main` sets them, from test environment variables.
+        self._open_error = open_error
         self.open_count = 0
         self.release_count = 0
 
@@ -222,6 +232,8 @@ class _StubBackend(_ParseBackend):
         return self._project_open
 
     def open(self) -> None:
+        if self._open_error:
+            raise RuntimeError(self._open_error)
         self._project_open = True
         self.open_count += 1
 

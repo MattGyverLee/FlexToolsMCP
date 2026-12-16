@@ -89,7 +89,13 @@ from .stages import (
     is_terminal,
     working_stage,
 )
-from .worker_client import MEASUREMENT_ROLE, SHARED_ROLE, WorkerError, WorkerPool
+from .worker_client import (
+    MEASUREMENT_ROLE,
+    SHARED_ROLE,
+    WorkerError,
+    WorkerPool,
+    WorkerStartupError,
+)
 from ..sandbox.client import SANDBOX_ROLE, SandboxClient
 from ..sandbox.pool import SandboxWorkerPool
 
@@ -1051,6 +1057,11 @@ class ParseRunner:
         if not handle.is_batch or handle.cancel_requested:
             return False
         if getattr(exc, "error_code", None):
+            return False
+        # #499: "the project would not open" and "the worker is stopping" are
+        # about the worker, not the word; without this a batch would record
+        # each of its words as a bad word, one error per word.
+        if getattr(exc, "run_fatal", False) or isinstance(exc, WorkerStartupError):
             return False
         try:
             return bool(worker.is_running())

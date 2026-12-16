@@ -58,6 +58,11 @@ class CommitLogFilling(Exception):
                        "message": message}
 
 
+def _in_hand(messages: list[dict[str, Any]]) -> tuple:
+    """`(request_id, run_id)` of messages a drain took off its list."""
+    return tuple((m.get("request_id"), m.get("run_id")) for m in messages)
+
+
 class ParseWorker:
     """One worker, one project, at most one held grammar at a time.
 
@@ -325,6 +330,10 @@ class ParseWorker:
         """
         while True:
             self._drain_cancellations()
+            # The one place the project is opened for waiting work (#499 T020):
+            # before anything is taken off the queues, so a failure or a long
+            # wait still finds every request where it can be answered.
+            self._open_if_wanted()
             # Answered at a word boundary, like everything else that is not
             # a parse. One word of latency, never more.
             self._drain_resolves()
@@ -388,6 +397,116 @@ class ParseWorker:
         self._index = None
         self._load_baseline = None
 
+    #: The control messages that need the project open. `_open_if_wanted` looks
+    #: only at these: a subclass's own controls (filing's) decide for themselves.
+    _OPENING_CONTROLS = (
+        "engine_check", "resolve_scope", "parser_parameters",
+        "agent_probe", "filing_gate", "filing_preview",
+    )
+
+    def _anything_wants_open(self) -> bool:
+        """Is a word (of a run not cancelled) or a project read waiting?"""
+        if self._queue.pending_count() > 0:
+            return True
+        with self._resolve_lock:
+            return bool(self._resolve_pending) or any(
+                m.get("type") in self._OPENING_CONTROLS for m in self._control_pending
+            )
+
+    def _open_if_wanted(self) -> None:
+        """Open the project now if it is closed and something is waiting for it.
+
+        The worker no longer opens before `ready` (#499 T020), so the first
+        request opens it here, and so does any request that arrives after an
+        idle close (#223). A failure answers every waiting request with the
+        error and leaves the worker alive and closed; the next request tries
+        again. It never raises.
+        """
+        if self._backend.is_open() or not self._anything_wants_open():
+            return
+        self._open_or_fail()
+
+    def _open_or_fail(self, in_hand: tuple = ()) -> bool:
+        """`_ensure_project_open`, but a failure is answered, never raised.
+
+        `in_hand` lists `(request_id, run_id)` of requests the caller already
+        took off the queues (the word `_parse_one` holds, the messages a drain
+        swapped out); they get the error too, with everything still waiting.
+        Returns True if the project is open.
+        """
+        try:
+            self._ensure_project_open()
+            return True
+        except Exception as exc:  # noqa: BLE001 -- answered below
+            self._project_open_failed(exc, in_hand)
+            return False
+
+    def _project_open_failed(self, exc: Exception, in_hand: tuple = ()) -> None:
+        _log(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}")
+        message = (
+            f"Failed to open project {self.project_name!r}: "
+            f"{type(exc).__name__}: {exc}"
+        )
+        try:  # drop anything half-open; a later request opens from scratch
+            self._backend.release()
+        except Exception as release_exc:  # noqa: BLE001
+            _log(f"release after a failed open failed: {release_exc}")
+        self._answer_everything_pending(message, in_hand, open_failed=True)
+
+    def _answer_everything_pending(
+        self,
+        message: str,
+        in_hand: tuple = (),
+        *,
+        open_failed: bool = False,
+        error_code: Optional[str] = None,
+        detail: Optional[dict[str, Any]] = None,
+    ) -> None:
+        """Answer every request waiting for the project with one error.
+
+        `fatal` tells the server the error is about the worker, not about the
+        word: a batch ends at once instead of recording one bad word per word
+        (an error with no code counts as a single bad word).
+        """
+
+        def _error(request_id: Any, run_id: Any) -> None:
+            if request_id is None:
+                return
+            self._emit(
+                {
+                    "type": "error",
+                    "request_id": request_id,
+                    "run_id": run_id,
+                    "error_code": error_code,
+                    "detail": detail,
+                    "message": message,
+                    "fatal": True,
+                    "open_failed": open_failed,
+                }
+            )
+
+        for request_id, run_id in in_hand:
+            _error(request_id, run_id)
+        # Every queued word: drain the queue and answer each one's request.
+        # A cancelled run's words are not returned by `dequeue()`; they are
+        # answered as cancelled by `_drain_cancellations`.
+        while True:
+            word = self._queue.dequeue()
+            if word is None:
+                break
+            meta = self._pending_meta.pop((word.run_id, word.index_in_run), None)
+            if meta is not None:
+                _error(meta.get("request_id"), word.run_id)
+        with self._resolve_lock:
+            resolves, self._resolve_pending = self._resolve_pending, []
+            mine = [m for m in self._control_pending
+                    if m.get("type") in self._OPENING_CONTROLS]
+            self._control_pending = [m for m in self._control_pending
+                                     if m.get("type") not in self._OPENING_CONTROLS]
+        for pending in (resolves, mine):
+            for msg in pending:
+                _error(msg.get("request_id"), msg.get("run_id"))
+
     def _release_if_idle(self) -> None:
         """Drop the project -- and its fwdata lock -- now that nothing is
         in flight (#223), rather than waiting for `_idle_timeout`.
@@ -422,7 +541,8 @@ class ParseWorker:
             pending, self._resolve_pending = self._resolve_pending, []
         if not pending:
             return
-        self._ensure_project_open()
+        if not self._open_or_fail(_in_hand(pending)):
+            return
 
         from .resolver import LexiconIndex, resolve_spec
 
@@ -501,7 +621,8 @@ class ParseWorker:
             pending, self._control_pending = self._control_pending, []
         if not pending:
             return
-        self._ensure_project_open()
+        if not self._open_or_fail(_in_hand(pending)):
+            return
         for message in pending:
             request_id = message.get("request_id")
             try:
@@ -661,7 +782,8 @@ class ParseWorker:
         # the last word -- covers BOTH the gated path (`preflight()` inside
         # `_before_parse`) and the batch path, which skips `preflight()`
         # for a word carrying `engine_at_submission` (see `_before_parse`).
-        self._ensure_project_open()
+        if not self._open_or_fail(((meta.get("request_id"), word.run_id),)):
+            return
 
         # Before the word is parsed and BEFORE its result is emitted: the
         # server applies a run message at once but a result a tick later, and

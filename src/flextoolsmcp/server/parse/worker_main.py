@@ -132,7 +132,12 @@ Responses (stdout):
     {"type": "cancelled", "run_id": str, "words_completed": int}
     {"type": "error",     "request_id": str|null, "run_id": str|null,
                           "error_code": str|null, "detail": {...}|null,
-                          "message": str}
+                          "message": str, "fatal"?: true, "open_failed"?: true}
+        -- (#499, additive) `fatal`: the error is about the worker, not the
+           word, so a batch ends at once instead of recording one bad word.
+           `open_failed`: the project would not open; the message reads
+           "Failed to open project ...". The worker opens on its first request
+           (after `ready`), and answers every waiting request this way.
     {"type": "pong"}
     {"type": "bye", "reason": "shutdown"|"idle"}
 
@@ -197,7 +202,6 @@ import json
 import os
 import sys
 import threading
-import traceback
 from typing import Optional
 
 from .worker_backend import _ParseBackend, _StubBackend
@@ -268,6 +272,10 @@ def _reader_thread(worker: ParseWorker, stream=None) -> None:
                 _log(f"handle_message failed: {type(exc).__name__}: {exc}")
     finally:
         worker._stdin_closed.set()
+
+
+#: Test hook: the stub worker's open fails with this message (and it starts closed).
+_ENV_STUB_OPEN_ERROR = "FLEXTOOLSMCP_STUB_OPEN_ERROR"
 
 
 def _idle_timeout_from_env(default: float) -> float:
@@ -375,31 +383,21 @@ def main(argv: Optional[list[str]] = None) -> int:
         else:
             backend = _SandboxBackend(args.config, **sandbox_kwargs)
     elif args.stub:
-        backend = _StubBackend(parse_seconds=args.parse_delay)
+        # Test hooks (#499): start closed like the real worker, and/or fail the
+        # open with this message. Unset = the stub is open from the start.
+        stub_open_error = os.environ.get(_ENV_STUB_OPEN_ERROR) or None
+        backend = _StubBackend(
+            parse_seconds=args.parse_delay,
+            start_closed=bool(stub_open_error),
+            open_error=stub_open_error,
+        )
     else:
+        # NOT opened here (#499 T020). The worker says `ready` first and opens
+        # the project on its first request (`ParseWorker._open_if_wanted`): the
+        # open may have to wait for its turn, and nothing waiting may sit
+        # inside `WorkerPool._lock`, which covers every project. A failure to
+        # open is answered per request, so it still reaches the caller.
         backend = _RealBackend(args.project)
-        try:
-            backend.open()
-        except Exception as exc:  # noqa: BLE001
-            # Opening the project is the one failure that must be reported
-            # before `ready`: the server waits for that handshake, and a
-            # worker that never sends it would otherwise surface as a
-            # startup timeout naming nothing.
-            _log(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}")
-            _emit(
-                {
-                    "type": "error",
-                    "request_id": None,
-                    "run_id": None,
-                    "error_code": None,
-                    "detail": None,
-                    "message": (
-                        f"Failed to open project {args.project!r}: "
-                        f"{type(exc).__name__}: {exc}"
-                    ),
-                }
-            )
-            return 2
 
     worker = ParseWorker(args.project, backend=backend, idle_timeout=idle_timeout)
 

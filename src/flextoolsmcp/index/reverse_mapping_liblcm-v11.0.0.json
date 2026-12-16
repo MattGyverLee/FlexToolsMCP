@@ -66,6 +66,7 @@
         "ILexEntryRepository",
         "IMoAffixAllomorph",
         "IMoAffixAllomorphFactory",
+        "IMoAffixForm",
         "IMoStemAllomorph",
         "IMoStemAllomorphFactory",
         "IPartOfSpeech",
@@ -531,7 +532,7 @@
       "method_count": 66,
       "methods": {},
       "wraps_interfaces": [
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ILexEntry",
         "ILexEntryFactory",
         "ILexEntryRef",
@@ -922,7 +923,7 @@
       "methods": {},
       "wraps_interfaces": [
         "ICmFile",
-        "ICmFileFactory",
+        "ICmMediaFactory",
         "ILexEntry",
         "ILexPronunciation",
         "ILexPronunciationFactory",
@@ -1134,7 +1135,7 @@
     },
     "TextOperations": {
       "category": "texts",
-      "method_count": 25,
+      "method_count": 27,
       "methods": {},
       "wraps_interfaces": [
         "ICmPossibility",
@@ -1607,19 +1608,11 @@
           "methods": []
         },
         {
-          "class": "LexEntryOperations",
-          "methods": []
-        },
-        {
           "class": "MediaOperations",
           "methods": []
         },
         {
           "class": "MediaType",
-          "methods": []
-        },
-        {
-          "class": "PronunciationOperations",
           "methods": []
         }
       ],
@@ -1708,6 +1701,19 @@
         "class": "LocationOperations",
         "methods": []
       },
+      "flexlibs_stable": null
+    },
+    "ICmMediaFactory": {
+      "flexlibs_2": [
+        {
+          "class": "LexEntryOperations",
+          "methods": []
+        },
+        {
+          "class": "PronunciationOperations",
+          "methods": []
+        }
+      ],
       "flexlibs_stable": null
     },
     "ICmObject": {
@@ -3694,6 +3700,13 @@
           "methods": []
         }
       ],
+      "flexlibs_stable": null
+    },
+    "IMoAffixForm": {
+      "flexlibs_2": {
+        "class": "AllomorphOperations",
+        "methods": []
+      },
       "flexlibs_stable": null
     },
     "IMoDerivAffMsa": {

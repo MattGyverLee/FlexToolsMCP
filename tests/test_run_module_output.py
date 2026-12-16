@@ -1130,6 +1130,20 @@ class TestCycle3BodySalvage:
         _assert_body_kept(run)
         assert run.payload["status"] == "error"
 
+    def test_ultimate_fallback_when_every_response_builder_raises(
+            self, monkeypatch, tmp_path):
+        """Issue #517: plain json.dumps path must still warn about saved writes."""
+        monkeypatch.setattr(execution_mod, "_cap_info_messages", _boom)
+        monkeypatch.setattr(execution_mod, "_attach_assistance_if_loop", _boom)
+        monkeypatch.setattr(execution_mod, "_finalize_run_module_response", _boom)
+        monkeypatch.setattr(execution_mod, "json_response", _boom)
+        run = _drive(monkeypatch, tmp_path, FULL)
+        p = run.payload
+        assert p["success"] is False and p["status"] == "error"
+        assert p.get("op_id")
+        assert p["writes_committed"] is True
+        assert any("WERE saved" in s for s in p.get("next_steps", []))
+
     def test_failed_script_keeps_its_own_error_as_raw_error(self, monkeypatch, tmp_path):
         monkeypatch.setattr(execution_mod, "_cap_info_messages", _boom)
         run = _drive(monkeypatch, tmp_path, WRITE + "raise ValueError('script boom')\n")

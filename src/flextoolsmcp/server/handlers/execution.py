@@ -4338,18 +4338,10 @@ MODULE_CODE = {code}
         # 'protected_liblcm_calls'), e.g. `if modifyAllowed:
         # project.CustomFields.CreateField(...)`. That gap let a live schema
         # mutation run with confirmed=False and no lock at all.
-        is_mutating_script = compute_is_mutating_script(cert, cud_info)
-        needs_lock = write_enabled and is_mutating_script
-
-        # Exclusive-access gate (specs/_archive/exclusive-access-gate FR-003..FR-005):
-        # writing-system and custom-field changes are not safe while
-        # FieldWorks holds the project. Detect them before the probe so a
-        # write-enabled run that certified read-only (needs_lock False) still
-        # gets probed and gated. Uses the preflight report's cert, which
-        # describes the FINAL code (an accepted typo fix can turn
-        # `project.WritingSytems` into a real WS call; the module re-runs every
-        # gate, certification included, on the patched code). Read-only runs are
-        # not gated -- their guarded code never executes.
+        # Exclusive-only ops (writing-system / custom-field definitions) are
+        # mutating for confirmation and locking even when certify_script_readonly
+        # misses them (issue #507). Detect before compute_is_mutating_script()
+        # so needs_lock agrees with build_writeability_payload().
         _exclusive_matches: List[Any] = []
         _excl_cert: Dict[str, Any] = {}
         if write_enabled:
@@ -4363,6 +4355,19 @@ MODULE_CODE = {code}
             _exclusive_matches = exclusive_access.detect_exclusive_only_operations(
                 code, code_tree, _excl_cert
             )
+        is_mutating_script = compute_is_mutating_script(
+            cert, cud_info, _exclusive_matches)
+        needs_lock = write_enabled and is_mutating_script
+
+        # Exclusive-access gate (specs/_archive/exclusive-access-gate FR-003..FR-005):
+        # writing-system and custom-field changes are not safe while
+        # FieldWorks holds the project. Detect them before the probe so a
+        # write-enabled run that certified read-only (needs_lock False) still
+        # gets probed and gated. Uses the preflight report's cert, which
+        # describes the FINAL code (an accepted typo fix can turn
+        # `project.WritingSytems` into a real WS call; the module re-runs every
+        # gate, certification included, on the patched code). Read-only runs are
+        # not gated -- their guarded code never executes.
 
         # Issue #93 CP4 (T4.1): probe the project's real access state ONCE,
         # here, ahead of the confirmation gate. The probe is pure filesystem
@@ -4868,7 +4873,7 @@ MODULE_CODE = {code}
 
         # Include write certification result (issue #131: surface guarded hits too)
         execution_result["write_certification"] = build_write_certification_payload(
-            cert, cud_info
+            cert, cud_info, _exclusive_matches
         )
 
         # Issues #23 + #27: when the subprocess failed inside OpenProject

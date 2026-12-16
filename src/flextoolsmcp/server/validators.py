@@ -17,7 +17,7 @@ import ast
 import textwrap
 import tokenize
 from pathlib import Path
-from typing import Dict, Iterable, Iterator, List, Set, Optional, Any, Tuple, TypeGuard, Union
+from typing import Dict, Iterable, Iterator, List, Set, Optional, Any, Tuple, TypeGuard, Union, Sequence
 
 try:
     from .constants import (
@@ -8013,7 +8013,11 @@ def build_partial_module_rejection(
     }
 
 
-def compute_is_mutating_script(cert: dict, cud_info: dict) -> bool:
+def compute_is_mutating_script(
+    cert: dict,
+    cud_info: dict,
+    exclusive_matches: Optional[Sequence[Any]] = None,
+) -> bool:
     """Single source of truth for "does this script mutate the database".
 
     True whenever ANY of the following is non-empty/true:
@@ -8022,6 +8026,9 @@ def compute_is_mutating_script(cert: dict, cud_info: dict) -> bool:
       - cert['unprotected_liblcm_calls']  unprotected raw LibLCM / project.<X> calls
       - cert['protected_liblcm_calls']    GUARDED raw LibLCM / project.<X> calls
       - cud_info['is_cud']                line-blind regex fallback signal
+      - exclusive_matches                 writing-system / custom-field definition
+                                          writes that certify_script_readonly does
+                                          not classify (issue #507)
 
     Both build_writeability_payload() (the #49/#55 preview builder) and
     handle_run_module()'s Rung-3 `needs_lock` gate MUST call this same
@@ -8050,10 +8057,14 @@ def compute_is_mutating_script(cert: dict, cud_info: dict) -> bool:
         or cert.get("unprotected_liblcm_calls")
         or cert.get("protected_liblcm_calls")
         or cud_info.get("is_cud")
+        or exclusive_matches
     )
 
 
-def build_mutations_detected_list(cert: dict) -> List[Dict[str, Any]]:
+def build_mutations_detected_list(
+    cert: dict,
+    exclusive_matches: Optional[Sequence[Any]] = None,
+) -> List[Dict[str, Any]]:
     """Enumerate mutating calls from certification, including guarded ones.
 
     Shared by ``build_writeability_payload`` (``mutations_detected`` on
@@ -8110,14 +8121,30 @@ def build_mutations_detected_list(cert: dict) -> List[Dict[str, Any]]:
     # it names the exact class/method -- and drop the redundant same-line
     # "raw_lcm" duplicate rather than showing the user two rows for one
     # mutation.
+    for m in exclusive_matches or []:
+        mutations_detected.append({
+            "line": getattr(m, "line", None),
+            "call": getattr(m, "call", None),
+            "kind": "raw_lcm",
+            "protected": False,
+        })
+
     _wrapper_lines = {
         m["line"] for m in mutations_detected
         if m["kind"] == "wrapper" and m.get("line") is not None
     }
-    mutations_detected = [
-        m for m in mutations_detected
-        if not (m["kind"] == "raw_lcm" and m.get("line") in _wrapper_lines)
-    ]
+    _seen_lines = set()
+    deduped: List[Dict[str, Any]] = []
+    for m in mutations_detected:
+        line = m.get("line")
+        if m["kind"] == "raw_lcm" and line in _wrapper_lines:
+            continue
+        if line is not None and line in _seen_lines and m["kind"] == "raw_lcm":
+            continue
+        if line is not None:
+            _seen_lines.add(line)
+        deduped.append(m)
+    mutations_detected = deduped
 
     mutations_detected.sort(key=lambda m: (m.get("line") is None, m.get("line") or 0))
     return mutations_detected
@@ -8182,10 +8209,23 @@ def build_writeability_payload(
         cud_info = detect_cud_operations(code)
     if cert is None:
         cert = certify_script_readonly(code, api_index, tree)
+    if tree is None and code:
+        try:
+            tree = ast.parse(code)
+        except SyntaxError:
+            tree = None
 
-    mutations_detected = build_mutations_detected_list(cert)
+    exclusive_matches: List[Any] = []
+    if tree is not None:
+        try:
+            from .exclusive_access import detect_exclusive_only_operations
+        except ImportError:
+            from server.exclusive_access import detect_exclusive_only_operations
+        exclusive_matches = detect_exclusive_only_operations(code, tree, cert or {})
 
-    is_mutating_script = compute_is_mutating_script(cert, cud_info)
+    mutations_detected = build_mutations_detected_list(cert, exclusive_matches)
+
+    is_mutating_script = compute_is_mutating_script(cert, cud_info, exclusive_matches)
 
     return {
         "is_mutating_script": is_mutating_script,
@@ -8200,7 +8240,11 @@ def build_writeability_payload(
     }
 
 
-def build_write_certification_payload(cert: dict, cud_info: dict) -> dict:
+def build_write_certification_payload(
+    cert: dict,
+    cud_info: dict,
+    exclusive_matches: Optional[Sequence[Any]] = None,
+) -> dict:
     """Build the ``write_certification`` block on successful run_module responses.
 
     ``is_certified_readonly`` answers the unprotected-writes gate only (guarded
@@ -8212,10 +8256,12 @@ def build_write_certification_payload(cert: dict, cud_info: dict) -> dict:
     return {
         "is_certified_readonly": cert["is_certified_readonly"],
         "confidence": cert["confidence"],
-        "mutating_calls_detected": build_mutations_detected_list(cert),
+        "mutating_calls_detected": build_mutations_detected_list(
+            cert, exclusive_matches),
         "protected_calls": list(cert.get("protected_calls") or []),
         "protected_liblcm_calls": list(cert.get("protected_liblcm_calls") or []),
-        "performs_writes": compute_is_mutating_script(cert, cud_info),
+        "performs_writes": compute_is_mutating_script(
+            cert, cud_info, exclusive_matches),
     }
 
 

@@ -151,23 +151,50 @@ def queue_root() -> Path:
     return Path(base) / "flextoolsmcp" / "project-queue"
 
 
-def project_key(project: str, fwdata_path: Optional[Any] = None) -> str:
-    """Stable key: hash of the normalised .fwdata path, else of the folded name."""
+def project_key_checked(
+    project: str, fwdata_path: Optional[Any] = None
+) -> "tuple[str, Optional[str]]":
+    """``(key, warning)``. ``warning`` is set when project discovery RAISED and
+    the key was built from the name instead of the path: another process that
+    finds the path would get a different queue, so there is no exclusion
+    between them (cycle 3 P2-e). Callers must put it in their result.
+    """
+    warning: Optional[str] = None
     if fwdata_path is None:
         try:
             from .project_discovery import get_project_fwdata_path
             fwdata_path = get_project_fwdata_path(project)
-        except Exception:
+        except Exception as exc:
             fwdata_path = None
+            warning = (
+                "project discovery failed ({}: {}); the queue for {!r} is keyed "
+                "by name, so it may not exclude a process that finds the path"
+            ).format(type(exc).__name__, exc, project)
     if fwdata_path:
         basis = "path:" + os.path.normcase(os.path.abspath(str(fwdata_path)))
     else:
         basis = "name:" + str(project).casefold()
-    return hashlib.sha1(basis.encode("utf-8")).hexdigest()[:20]
+    return hashlib.sha1(basis.encode("utf-8")).hexdigest()[:20], warning
+
+
+def project_key(project: str, fwdata_path: Optional[Any] = None) -> str:
+    """Stable key: hash of the normalised .fwdata path, else of the folded name.
+
+    Discards the warning of :func:`project_key_checked`; the acquire and
+    status paths use that one and report it.
+    """
+    return project_key_checked(project, fwdata_path)[0]
 
 
 def project_queue_dir(project: str, fwdata_path: Optional[Any] = None) -> Path:
     return queue_root() / project_key(project, fwdata_path)
+
+
+def _queue_dir_checked(
+    project: str, fwdata_path: Optional[Any] = None
+) -> "tuple[Path, Optional[str]]":
+    key, warning = project_key_checked(project, fwdata_path)
+    return queue_root() / key, warning
 
 
 def _frozen_head_seconds() -> float:
@@ -364,12 +391,12 @@ def _read_holder(qdir: Path) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _write_holder_atomic(qdir: Path, record: Dict[str, Any]) -> bool:
+def _write_holder_atomic(qdir: Path, record: Dict[str, Any], attempts: int = 10) -> bool:
     tmp = qdir / "{}.{}.tmp".format(_HOLDER_FILE, secrets.token_hex(4))
     try:
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(record, fh)
-        for attempt in range(10):
+        for attempt in range(attempts):
             try:
                 os.replace(tmp, qdir / _HOLDER_FILE)
                 return True
@@ -388,26 +415,44 @@ def _write_holder_atomic(qdir: Path, record: Dict[str, Any]) -> bool:
 _RESERVED_HOLDER_KEYS = ("token", "server_pid")
 
 
+#: How long acquire keeps trying to replace a previous holder's record when a
+#: reader has the file open, before it gives the turn back (cycle 3 P2-c).
+_HOLDER_CLEAR_SECONDS = 6.0
+
+
 def _clear_stale_holder(qdir: Path, handle: "TurnHandle") -> None:
     """Make sure the previous holder's record cannot be read as ours.
 
-    Unlink (retrying briefly: a reader may have the file open). If that
-    fails, overwrite with a placeholder carrying this handle's token, so a
-    reader never mistakes the old record for the new holder (cycle 2 P1.3).
+    Unlink; if a reader has the file open, overwrite it with a placeholder
+    carrying this handle's token. Both are retried for up to
+    ``_HOLDER_CLEAR_SECONDS``. If neither worked the previous holder's record
+    would be shown as the current one, so this raises ``QueueError`` and the
+    caller gives the turn back (cycle 2 P1.3, cycle 3 P2-c).
     """
-    for attempt in range(5):
+    placeholder = {
+        "server_pid": os.getpid(), "runner_pid": None, "kind": "unknown",
+        "op_id": None, "started_epoch": time.time(), "token": handle.token,
+        "placeholder": True,
+    }
+    deadline = time.monotonic() + _HOLDER_CLEAR_SECONDS
+    attempt = 0
+    while True:
         try:
             os.unlink(qdir / _HOLDER_FILE)
             return
         except FileNotFoundError:
             return
         except OSError:
-            time.sleep(0.02 * (attempt + 1))
-    _write_holder_atomic(qdir, {
-        "server_pid": os.getpid(), "runner_pid": None, "kind": "unknown",
-        "op_id": None, "started_epoch": time.time(), "token": handle.token,
-        "placeholder": True,
-    })
+            pass
+        if _write_holder_atomic(qdir, placeholder, attempts=3):
+            return
+        if time.monotonic() >= deadline:
+            raise QueueError(
+                "could not replace the previous holder record in {}; "
+                "giving the turn back rather than show it as current".format(qdir)
+            )
+        attempt += 1
+        time.sleep(min(0.25, 0.02 * attempt))
 
 
 def _try_open_turn(path: Path, create: bool = True):
@@ -549,39 +594,6 @@ class TurnHandle:
                     except OSError:
                         pass
 
-    def inheritable_handle(self) -> Optional[int]:
-        """Mark the turn handle inheritable and return it (None if not held).
-
-        Process-wide until :meth:`end_inheritance`; prefer
-        :meth:`inherit_for_spawn`.
-        """
-        with self._lock:
-            if self._released or self._native is None:
-                return None
-            self._set_inheritable_locked(True)
-            return self._native
-
-    def spawn_kwargs(self) -> Dict[str, Any]:
-        """Popen kwargs that pass the turn to one child. Empty when not held.
-
-        Leaves the handle inheritable: call :meth:`end_inheritance` after the
-        spawn, or better use :meth:`inherit_for_spawn`.
-        """
-        with self._lock:
-            if self.inheritable_handle() is None:
-                return {}
-            return self._spawn_kwargs_locked()
-
-    def end_inheritance(self) -> None:
-        """Make the handle non-inheritable again (call after the spawn returns)."""
-        with self._lock:
-            if self._released or self._native is None:
-                return
-            try:
-                self._set_inheritable_locked(False)
-            except OSError:
-                pass
-
     def others_waiting(self) -> bool:
         """True if any other ticket is waiting for this project's turn."""
         if self.queue_dir is None:
@@ -654,8 +666,9 @@ def _acquire_blocking(
 
     ticket = None
     qdir: Optional[Path] = None
+    key_warning: Optional[str] = None
     try:
-        qdir = project_queue_dir(project, fwdata_path)
+        qdir, key_warning = _queue_dir_checked(project, fwdata_path)
         qdir.mkdir(parents=True, exist_ok=True)
         turn_path = qdir / _TURN_FILE
         ticket = _native_make_ticket(qdir)
@@ -790,11 +803,16 @@ def _acquire_blocking(
             project, qdir, turn_native,
             waited_seconds=waited_total if (had_to_wait or ahead0) else 0.0,
             ahead_at_start=ahead0 or 0,
+            warning=key_warning,
         )
         turn_native = None
-        # Clear the previous holder's record before dropping the ticket.
+        # Clear the previous holder's record before dropping the ticket. If it
+        # cannot be cleared, give the turn back: never show it as ours.
         try:
             _clear_stale_holder(qdir, handle)
+        except QueueError:
+            handle.release()
+            raise
         except Exception:
             pass
         return handle
@@ -928,22 +946,28 @@ def queue_status(project: str, *, fwdata_path: Optional[Any] = None) -> Dict[str
     """Read-only view: ``{enabled, held, holder, waiting, queue_dir, error}``.
 
     Creates nothing. "Held" is a momentary open-and-close probe of
-    ``turn.lock``; the holder record is returned only while held.
+    ``turn.lock``; the holder record is returned only while held. ``warning``
+    is set when project discovery failed and the queue is keyed by name.
     """
     out: Dict[str, Any] = {
         "enabled": queue_enabled(), "held": False, "holder": None,
-        "waiting": 0, "queue_dir": None, "error": None,
+        "waiting": 0, "queue_dir": None, "error": None, "warning": None,
     }
     try:
-        qdir = project_queue_dir(project, fwdata_path)
+        qdir, out["warning"] = _queue_dir_checked(project, fwdata_path)
         out["queue_dir"] = str(qdir)
         if not qdir.is_dir():
             return out
         if (qdir / _TURN_FILE).exists():
             probe = _try_open_turn(qdir / _TURN_FILE, create=False)
+            if probe is None:
+                # Held only after a second, separated reading, as acquire does:
+                # one run of collisions with other probes is not a holder.
+                time.sleep(random.uniform(0.05, 0.10))
+                probe = _try_open_turn(qdir / _TURN_FILE, create=False)
             if probe is not None:
                 _native_close(probe)
-            else:  # sustained: not another probe's collision
+            else:
                 out["held"] = True
                 out["holder"] = _read_holder(qdir)
         out["waiting"] = len(_native_list_tickets(qdir))
@@ -1076,7 +1100,9 @@ _FILE_MAP_READ = 0x0004
 _ERR_ACCESS_DENIED = 5
 
 
-def on_disk_project_stem(project: str, fwdata_path: Optional[Any] = None) -> str:
+def on_disk_project_stem_checked(
+    project: str, fwdata_path: Optional[Any] = None
+) -> "tuple[str, Optional[str]]":
     """The project's name as spelled by the ``.fwdata`` file on disk.
 
     LCM builds ``<Name>_Mutex`` and ``<Name>_CommitLogMetadata`` from the
@@ -1088,8 +1114,11 @@ def on_disk_project_stem(project: str, fwdata_path: Optional[Any] = None) -> str
 
     ``fwdata_path`` (when given) only locates the folder and the name to
     match; its own spelling is never trusted. Falls back to the caller's
-    string when nothing matches or the listing fails (the old behaviour).
+    string when nothing matches or the listing fails (the old behaviour), and
+    then the second item is a warning: a wrong-case name would make a BUSY
+    mutex look missing (cycle 3 P2-b). ``(stem, None)`` when it matched.
     """
+    why = "no matching .fwdata on disk"
     try:
         from .project_discovery import _FWDATA_EXT, get_projects_directory
 
@@ -1099,13 +1128,13 @@ def on_disk_project_stem(project: str, fwdata_path: Optional[Any] = None) -> str
         else:
             got = get_projects_directory()
             if got is None:
-                return project
+                return project, _stem_warning(project, "projects directory unknown")
             base = Path(got[0])
             folders = sorted(
                 n for n in os.listdir(base) if n.casefold() == project.casefold()
             )
             if not folders:
-                return project
+                return project, _stem_warning(project, why)
             folder = base / (project if project in folders else folders[0])
             want = project
         stems = sorted(
@@ -1115,10 +1144,23 @@ def on_disk_project_stem(project: str, fwdata_path: Optional[Any] = None) -> str
             and n[: -len(_FWDATA_EXT)].casefold() == want.casefold()
         )
         if not stems:
-            return project
-        return want if want in stems else stems[0]
-    except Exception:
-        return project
+            return project, _stem_warning(project, why)
+        return (want if want in stems else stems[0]), None
+    except Exception as exc:
+        return project, _stem_warning(
+            project, "listing failed: {}: {}".format(type(exc).__name__, exc))
+
+
+def _stem_warning(project: str, why: str) -> str:
+    return (
+        "could not confirm the on-disk spelling of {!r} ({}); using it as given, "
+        "so a mutex that differs only in case would not be seen as busy"
+    ).format(project, why)
+
+
+def on_disk_project_stem(project: str, fwdata_path: Optional[Any] = None) -> str:
+    """The on-disk stem; see :func:`on_disk_project_stem_checked` (drops the warning)."""
+    return on_disk_project_stem_checked(project, fwdata_path)[0]
 
 
 def commit_log_section_name(project: str) -> str:
@@ -1187,6 +1229,7 @@ def project_mutex_clear_decision(
     fwdata_path: Optional[Any] = None,
     section_check: Optional[Callable[[str], Optional[bool]]] = None,
     lock_holder_state: Optional[Callable[[str], str]] = None,
+    stem: Optional[str] = None,
 ) -> Dict[str, Any]:
     """May an ABANDONED ``<project>_Mutex`` be cleared? (design D4, rule 2).
 
@@ -1209,9 +1252,15 @@ def project_mutex_clear_decision(
     fwdata_missing_with_bak, commit_log_section, commit_log_section_present,
     lock_holder}``. A missing ``.fwdata`` beside a ``.bak`` is reported with
     its own blocker.
+
+    ``stem`` is the already-resolved on-disk spelling. A caller that also built
+    the mutex name passes it, so both names come from ONE resolution; when
+    omitted it is resolved here.
     """
     blockers: List[str] = []
-    section = commit_log_section_name(on_disk_project_stem(project, fwdata_path))
+    if stem is None:
+        stem = on_disk_project_stem(project, fwdata_path)
+    section = commit_log_section_name(stem)
     try:
         present = (section_check or _section_present)(section)
     except Exception:
@@ -1275,10 +1324,19 @@ def _wait_lcm_mutexes_blocking(
     mutex_checker: Callable[..., List[Dict[str, Any]]],
     decision_kwargs: Dict[str, Any],
 ) -> Dict[str, Any]:
-    pname = project_mutex or (on_disk_project_stem(project, fwdata_path) + "_Mutex")
     start = time.monotonic()
     warnings: List[str] = []
     warned = set()
+    resolved: List[str] = []  # the stem, resolved at most once, on first need
+
+    def _stem() -> str:
+        if not resolved:
+            st, why = on_disk_project_stem_checked(project, fwdata_path)
+            resolved.append(st)
+            if why:
+                _warn("stem", why)
+        return resolved[0]
+
     cleared: List[str] = []
     announced = False
     last_progress = 0.0
@@ -1291,6 +1349,8 @@ def _wait_lcm_mutexes_blocking(
         if key not in warned:
             warned.add(key)
             warnings.append(text)
+
+    pname = project_mutex or (_stem() + "_Mutex")
 
     while True:
         if cancel_event is not None and cancel_event.is_set():
@@ -1319,7 +1379,8 @@ def _wait_lcm_mutexes_blocking(
                     waiting_on, state = pname, ps
                 elif ps == STATE_ABANDONED:
                     decision = project_mutex_clear_decision(
-                        project, fwdata_path=fwdata_path, **decision_kwargs
+                        project, fwdata_path=fwdata_path, stem=_stem(),
+                        **decision_kwargs
                     )
                     blockers = decision["blockers"]
                     if decision["may_clear"]:
@@ -1328,6 +1389,9 @@ def _wait_lcm_mutexes_blocking(
                             cleared.append(pname)
                         elif p2.get("state") in (STATE_BUSY, STATE_ABANDONED):
                             waiting_on, state = pname, p2.get("state")
+                        elif p2.get("state") == STATE_ERROR:
+                            _warn(pname + ":clear", "could not clear {}: {}".format(
+                                pname, p2.get("detail")))
                     else:
                         waiting_on, state = pname, ps
                 elif ps == STATE_ERROR:
@@ -1350,6 +1414,7 @@ def _wait_lcm_mutexes_blocking(
                 "waited_seconds": round(waited, 3), "ahead": 0,
                 "max_wait_seconds": max_wait,
                 "mutex": waiting_on, "state": state, "blockers": blockers,
+                "warnings": list(warnings),
             })
         if on_wait is not None and (
             not announced or now - last_progress >= PROGRESS_INTERVAL

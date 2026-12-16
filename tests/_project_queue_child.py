@@ -83,9 +83,9 @@ def cmd_server(project, out):
     async def run():
         h = await pq.acquire_turn(project, max_wait=None)
         sleeper = [sys.executable, "-c", "import time; time.sleep(600)"]
-        runner = await asyncio.create_subprocess_exec(*sleeper, **h.spawn_kwargs())
+        with h.inherit_for_spawn() as kw:
+            runner = await asyncio.create_subprocess_exec(*sleeper, **kw)
         unrelated = await asyncio.create_subprocess_exec(*sleeper)
-        h.end_inheritance()
         h.write_holder("run_module", op_id="srv", runner_pid=runner.pid)
         _note(out, "runner {}".format(runner.pid))
         _note(out, "unrelated {}".format(unrelated.pid))

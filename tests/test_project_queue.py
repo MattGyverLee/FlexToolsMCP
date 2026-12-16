@@ -405,7 +405,8 @@ def test_queue_failure_falls_through(tmp_path, project, monkeypatch):
     h = pq.acquire_turn_sync(project, max_wait=0)
     assert h.degraded is True and h.held is False
     assert "unavailable" in h.warning
-    assert h.spawn_kwargs() == {}
+    with h.inherit_for_spawn() as kw:
+        assert kw == {}
     assert h.write_holder("run_module") is False
     assert h.release() is False
     # Async path falls through the same way.
@@ -680,21 +681,79 @@ def test_p1_3_stale_holder_record_is_not_ours(qenv, project):
         h2.release()
 
 
-def test_p1_3_timeout_names_no_holder_unless_busy_was_sustained(qenv, project):
-    # Stale record on disk, turn free: a probe-collision-style timeout must not
-    # attach it. (Free turn + max_wait=0 acquires, so force the path directly.)
+def test_p2_c_record_held_open_for_two_seconds_is_still_replaced(qenv, project):
     h1 = pq.acquire_turn_sync(project, max_wait=0)
-    h1.write_holder("run_module", op_id="old")
+    assert h1.write_holder("run_module", op_id="old")
+    h1.release()
+    holder_file = pq.project_queue_dir(project) / "holder.json"
+    fh = open(holder_file, "r", encoding="utf-8")  # no share-delete
+    threading.Timer(2.0, fh.close).start()
+    h2 = pq.acquire_turn_sync(project, max_wait=0)
+    try:
+        rec = pq._read_holder(pq.project_queue_dir(project))
+        assert rec is None or (rec.get("token") == h2.token and rec.get("op_id") != "old")
+    finally:
+        fh.close()
+        h2.release()
+
+
+def test_p2_c_record_that_cannot_be_replaced_gives_the_turn_back(qenv, project, monkeypatch):
+    monkeypatch.setattr(pq, "_HOLDER_CLEAR_SECONDS", 0.4)
+    h1 = pq.acquire_turn_sync(project, max_wait=0)
+    assert h1.write_holder("run_module", op_id="old")
+    h1.release()
+    fh = open(pq.project_queue_dir(project) / "holder.json", "r", encoding="utf-8")
+    try:
+        with pytest.raises(pq.QueueError):
+            pq.acquire_turn_sync(project, max_wait=0)
+    finally:
+        fh.close()
+    assert pq.queue_status(project)["held"] is False  # turn given back
+    pq.acquire_turn_sync(project, max_wait=0).release()
+
+
+def test_p2_e_discovery_failure_warns_in_acquire_and_status(qenv, project, monkeypatch):
+    from flextoolsmcp.server import project_discovery
+
+    def boom(_):
+        raise RuntimeError("no projects dir")
+    monkeypatch.setattr(project_discovery, "get_project_fwdata_path", boom)
+    key, warning = pq.project_key_checked(project)
+    assert warning and "keyed by name" in warning and "no projects dir" in warning
+    h = pq.acquire_turn_sync(project, max_wait=0)
+    try:
+        assert h.warning and "keyed by name" in h.warning
+        st = pq.queue_status(project)
+        assert st["warning"] and st["held"] is True
+    finally:
+        h.release()
+    # With a path given nothing is discovered, so nothing to warn about.
+    assert pq.project_key_checked(project, "C:/x/y.fwdata")[1] is None
+
+
+def test_p1_3_timeout_names_only_the_current_holder(qenv, project):
+    """A previous holder's record is on disk when the next one takes the turn.
+    The timeout of a third caller must never name it (it fails if the stale
+    record is not cleared at acquire)."""
+    h1 = pq.acquire_turn_sync(project, max_wait=0)
+    assert h1.write_holder("run_module", op_id="old")
     h1.release()
     assert pq.queue_status(project)["held"] is False
     assert pq.queue_status(project)["holder"] is None
-    holder = pq.acquire_turn_sync(project, max_wait=0)
-    with pytest.raises(pq.QueueTimeout) as ei:
-        pq.acquire_turn_sync(project, max_wait=0)
-    assert ei.value.detail["holder"] is None or (
-        ei.value.detail["holder"].get("token") == holder.token
-    )
-    holder.release()
+    holder = pq.acquire_turn_sync(project, max_wait=0)  # has not written a record
+    try:
+        with pytest.raises(pq.QueueTimeout) as ei:
+            pq.acquire_turn_sync(project, max_wait=0)
+        h = ei.value.detail["holder"]
+        assert h is None or (h.get("token") == holder.token and h.get("op_id") != "old")
+        assert pq.queue_status(project)["held"] is True
+        assert (pq.queue_status(project)["holder"] or {}).get("op_id") != "old"
+        assert holder.write_holder("run_module", op_id="new")
+        with pytest.raises(pq.QueueTimeout) as ei2:
+            pq.acquire_turn_sync(project, max_wait=0)
+        assert ei2.value.detail["holder"]["op_id"] == "new"
+    finally:
+        holder.release()
 
 
 def test_p2_4_clock_going_backwards_keeps_fifo(qenv, project, monkeypatch):
@@ -727,8 +786,45 @@ def test_p2_5_missing_own_ticket_does_not_become_head(qenv, project, monkeypatch
     try:
         with pytest.raises(pq.QueueTimeout):  # must not jump ticket A
             pq.acquire_turn_sync(project, max_wait=1.0)
+        # The recreated ticket was dropped on the way out; only A is left.
+        assert pq._native_list_tickets(qdir) == [a_name]
     finally:
         pq._native_drop_ticket(qdir, a_name, a_handle)
+    assert pq._native_list_tickets(qdir) == []
+
+
+def test_p2_5_no_ticket_leaks_after_it_is_recreated(qenv, project, monkeypatch):
+    """Own ticket vanishes once; it is recreated; after the turn is taken no
+    ticket (old or new) remains."""
+    holder = pq.acquire_turn_sync(project, max_wait=0)
+    qdir = pq.project_queue_dir(project)
+    real = pq._native_list_tickets
+    first = {"done": False, "mine": None}
+
+    def hiding(d):
+        out_ = real(d)
+        if not first["done"] and out_:
+            first["done"] = True
+            first["mine"] = out_[-1]
+            return [n for n in out_ if n != out_[-1]]
+        return out_
+
+    monkeypatch.setattr(pq, "_native_list_tickets", hiding)
+    box = {}
+    t = threading.Thread(
+        target=lambda: box.update(h=pq.acquire_turn_sync(project, max_wait=BOUND)),
+        daemon=True)
+    t.start()
+    wait_until(lambda: first["done"], "own ticket hidden once")
+    time.sleep(0.5)  # recreated, waiting behind the holder
+    holder.release()
+    t.join(BOUND)
+    try:
+        assert box["h"].held
+        assert real(qdir) == []
+    finally:
+        if "h" in box:
+            box["h"].release()
 
 
 def test_p2_6_position_change_restarts_the_frozen_clock(qenv, project, monkeypatch):
@@ -786,20 +882,27 @@ def test_p2_7_inheritance_only_inside_the_context(qenv, project):
             _kill_tree(pid)
 
 
-def test_p2_7_window_hazard_is_what_the_context_closes(qenv, project):
-    """Documents the hazard: an inherit-all child spawned INSIDE the window keeps the turn."""
+def test_p2_7_runner_inherits_but_a_stray_child_does_not(qenv, project):
+    """The runner spawned inside the block keeps the turn after release(); an
+    inherit-all child spawned after it must not. Fails if the handle stays
+    inheritable (the stray child would then hold the turn after the runner dies)."""
     h = pq.acquire_turn_sync(project, max_wait=0)
-    pids = []
+    sleeper = [sys.executable, "-c", "import time; time.sleep(120)"]
+    started = []
     try:
-        with h.inherit_for_spawn():
-            p = subprocess.Popen(
-                [sys.executable, "-c", "import time; time.sleep(60)"], close_fds=False
-            )
-            pids.append(p.pid)
+        with h.inherit_for_spawn() as kw:
+            runner = subprocess.Popen(sleeper, **kw)
+            started.append(runner.pid)
+        stray = subprocess.Popen(sleeper, close_fds=False)
+        started.append(stray.pid)
         h.release()
-        assert pq.queue_status(project)["held"] is True  # kept by the stray child
+        assert pq.queue_status(project)["held"] is True  # the runner has it
+        _kill_pid(runner.pid)
+        runner.wait(60)
+        wait_until(lambda: pq.queue_status(project)["held"] is False,
+                   "turn free once only the runner held it", timeout=30)
     finally:
-        for pid in pids:
+        for pid in started:
             _kill_tree(pid)
 
 
@@ -821,7 +924,12 @@ def test_p2_8_undeliverable_handle_is_released_explicitly(qenv, project, monkeyp
     wait_until(lambda: len(made) >= 2, "waiter thread took the turn")
     waiter_handle = made[-1]
     wait_until(lambda: not waiter_handle.held, "undeliverable handle released", timeout=30)
-    assert task is not None
+    # Released by the library, not by garbage collection (the spy keeps it alive):
+    # the turn is free, no ticket is left, and the next caller gets it at once.
+    qdir = pq.project_queue_dir(project)
+    assert pq.queue_status(project)["held"] is False
+    assert pq._native_list_tickets(qdir) == []
+    pq.acquire_turn_sync(project, max_wait=0).release()
 
 
 def test_p2_9_holder_identity_keys_are_reserved(qenv, project):
@@ -982,6 +1090,27 @@ def test_lcm_wait_project_mutex_cleared_only_under_the_rule(tmp_path):
     assert ("PM", True) not in no.calls
 
 
+def test_lcm_wait_failed_clearing_check_warns(tmp_path):
+    fw = tmp_path / "P.fwdata"
+    fw.write_text("x")
+
+    class ClearFails(FakeMutexes):
+        def __call__(self, names, allow_clear=False):
+            res = super().__call__(names, allow_clear=False)
+            if allow_clear:
+                self.calls.append(("clear-attempt", names))
+            if allow_clear and "PM" in names:
+                for r in res:
+                    r["state"], r["detail"] = "error", "access denied"
+            return res
+
+    fake = ClearFails({"PM": ["abandoned", "abandoned", "abandoned", "free"]})
+    r = _wait("P", fake, max_wait=5, fwdata_path=fw,
+              section_check=lambda n: False, lock_holder_state=lambda p: "dead")
+    assert ("clear-attempt", ["PM"]) in fake.calls
+    assert any("could not clear PM" in w and "access denied" in w for w in r["warnings"])
+
+
 def test_lcm_wait_check_failure_continues_with_warning():
     r = _wait("P", FakeMutexes({"PM": ["error"]}), max_wait=5)
     assert len(r["warnings"]) == 1 and "PM" in r["warnings"][0]
@@ -1066,6 +1195,44 @@ def test_on_disk_stem_falls_back_to_the_callers_string(tmp_path, monkeypatch):
     _disk_project(tmp_path, monkeypatch)
     assert pq.on_disk_project_stem("Other") == "Other"
     assert pq.on_disk_project_stem("Other", tmp_path / "nope" / "Other.fwdata") == "Other"
+    for args in (("Other",), ("Other", tmp_path / "nope" / "Other.fwdata")):
+        stem, warning = pq.on_disk_project_stem_checked(*args)
+        assert stem == "Other" and warning and "Other" in warning
+    assert pq.on_disk_project_stem_checked("myproj") == ("MyProj", None)
+
+
+def test_failed_listing_warns_in_the_wait_result(tmp_path, monkeypatch):
+    _disk_project(tmp_path, monkeypatch)
+
+    def boom(_):
+        raise OSError("antivirus")
+    monkeypatch.setattr(pq.os, "listdir", boom)
+    fake = FakeMutexes({})
+    r = pq.wait_for_lcm_mutexes_sync(
+        "myproj", mutex_checker=fake, max_wait=1, machine_mutex="MM",
+        poll_interval=0.02)
+    assert any("spelling" in w and "listing failed" in w for w in r["warnings"])
+    assert ("myproj_Mutex", False) in fake.calls  # fallback kept, caller's string
+
+
+def test_mutex_and_section_names_come_from_one_resolution(tmp_path, monkeypatch):
+    folder = _disk_project(tmp_path, monkeypatch)
+    calls = []
+    real = pq.on_disk_project_stem_checked
+
+    def counting(*a, **k):
+        calls.append(a)
+        return real(*a, **k)
+    monkeypatch.setattr(pq, "on_disk_project_stem_checked", counting)
+    sections = []
+    fake = FakeMutexes({"MyProj_Mutex": ["abandoned"]})
+    r = pq.wait_for_lcm_mutexes_sync(
+        "myproj", fwdata_path=folder / "myproj.fwdata", mutex_checker=fake,
+        max_wait=5, machine_mutex="MM", poll_interval=0.02,
+        section_check=lambda n: sections.append(n) or False,
+        lock_holder_state=lambda p: "dead")
+    assert r["cleared"] == ["MyProj_Mutex"] and sections == ["MyProj_CommitLogMetadata"]
+    assert len(calls) == 1
 
 
 def test_both_lcm_names_use_the_on_disk_spelling(tmp_path, monkeypatch):

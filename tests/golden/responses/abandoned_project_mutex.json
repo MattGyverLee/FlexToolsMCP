@@ -1,0 +1,10 @@
+{
+  "_contract": "tool-responses/1.0",
+  "status": "error",
+  "error_code": "abandoned_project_mutex",
+  "message": "Project mutex was abandoned",
+  "error": {
+    "code": "abandoned_project_mutex",
+    "message": "Project mutex was abandoned"
+  }
+}

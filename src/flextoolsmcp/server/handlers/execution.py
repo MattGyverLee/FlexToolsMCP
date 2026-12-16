@@ -1489,11 +1489,13 @@ def _diagnose_project_open_error(
         return None
 
     # ----- Issue #499: abandoned shared-XML project mutex at startup. -----
+    # Match ONLY the abandoned-mutex exception itself. The raw error can carry
+    # a .NET stack trace, and LcmFileLockedException (a project simply open in
+    # FieldWorks) is also thrown from inside StartupInternal, so frame names
+    # such as StartupInternal / GlobalMutex.Init prove nothing.
     abandoned_markers = (
         "AbandonedMutexException",
         "abandoned mutex",
-        "StartupInternal",
-        "GlobalMutex.Init",
     )
     if any(marker.lower() in raw_error.lower() for marker in abandoned_markers):
         queue_on = project_queue.queue_enabled()
@@ -1503,21 +1505,21 @@ def _diagnose_project_open_error(
         )
         if queue_on:
             hint += (
-                "Run again: this server clears a safe abandoned mutex before "
-                "launch when the project queue is enabled. "
+                "Run it again: this server clears a safe abandoned mutex before "
+                "launch. "
             )
         else:
             hint += (
                 "The project queue is disabled "
                 "(FLEXTOOLSMCP_PROJECT_QUEUE=off), so automatic mutex recovery "
-                "before launch is off; enable the queue or restart after killing "
-                "leftover runner processes. "
+                "before launch is off; enable the queue and run it again. "
             )
         hint += (
-            "If the error persists, stop leftover python.exe runner and "
-            "parse-worker processes for this project, then restart the "
-            "FlexTools MCP server. Use flextools_health with verbose=True to "
-            "see LCM mutex state for the session project."
+            "If it happens again, look at flextools_health with verbose=True "
+            "and at flextools_parse_status to see what is using the project, "
+            "and close the session that owns that process. Do not stop "
+            "python.exe processes yourself: they may belong to another "
+            "session and its work would be lost."
         )
         return {
             "error_code": "abandoned_project_mutex",

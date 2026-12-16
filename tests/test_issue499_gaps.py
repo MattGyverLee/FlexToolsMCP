@@ -27,8 +27,25 @@ class TestIssue499AbandonedProjectMutexOpenDiag(unittest.TestCase):
         assert diag is not None
         self.assertEqual(diag["error_code"], "abandoned_project_mutex")
         self.assertIn("Sena 3", diag["message"])
-        self.assertIn("restart", diag["hint"].lower())
+        self.assertIn("run it again", diag["hint"].lower())
         self.assertIn("flextools_health", diag["hint"])
+        self.assertNotIn("stop leftover", diag["hint"].lower())
+
+    def test_locked_project_with_startup_stack_is_not_abandoned(self):
+        from server.handlers.execution import _diagnose_project_open_error
+
+        exec_result = {
+            "error": (
+                "Failed to open project 'Sena 3': This project is in use by "
+                "another program. SIL.LCModel.LcmFileLockedException: locked\n"
+                "   at SIL.LCModel.Infrastructure.Impl.SharedXMLBackendProvider"
+                ".StartupInternal(...)\n"
+                "   at SIL.LCModel.Infrastructure.Impl.GlobalMutex.Init()"
+            ),
+        }
+        diag = _diagnose_project_open_error(exec_result, "Sena 3")
+        assert diag is not None
+        self.assertEqual(diag["error_code"], "project_locked")
 
 
 class TestIssue499LcmMutexHealthSnapshot(unittest.TestCase):

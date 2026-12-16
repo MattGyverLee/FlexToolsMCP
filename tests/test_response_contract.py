@@ -49,6 +49,7 @@ from flextoolsmcp.server.response_models import (
     RequiresExclusiveAccessDetail,
     ProjectBusyDetail,
     ProjectDriveUnavailableDetail,
+    AbandonedProjectMutexDetail,
     ProjectPathMismatchDetail,
     ProjectNotFoundDetail,
     RuntimeErrorDetail,
@@ -182,6 +183,7 @@ GOLDEN_REQUIRED_KEYS = {
         "retryable", "guidance", "next_steps",
     },
     "project_drive_unavailable": {"_contract", "status", "error_code", "message", "error"},
+    "abandoned_project_mutex": {"_contract", "status", "error_code", "message", "error"},
     "project_path_mismatch": {"_contract", "status", "error_code", "message", "error"},
     "project_not_found": {"_contract", "status", "error_code", "message", "error"},
     "runtime_error": {"_contract", "status", "error_code", "message", "error"},
@@ -313,6 +315,7 @@ ALL_ERROR_CODES = [
         next_steps=["1. Re-submit."],
     )),
     ("project_drive_unavailable", dict(attempted_path="V:\\share")),
+    ("abandoned_project_mutex", dict(hint="Run again.")),
     ("project_path_mismatch", dict(attempted_path="C:\\old", discovered_at="C:\\new")),
     ("project_not_found", dict(hint="List projects")),
     ("runtime_error", dict(stderr="Traceback...", exit_code=1, error_type="ValueError")),
@@ -406,6 +409,7 @@ DETAIL_MODEL_MAP = {
     "requires_exclusive_access": RequiresExclusiveAccessDetail,
     "project_busy": ProjectBusyDetail,
     "project_drive_unavailable": ProjectDriveUnavailableDetail,
+    "abandoned_project_mutex": AbandonedProjectMutexDetail,
     "project_path_mismatch": ProjectPathMismatchDetail,
     "project_not_found": ProjectNotFoundDetail,
     "runtime_error": RuntimeErrorDetail,
@@ -562,8 +566,8 @@ class TestParserCheckCP2bCodes:
         # #313 adds atomic_property_iteration -> 46; #306 adds unknown_method -> 47.
         # #305 adds unknown_import -> 48.
         # exclusive-access-gate adds requires_exclusive_access -> 49.
-        # project-access-queue adds project_busy -> 50.
-        assert union_size == 50, f"the detail union holds {union_size} models"
+        # project-access-queue adds project_busy -> 50; #499 adds abandoned_project_mutex -> 51.
+        assert union_size == 51, f"the detail union holds {union_size} models"
 
         doc = (
             Path(__file__).parent.parent / "docs" / "TOOL-CONTRACT.md"

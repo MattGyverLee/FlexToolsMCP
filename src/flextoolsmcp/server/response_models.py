@@ -659,6 +659,13 @@ class ProjectDriveUnavailableDetail(BaseModel):
     hint: Optional[str] = None
 
 
+class AbandonedProjectMutexDetail(BaseModel):
+    """Detail payload for abandoned_project_mutex (issue #499)."""
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    error_code: Literal["abandoned_project_mutex"] = "abandoned_project_mutex"
+    hint: Optional[str] = None
+
+
 class ProjectPathMismatchDetail(BaseModel):
     """Detail payload for project_path_mismatch rejections."""
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -1235,6 +1242,7 @@ AnyDetail = Union[
     RequiresExclusiveAccessDetail,
     ProjectBusyDetail,
     ProjectDriveUnavailableDetail,
+    AbandonedProjectMutexDetail,
     ProjectPathMismatchDetail,
     ProjectNotFoundDetail,
     RuntimeErrorDetail,

@@ -215,6 +215,9 @@ class RunHandle:
     #: A WARNING on the summary, never a refusal (FR-024).
     engine_changed_midjob: bool = False
     engine_now: Optional[str] = None
+    #: A WARNING for any run (single word or batch), never a refusal (#500):
+    #: the project changed after the worker opened it.
+    project_changed_since_open: bool = False
     load_error_baseline: Optional[dict[str, Any]] = None
     vernacular_ws: Optional[str] = None
     counters: Optional[HostCounters] = None
@@ -547,6 +550,7 @@ class ParseRunner:
             "words_completed": handle.words_completed,
             "words_total": handle.words_total,
             "interleaved_by": handle.interleaved_by,
+            "project_changed_since_open": handle.project_changed_since_open,
         }
         if handle.is_batch:
             updates["engine_changed_midjob"] = handle.engine_changed_midjob
@@ -1245,6 +1249,12 @@ class ParseRunner:
             # its results stay labelled with the submission engine.
             handle.engine_changed_midjob = True
             handle.engine_now = message.get("engine_now")
+            self._persist_progress(handle)
+        elif kind == "project_changed":
+            # A warning for any run, never a refusal (#500): the worker's
+            # snapshot is older than the project. Sent once per run, before
+            # the word's result, so it is set by the time the run ends.
+            handle.project_changed_since_open = True
             self._persist_progress(handle)
         elif kind == "load_baseline":
             # Keyed to the fingerprint and stored BESIDE it (FR-023, D-3).

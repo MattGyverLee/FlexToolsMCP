@@ -77,6 +77,13 @@ sorted position, not the top). Changes without an issue go under Other.
   lock) and keeps reading from memory. Sharing OFF is unchanged. If the detach
   fails after the timer stopped, the worker closes and reopens without
   detaching, once.
+  A parse result now says so when the project changed after the worker opened
+  it (`project_changed_since_open: true` plus a `warnings` entry on `try_word`,
+  `parse_status`, `parse_log` summary and batch results; the result describes
+  the project as it was at the open). With sharing ON the check compares the
+  commit log's generation with the worker's own; with sharing OFF it compares
+  `.fwdata` size and time with the values noted before the open. An unreadable
+  check reports nothing.
 - **A hung parse worker no longer blocks every project on the machine**: a
   read-only parse worker that cannot close its project within 60 seconds now
   exits, freeing SIL's machine-wide writing-system lock. Previously it held

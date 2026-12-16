@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from mcp.types import TextContent
 
+from ...parse.project_change import PROJECT_CHANGED_WARNING
 from ...parse.stages import RunStage
 
 try:
@@ -40,8 +41,40 @@ def _worker_error_response(exc: Exception) -> List[TextContent]:
     return error_response("runtime_error", str(exc), error_type=type(exc).__name__)
 
 
+def _snapshot_block(handle) -> Dict[str, Any]:
+    """The "project changed after it was opened" warning, for ANY run (#500).
+
+    Empty unless the worker said so: an unknown read is never reported as
+    "unchanged", so absence of this block asserts nothing either way. Additive:
+    one boolean and one `warnings` entry, only when changed.
+    """
+    if not getattr(handle, "project_changed_since_open", False):
+        return {}
+    return {
+        "project_changed_since_open": True,
+        "warnings": [PROJECT_CHANGED_WARNING],
+    }
+
+
+def _add_snapshot_warning(result: Dict[str, Any], handle) -> Dict[str, Any]:
+    """Merge `_snapshot_block` into `result`, once, keeping other warnings."""
+    block = _snapshot_block(handle)
+    if not block:
+        return result
+    result["project_changed_since_open"] = True
+    warnings = list(result.get("warnings") or [])
+    if PROJECT_CHANGED_WARNING not in warnings:
+        warnings.append(PROJECT_CHANGED_WARNING)
+    result["warnings"] = warnings
+    return result
+
+
 def _batch_block(handle) -> Dict[str, Any]:
-    """What a batch run adds to a status or submission response."""
+    """What a batch run adds to a status or submission response.
+
+    A single-word run adds nothing here; its snapshot warning, if any, comes
+    from `_snapshot_block` / `_add_snapshot_warning`.
+    """
     if not getattr(handle, "is_batch", False):
         return {}
     block: Dict[str, Any] = {
@@ -63,6 +96,9 @@ def _batch_block(handle) -> Dict[str, Any]:
             f"{handle.engine_now!r}). The batch carried on and its results are "
             f"labelled with the engine it was submitted on."
         )
+    if getattr(handle, "project_changed_since_open", False):
+        block["project_changed_since_open"] = True
+        warnings.append(PROJECT_CHANGED_WARNING)
     if warnings:
         block["warnings"] = warnings
     return block

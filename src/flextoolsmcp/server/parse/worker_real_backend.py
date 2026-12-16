@@ -18,6 +18,7 @@ import time
 from typing import Any, Optional
 
 from .lcm_storer import SHARED_STORER_NAME, storer_type_name
+from .project_change import project_changed_since_open, stat_fwdata
 from .worker_analysis import (
     _as_text,
     _clr_list,
@@ -313,6 +314,12 @@ class _RealBackend(_ParseBackend):
         self._availability_checked = False
         #: Set by `open()`: did this open end detached (#500)?
         self._detached = False
+        #: What the snapshot-change check compares against (set by `open()`):
+        #: the backend class name, and `.fwdata`'s (size, mtime_ns) noted just
+        #: before the open. Both None = unknown (a filing backend never sets
+        #: them, so it never claims anything about the project).
+        self._backend_kind: Optional[str] = None
+        self._fwdata_before_open = None
 
     # -- lifetime ---------------------------------------------------------
 
@@ -389,6 +396,10 @@ class _RealBackend(_ParseBackend):
         self._initialized = True
         _clear_stale_ws_mutex()
 
+        # Noted just BEFORE the open, for the sharing-OFF snapshot check.
+        self._fwdata_before_open = stat_fwdata(self._project_name)
+        self._backend_kind = None
+
         project = FLExProject()
         if _openproject_accepts_ui:
             project.OpenProject(
@@ -410,6 +421,7 @@ class _RealBackend(_ParseBackend):
             )
         self._project = project
         self._detached = False
+        self._backend_kind = storer_type_name(project.project)
         if not detach:
             return
         outcome = detach_from_shared_project(project.project, _log)
@@ -419,6 +431,20 @@ class _RealBackend(_ParseBackend):
             _RealBackend.open(self, detach=False)
             return
         self._detached = outcome == DETACH_DETACHED
+
+    def project_changed(self) -> Optional[bool]:
+        """Has the project changed since this worker opened it?
+
+        True, False, or None for "unknown" (never read as unchanged). See
+        `project_change.py`. Never raises.
+        """
+        try:
+            cache = self._project.project
+        except Exception:  # noqa: BLE001
+            return None
+        return project_changed_since_open(
+            cache, self._backend_kind, self._project_name, self._fwdata_before_open
+        )
 
     def _close_project(self) -> None:
         """Close the open project under the hung-close watchdog. Never raises."""

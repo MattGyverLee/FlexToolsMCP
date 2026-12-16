@@ -101,6 +101,14 @@ class _ParseBackend:
         """
         return None
 
+    def project_changed(self) -> Optional[bool]:
+        """Has the project changed since this backend opened it? (#500)
+
+        True / False / None (unknown). Default None: a backend that cannot
+        tell says so, and the worker then reports nothing. Never raises.
+        """
+        return None
+
     def resolve_scope(self, scope: dict[str, Any]) -> dict[str, Any]:
         """Resolve a `ParseScope` dump to a `ResolvedScope` dump (US1).
 

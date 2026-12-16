@@ -324,6 +324,13 @@ async def handle_flextools_parse_log(args: dict) -> List[TextContent]:
                 "The project's active parser changed while this run was going. "
                 "Its results are labelled with the engine it was submitted on."
             ]
+        if summary.get("project_changed_since_open"):
+            # #500: any run, single word or batch.
+            from ...parse.project_change import PROJECT_CHANGED_WARNING
+
+            summary["warnings"] = list(summary.get("warnings") or []) + [
+                PROJECT_CHANGED_WARNING
+            ]
         result["content"] = summary
 
     elif section == "words":

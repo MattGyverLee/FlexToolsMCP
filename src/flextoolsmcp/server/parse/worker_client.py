@@ -532,7 +532,10 @@ class ParseWorkerClient:
                 )
             return
 
-        if kind in ("stage", "cancelled", "interleaved", "engine_changed", "load_baseline"):
+        if kind in (
+            "stage", "cancelled", "interleaved", "engine_changed", "load_baseline",
+            "project_changed",
+        ):
             listener = self._run_listeners.get(message.get("run_id") or "")
             if listener is not None:
                 try:

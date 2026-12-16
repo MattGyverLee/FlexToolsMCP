@@ -124,6 +124,10 @@ Responses (stdout):
                                "join_known": bool}
     {"type": "engine_changed", "run_id": str, "engine_at_submission": str,
                                "engine_now": str|null}
+    {"type": "project_changed", "run_id": str}
+        -- (#500, additive) the project changed after this worker opened it;
+           sent at most once per run, before the word's result. The run's
+           results describe the project as it was at the open.
     {"type": "load_baseline",  "run_id": str, "baseline": {...}}
     {"type": "cancelled", "run_id": str, "words_completed": int}
     {"type": "error",     "request_id": str|null, "run_id": str|null,

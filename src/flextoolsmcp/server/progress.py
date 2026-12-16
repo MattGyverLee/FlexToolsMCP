@@ -51,6 +51,24 @@ class ProgressReporter:
 
     def __init__(self, sink: Optional[ProgressSink] = None) -> None:
         self._sink = sink
+        # Highest value sent by a caller that called raise_floor(). A later
+        # progress_heartbeat adds it to its own elapsed time, so the value an
+        # MCP client sees never falls (project queue wait, then the run).
+        self._floor = 0.0
+
+    @property
+    def progress_floor(self) -> float:
+        """The value a later heartbeat must start from (0.0 if none was raised)."""
+        return self._floor
+
+    def raise_floor(self, value: float) -> None:
+        """Record that ``value`` was reported; later heartbeats start above it.
+
+        A no-op on a reporter without a sink (the shared no-op reporter is
+        never mutated).
+        """
+        if self._sink is not None and value > self._floor:
+            self._floor = float(value)
 
     @property
     def enabled(self) -> bool:
@@ -212,6 +230,7 @@ async def progress_heartbeat(
         return
 
     started = time.monotonic()
+    base = rep.progress_floor
 
     async def _beat() -> None:
         try:
@@ -219,7 +238,7 @@ async def progress_heartbeat(
                 await asyncio.sleep(interval)
                 elapsed = time.monotonic() - started
                 await rep.report(
-                    elapsed,
+                    base + elapsed,
                     total=None,
                     message=f"{label}: still running, {elapsed:.0f}s elapsed",
                 )

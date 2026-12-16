@@ -35,7 +35,7 @@ Public API
 ``check_mutexes(names, allow_clear=False)``: zero-wait named-mutex check.
 ``project_mutex_clear_decision(project, ..., open_name=...)``: the D4 rule for clearing an
     abandoned ``<Project>_Mutex``.
-``wait_for_lcm_mutexes_sync(project, ...)`` / ``await wait_for_lcm_mutexes(...)``:
+``wait_for_lcm_mutexes_sync(project, *, open_name, ...)`` / ``await wait_for_lcm_mutexes(...)``:
     the turn holder's 500 ms poll of the project and machine-wide mutexes.
 """
 
@@ -1110,7 +1110,9 @@ def on_disk_project_stem_checked(
     case-sensitive, so a caller's ``myproj`` would look for objects that LCM
     created as ``MyProj_...``. Windows file lookups ignore case, so neither
     ``exists()`` nor ``resolve()`` repairs the spelling: the real directory
-    listing is read instead. Used for BOTH names.
+    listing is read instead. An OPENER calls this once to fix its ``open_name``
+    and reports the warning; the mutex wait and the clear rule take that string
+    as given and never look the spelling up again.
 
     ``fwdata_path`` (when given) only locates the folder and the name to
     match; its own spelling is never trusted. Falls back to the caller's

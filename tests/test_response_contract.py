@@ -47,6 +47,7 @@ from flextoolsmcp.server.response_models import (
     UnknownImportDetail,
     ProjectLockedDetail,
     RequiresExclusiveAccessDetail,
+    ProjectBusyDetail,
     ProjectDriveUnavailableDetail,
     ProjectPathMismatchDetail,
     ProjectNotFoundDetail,
@@ -175,6 +176,11 @@ GOLDEN_REQUIRED_KEYS = {
     },
     "project_locked": {"_contract", "status", "error_code", "message", "error"},
     "requires_exclusive_access": {"_contract", "status", "error_code", "message", "error"},
+    "project_busy": {
+        "_contract", "status", "error_code", "message", "error",
+        "reason", "holder", "waited_seconds", "ahead", "max_wait_seconds",
+        "retryable", "guidance", "next_steps",
+    },
     "project_drive_unavailable": {"_contract", "status", "error_code", "message", "error"},
     "project_path_mismatch": {"_contract", "status", "error_code", "message", "error"},
     "project_not_found": {"_contract", "status", "error_code", "message", "error"},
@@ -297,6 +303,15 @@ ALL_ERROR_CODES = [
         }],
         remedy="Close FieldWorks, re-submit unchanged, reopen FieldWorks.",
     )),
+    ("project_busy", dict(
+        reason="project_turn",
+        holder={"server_pid": 1, "kind": "parse"},
+        waited_seconds=60.0,
+        ahead=1,
+        max_wait_seconds=60.0,
+        guidance="1. Re-submit.",
+        next_steps=["1. Re-submit."],
+    )),
     ("project_drive_unavailable", dict(attempted_path="V:\\share")),
     ("project_path_mismatch", dict(attempted_path="C:\\old", discovered_at="C:\\new")),
     ("project_not_found", dict(hint="List projects")),
@@ -389,6 +404,7 @@ DETAIL_MODEL_MAP = {
     "unknown_import": UnknownImportDetail,
     "project_locked": ProjectLockedDetail,
     "requires_exclusive_access": RequiresExclusiveAccessDetail,
+    "project_busy": ProjectBusyDetail,
     "project_drive_unavailable": ProjectDriveUnavailableDetail,
     "project_path_mismatch": ProjectPathMismatchDetail,
     "project_not_found": ProjectNotFoundDetail,
@@ -546,7 +562,8 @@ class TestParserCheckCP2bCodes:
         # #313 adds atomic_property_iteration -> 46; #306 adds unknown_method -> 47.
         # #305 adds unknown_import -> 48.
         # exclusive-access-gate adds requires_exclusive_access -> 49.
-        assert union_size == 49, f"the detail union holds {union_size} models"
+        # project-access-queue adds project_busy -> 50.
+        assert union_size == 50, f"the detail union holds {union_size} models"
 
         doc = (
             Path(__file__).parent.parent / "docs" / "TOOL-CONTRACT.md"

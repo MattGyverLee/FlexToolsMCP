@@ -8,6 +8,9 @@ which blocks the event loop.
 """
 
 import asyncio
+import contextlib
+import contextvars
+import dataclasses
 import logging
 import os
 import subprocess
@@ -24,6 +27,77 @@ _log = logging.getLogger(__name__)
 #: which broke the worker channel outright at asyncio's 64 KiB default
 #: (cycle 5 verification, live on Claude-Swahili's `mtu`).
 _STREAM_LIMIT_BYTES = 64 * 1024 * 1024
+
+
+#: Environment variable naming the "opened" marker file a read runner writes
+#: once its project is open (project-access-queue D3). Its content is one word:
+#: ``detached`` (the runner no longer holds the project; the server may give
+#: up the turn) or anything else (keep the turn until the runner exits).
+ENV_OPENED_MARKER = "FLEXTOOLSMCP_OPENED_MARKER"
+
+#: How often the marker file is read while a read runner is running (seconds).
+MARKER_POLL_SECONDS = 0.1
+
+
+@dataclasses.dataclass
+class LaunchOptions:
+    """Per-launch queue options for :func:`run_script_async` (T010).
+
+    Passed in a ContextVar, never as an argument: about 30 test fakes copy
+    ``run_script_async``'s signature. ``turn`` is an object with
+    ``inherit_for_spawn()``, ``note_runner_pid(pid)`` and ``release()`` (a
+    :class:`flextoolsmcp.server.project_turn.ProjectTurn`).
+
+    * ``inherit_turn`` True (a write run): the child inherits the turn handle,
+      so the turn outlives a dead server for as long as the child runs. The
+      server's copy is released when the run returns.
+    * ``inherit_turn`` False (a read run): not inherited. ``marker_path`` is
+      watched; ``detached`` releases the turn early, otherwise it is released
+      when the child exits.
+    """
+
+    turn: Any = None
+    inherit_turn: bool = False
+    marker_path: Optional[str] = None
+    poll_seconds: float = MARKER_POLL_SECONDS
+
+
+_LAUNCH_OPTIONS: "contextvars.ContextVar[Optional[LaunchOptions]]" = contextvars.ContextVar(
+    "flextoolsmcp_launch_options", default=None
+)
+
+
+def set_launch_options(options: Optional[LaunchOptions]) -> "contextvars.Token":
+    """Install ``options`` for the next :func:`run_script_async`; returns the token."""
+    return _LAUNCH_OPTIONS.set(options)
+
+
+def reset_launch_options(token: "contextvars.Token") -> None:
+    """Undo the matching :func:`set_launch_options` (call it in a ``finally``)."""
+    _LAUNCH_OPTIONS.reset(token)
+
+
+def _read_marker(path: str) -> str:
+    """The marker's content, or '' while it is missing, empty or unreadable."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.read().strip()
+    except (OSError, ValueError):
+        return ""
+
+
+async def _watch_opened_marker(path: str, turn: Any, poll_seconds: float) -> None:
+    """Release ``turn`` once the marker says ``detached``. Never raises."""
+    try:
+        while True:
+            await asyncio.sleep(poll_seconds)
+            if _read_marker(path) == "detached":
+                turn.release()
+                return
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the turn is released on exit anyway
+        _log.warning("opened-marker watcher stopped: %s", exc)
 
 
 def utf8_child_env(base: Optional[Dict[str, str]] = None) -> Dict[str, str]:
@@ -118,6 +192,13 @@ async def run_script_async(
     """
     Run a Python script asynchronously without blocking the event loop.
 
+    Queue options (project-access-queue T010) arrive in a ContextVar, see
+    :class:`LaunchOptions`: hand the turn to the child (write), report the
+    child's pid into the holder record, watch the "opened" marker (read). The
+    server's copy of the turn is always released when this returns, however it
+    returns; callers still release in their own ``finally`` (idempotent).
+    ``timeout_seconds`` starts at launch.
+
     Args:
         script_path: Full path to the Python script to run
         timeout_seconds: Maximum execution time before terminating
@@ -137,6 +218,23 @@ async def run_script_async(
     Raises:
         OSError: If script cannot be executed
     """
+    opts = _LAUNCH_OPTIONS.get()
+    try:
+        return await _run_script_impl(script_path, timeout_seconds, env, opts)
+    finally:
+        if opts is not None and opts.turn is not None:
+            try:
+                opts.turn.release()
+            except Exception:  # noqa: BLE001 - never mask the run's outcome
+                pass
+
+
+async def _run_script_impl(
+    script_path: str,
+    timeout_seconds: int,
+    env: Optional[Dict[str, str]],
+    opts: Optional[LaunchOptions],
+) -> Dict[str, Any]:
     # On POSIX we set start_new_session so the child gets its own process
     # group; that lets _kill_process_tree(pid) reach all grandchildren via
     # os.killpg.  On Windows the kwarg is not accepted, so we omit it.
@@ -149,16 +247,37 @@ async def run_script_async(
         # parent's effective import path (see child_process_env).
         env = child_process_env()
 
+    if opts is not None and opts.marker_path:
+        env = dict(env)  # never mutate the caller's dict
+        env[ENV_OPENED_MARKER] = opts.marker_path
+
     try:
-        process = await asyncio.create_subprocess_exec(
-            sys.executable,
-            script_path,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            stdin=asyncio.subprocess.DEVNULL,
-            env=env,
-            **extra_kwargs,
-        )
+        spawn_scope: Any = contextlib.nullcontext({})
+        if opts is not None and opts.turn is not None and opts.inherit_turn:
+            # Inheritable only for the spawn itself; close_fds stays True.
+            spawn_scope = opts.turn.inherit_for_spawn()
+        with spawn_scope as spawn_kwargs:
+            process = await asyncio.create_subprocess_exec(
+                sys.executable,
+                script_path,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                stdin=asyncio.subprocess.DEVNULL,
+                env=env,
+                **(spawn_kwargs or {}),
+                **extra_kwargs,
+            )
+
+        watcher: Optional["asyncio.Task[None]"] = None
+        if opts is not None and opts.turn is not None:
+            try:
+                opts.turn.note_runner_pid(process.pid)
+            except Exception:  # noqa: BLE001 - advisory
+                pass
+            if opts.marker_path and not opts.inherit_turn:
+                watcher = asyncio.ensure_future(
+                    _watch_opened_marker(opts.marker_path, opts.turn, opts.poll_seconds)
+                )
 
         try:
             stdout_data, stderr_data = await asyncio.wait_for(
@@ -203,6 +322,9 @@ async def run_script_async(
             except Exception as exc:  # noqa: BLE001
                 _log.warning("tree kill on cancel failed for PID %s: %s", process.pid, exc)
             raise
+        finally:
+            if watcher is not None:
+                watcher.cancel()
 
     except Exception as e:
         return {

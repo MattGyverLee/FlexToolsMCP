@@ -57,6 +57,10 @@ def pytest_configure(config):
     if not os.environ.get("FLEXTOOLSMCP_QUEUE_DIR"):
         _PYTEST_QUEUE_DIR = Path(tempfile.mkdtemp(prefix="flextoolsmcp_pytest_queue_"))
         os.environ["FLEXTOOLSMCP_QUEUE_DIR"] = str(_PYTEST_QUEUE_DIR)
+    # project_turn's default LCM mutex checker would open the real, machine-wide
+    # SIL writing-system mutex (and may clear it). Under pytest it reports every
+    # name free; child processes inherit this. Opt in with `real_lcm_mutexes`.
+    os.environ["FLEXTOOLSMCP_LCM_MUTEX_CHECK"] = "off"
     if os.environ.get("FLEXTOOLSMCP_LOG_DIR"):
         return
     _PYTEST_LOG_DIR = Path(tempfile.mkdtemp(prefix="flextoolsmcp_pytest_logs_"))
@@ -416,3 +420,9 @@ def _load_server_module(module_name: str = "_server_module_under_test"):
     assert spec.loader is not None
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.fixture
+def real_lcm_mutexes(monkeypatch):
+    """Opt in to the real LCM mutex checker (project_turn); use made-up names only."""
+    monkeypatch.delenv("FLEXTOOLSMCP_LCM_MUTEX_CHECK", raising=False)

@@ -484,6 +484,24 @@ class RunModuleInput(BaseModel):
         le=3600,
         description="Maximum execution time in seconds"
     )
+    queue_timeout_seconds: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=3600,
+        description="How long to wait, in seconds, for other work on the same "
+                    "FieldWorks project (another session's run, or LCM's own "
+                    "locks) before giving up with error_code='project_busy' "
+                    "(retryable; nothing was executed, nothing was written). "
+                    "Default by kind: 300 for read runs, 60 for write runs "
+                    "(write_enabled=true), which wait less because a request "
+                    "left queued still runs later and a resubmit would then "
+                    "write twice. 0 = do not wait. Separate from "
+                    "timeout_seconds, which starts only when the script "
+                    "launches. IMPORTANT: a client that gives up WITHOUT "
+                    "cancelling the tool call leaves the request queued, and "
+                    "it WILL still run when its turn comes (matters most for "
+                    "confirmed writes). Cancel the call to drop it."
+    )
     show_code: bool = Field(
         default=True,
         description="Include executed code in response for learning"

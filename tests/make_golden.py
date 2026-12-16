@@ -222,6 +222,33 @@ GOLDEN_FIXTURES: dict[str, dict] = {
         "remedy": "Close FieldWorks, re-submit unchanged, reopen FieldWorks.",
         "stage": "preflight",
     },
+    # project-access-queue D5 (#499). Never carries writes_committed.
+    "project_busy": {
+        "message": "Project 'Demo' is in use by another request (held by parse) after 60s (1 ahead in line). Nothing was executed.",
+        "reason": "project_turn",
+        "holder": {
+            "server_pid": 4321,
+            "runner_pid": 8765,
+            "kind": "parse",
+            "op_id": "0123456789abcdef0123456789abcdef",
+            "started_epoch": 1765800000.0,
+            "token": "0011223344556677",
+        },
+        "waited_seconds": 60.012,
+        "ahead": 1,
+        "max_wait_seconds": 60.0,
+        "mutex": None,
+        "mutex_state": None,
+        "blockers": [],
+        "warnings": [],
+        "retryable": True,
+        "guidance": "1. Another request (parse) holds this project's turn. Nothing was executed and nothing was written. Re-submit the same call in a moment.",
+        "next_steps": [
+            "1. Another request (parse) holds this project's turn. Nothing was executed and nothing was written. Re-submit the same call in a moment.",
+            "2. If it is a parse run, flextools_parse_status shows it and flextools_parse_cancel stops it.",
+            "3. Raise queue_timeout_seconds (up to 3600) to wait longer.",
+        ],
+    },
     "project_drive_unavailable": {
         "message": "Project drive is not available",
     },

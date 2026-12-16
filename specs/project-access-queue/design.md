@@ -1,7 +1,8 @@
 # project-access-queue: design
 
 Issue #499. Branch `project-access-queue`. Written 2026-12-15 (cycle 1), revised
-after cycle 1 (D2, D3, D4, D6, question 3), cycle 2 (D1-D6, #500) and cycle 3 (D2, D4, #500).
+after cycle 1 (D2, D3, D4, D6, question 3), cycle 2 (D1-D6, #500), cycle 3 (D2, D4, #500)
+and cycle 4 (D1, D2, D3, D4, D5).
 Line numbers are from c74a89a and will drift.
 
 ## Problem
@@ -57,13 +58,27 @@ of any kind fails (docs/SHARED-MODE.md).
   hold the turn. Writes (run_module, filing) stop with `project_busy`, reason
   `queue_error`, nothing executed. Reads, parse runs included, go ahead with a
   warning: that is what they do today, and a read cannot damage anything.
-- Mutex and section names use the on-disk spelling of the `.fwdata` stem, and every
-  opener of ours passes that same spelling to `OpenProject`. LCM builds its names from
-  the spelling it is given, and Windows object names are case-sensitive: an open as
-  `sena 3` would succeed but never meet FLEx's `Sena 3_Mutex`.
+- **The spelling rule: one string, `open_name`.** LCM builds its mutex, section and
+  commit-log names from the exact string passed to `OpenProject`, and Windows object names
+  are case-sensitive (seen live for mutex and section, T084 and T090).
+  - An opener fixes `open_name` once, opens with it, and passes the same string to the mutex
+    wait and the clear rule. Those build both names from it and never look the spelling up
+    again. The argument is required, and the mutex name alone cannot be overridden.
+  - Our openers all use `on_disk_project_stem(...)`. That is the string FLEx should have too,
+    since it opens files found on disk (not tested with a real FLEx window). If the on-disk
+    spelling cannot be read, the caller's string is used for the open AND the check, with a
+    warning.
+  - `open_name` is only for opening and for LCM's names. The queue key, the access probe, the
+    backup and the in-process write lock keep the project name they use today.
+  - An outside program that opened `sena 3` has its own mutex, section and commit log. We do
+    not see its mutex as busy, and LCM would not either. `.fwdata.lock` ignores case, so two
+    Masters are still impossible: while it is Master, our open fails with "locked" and
+    nothing is written, even with sharing on (from source: `SharedXMLBackendProvider.
+    StartupInternal`, `XMLBackendProvider.LockProject`). Our "project changed" warning would
+    miss its edits. All of this is so today; nothing here makes it worse.
 - With `max_wait=None`, a waiter behind two frozen tickets is told so (`stalled`, after
   60 s of a free turn). It never skips two. Built with its first caller (T022).
-- `FLEXTOOLSMCP_PROJECT_QUEUE=off` disables it.
+- `FLEXTOOLSMCP_PROJECT_QUEUE=off` disables it, the D4 wait included.
 
 **Crash release (writes).** The server takes the turn and the runner INHERITS the
 handle (`STARTUPINFO.lpAttributeList["handle_list"]`). Prototyped 2026-12-15: with
@@ -98,12 +113,18 @@ project into memory by then, so the read carries on from that snapshot.
 
 **Confirmed live in cycle 2**, both modes, with a stand-in reader on disposable copies
 (reviews/cycle2-lex-verification.md). Not yet tested: our real worker detaching, real
-FLEx, larger projects. If detach is skipped or fails at run time, a read holds the turn
-to open and close (sharing ON) or open to close (OFF).
+FLEx, larger projects. If detach is skipped or fails at run time, a run_module or scan read
+keeps the turn until its process exits; a worker keeps it to open and close (sharing ON) or
+open to close (OFF).
+
+**CP2 detaches with sharing ON only; CP3 adds sharing OFF for runners and workers together
+(T023).** The helper is ON-only today and belongs to #500, which may be landing on main.
+Until CP3 a run_module read with sharing OFF therefore keeps the turn until it exits. A second
+read then waits, where today it fails.
 
 | Opener | Holder | Turn held |
 |---|---|---|
-| run_module write | server, inherited by runner | whole run |
+| run_module write (`write_enabled`, see D3) | server, inherited by runner | whole run |
 | run_module read, grammar scan | server, not inherited | until open and detached |
 | parse and measurement workers | the worker | until open and detached |
 | filing worker, sharing ON | the worker | open and close |
@@ -163,7 +184,7 @@ reason to refuse either kind of script. FLEx being open still is.
 | Opens by different servers | serialised | serialised |
 | Write runs | serialised for the whole run | serialised for the whole run |
 | Read against write run | read waits for the write; a write waits for the read's open | the same |
-| Two read bodies | overlap | overlap |
+| Two read bodies | overlap | overlap (from CP3; one after the other in CP2) |
 
 Proof: two server processes, each step time-stamped. Serialised pairs must not
 overlap and the second result carries `queue`. Overlapping pairs must overlap. Mock
@@ -177,15 +198,24 @@ Before the early access probe (execution.py ~4214), unless
 `_decision` is then fresh for everything that reads it: the exclusive-access
 gate, `shared_mode`, the backup's `live_peer` and the own-worker step.
 
-- **Writes** release right after `run_script_async` returns, and in the outer
-  `finally`.
+- **"Write" means `write_enabled=True`, not `needs_lock`.** A write-enabled script that
+  certifies read-only still opens writable and can commit (#99). It keeps the turn for the
+  whole run, its runner inherits it, and it never detaches.
+- **Writes** release right after `run_script_async` returns. Every run also releases in the
+  outer `finally`, which covers the refusals between the turn and the launch
+  (`requires_exclusive_access`, `project_locked`, own worker busy) and a cancelled call.
+- The logic lives in a new module, `server/project_turn.py`; execution.py only calls it. The
+  launch options reach `run_script_async` through a ContextVar, so its signature and its two
+  call sites stay as they are (about 30 test fakes copy that signature).
 - Both the turn and the D4 mutex wait come before the probe and the backup, so before
   `_runner_may_have_launched = True` (~4509). Every `project_busy` is returned from there,
   and never carries `writes_committed`, not even as null.
-- The runner opens with `on_disk_project_stem(resolved)`, the same string D4 checks.
+- The runner opens with `open_name` (D1), the same string D4 checks. It is worked out once,
+  before the runner script is written.
 - **Reads** release when the runner signals that it is open and detached, or when it
   exits, whichever is first. The signal is a marker file named in the runner's
-  environment. It says whether detach succeeded; if not, D2's fallback applies. The runner cannot release the turn itself: the venv launcher would
+  environment. It says whether detach succeeded; if not, or if it never appears, the turn
+  is kept until the runner exits. The runner cannot release the turn itself: the venv launcher would
   keep an inherited copy open. If the server dies during those seconds the turn
   frees early; the worst case is one failed read open.
 - `validate_only` never waits; it reports the queue state.
@@ -204,15 +234,9 @@ poll, so at most one poller per project. This wait counts as queue time.
   `.fwdata` beside a `.bak` is reported as such.
   - The section check replaces "no FieldWorks process is running", which missed FLExTools
     and other hosts. T084 saw it work on a live process, sharing ON.
-  - **The mutex and section names we check must be built from one string, and it must be the
-    string we pass to `OpenProject`.** LCM builds both names from the name it was opened
-    with. A program that opened `sena 3` therefore has its own mutex AND its own section.
-    It never meets `Sena 3_Mutex`, so clearing that one cannot harm it, and the clear rule
-    stays safe. `.fwdata.lock` ignores case, so a live Master under any spelling still
-    blocks clearing. T090 confirms the mutex half live; if it fails, our code never clears
-    this mutex.
-  - What another spelling does cost: we do not see that program's mutex as busy. Nor does
-    LCM, so nothing waits that would not wait today.
+  - **Both names come from `open_name` (D1).** A program that opened `sena 3` never meets
+    `Sena 3_Mutex`, so clearing that one cannot harm it, and a live Master under any
+    spelling still blocks clearing through `.fwdata.lock`.
   - Why at all: if the dead process left the metadata unreadable, the next open rebuilds
     it and drops every attached process, whose next save then fails.
   - **Our own detached readers also block clearing, for now.** The section says that
@@ -230,7 +254,7 @@ poll, so at most one poller per project. This wait counts as queue time.
   and the open, and that wait still counts against `timeout_seconds`. With one
   opener per project this is normally seconds.
 - **Close watchdog for read runners**: the 60 s limit c74a89a gave workers, but only
-  once the runner has detached. Without that, ending a read could lose other
+  once the runner has detached (so in CP2, sharing ON only). Without that, ending a read could lose other
   processes' edits (#500). Write runners never get one: their close commits.
 
 ## D5. Waiting, fairness and limits (question 2)
@@ -242,9 +266,13 @@ poll, so at most one poller per project. This wait counts as queue time.
 - At the limit: `project_busy` (new, 50th code), retryable, nothing executed. It
   carries the holder, waited seconds, number ahead, reason (`project_turn`,
   `lcm_mutex` or `queue_error`) and next steps.
+- The limit covers the turn and the mutex wait together.
 - A result that waited carries `queue: {waited_seconds, ahead_at_start, reason}`,
-  timeouts included. One that did not wait is unchanged.
-- While waiting, progress notifications say so, if the client sent a token.
+  timeouts and refusals included. One that did not wait is unchanged.
+- While waiting, progress notifications say so, if the client sent a token. The progress value
+  must not fall when the run's own heartbeat starts.
+- `project_busy` is not a fault in the script, so it does not count towards the retry-loop
+  detector.
 - Cancelling the tool call drops the ticket. A client that gives up WITHOUT
   cancelling leaves the request queued, and it will still run. This matters for
   confirmed writes; TOOL-CONTRACT.md must say so.

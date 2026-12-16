@@ -9303,6 +9303,11 @@ def detect_casting_needs(
                 if obj_var == "project":
                     continue
 
+                # Issue #501: the runner's reporter is never an LCM object, but
+                # its Result() shares a name with IScrCheckRun.Result.
+                if obj_var in _NON_LCM_RECEIVER_NAMES:
+                    continue
+
                 # Issue #40 (domain ruling): IMultiString/IMultiUnicode value
                 # accessors (BestAnalysisAlternative, BestVernacularAlternative,
                 # Text). The receiver of these is already a typed value object,

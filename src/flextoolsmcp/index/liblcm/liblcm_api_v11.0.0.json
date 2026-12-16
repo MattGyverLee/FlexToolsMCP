@@ -75310,6 +75310,10 @@
             "methods": []
           },
           {
+            "class": "_ProjectObjects",
+            "methods": []
+          },
+          {
             "class": "wrap_enumerable",
             "methods": []
           }
@@ -75526,6 +75530,10 @@
             "methods": []
           },
           {
+            "class": "_ProjectObjects",
+            "methods": []
+          },
+          {
             "class": "wrap_enumerable",
             "methods": []
           }
@@ -75593,6 +75601,10 @@
           },
           {
             "class": "PhonemeOperations",
+            "methods": []
+          },
+          {
+            "class": "_ProjectObjects",
             "methods": []
           },
           {
@@ -75865,6 +75877,10 @@
             "methods": []
           },
           {
+            "class": "_ProjectObjects",
+            "methods": []
+          },
+          {
             "class": "wrap_enumerable",
             "methods": []
           }
@@ -75916,6 +75932,10 @@
           },
           {
             "class": "OperationsMethod",
+            "methods": []
+          },
+          {
+            "class": "_ProjectObjects",
             "methods": []
           },
           {
@@ -76319,6 +76339,10 @@
           },
           {
             "class": "PhonFeatureOperations",
+            "methods": []
+          },
+          {
+            "class": "_ProjectObjects",
             "methods": []
           },
           {
@@ -76886,6 +76910,10 @@
             "methods": []
           },
           {
+            "class": "_ProjectObjects",
+            "methods": []
+          },
+          {
             "class": "wrap_enumerable",
             "methods": []
           }
@@ -77322,6 +77350,10 @@
           },
           {
             "class": "PhonemeOperations",
+            "methods": []
+          },
+          {
+            "class": "_ProjectObjects",
             "methods": []
           },
           {
@@ -88142,6 +88174,13 @@
           "type": "ILcmReferenceCollection"
         }
       ],
+      "python_wrappers": {
+        "flexlibs_2": {
+          "class": "VariantOperations",
+          "methods": []
+        },
+        "flexlibs_stable": null
+      },
       "relationships": {
         "children": [
           {
@@ -94606,6 +94645,13 @@
       "name": "IMoAdhocProhibGrFactory",
       "namespace": "SIL.LCModel",
       "properties": [],
+      "python_wrappers": {
+        "flexlibs_2": {
+          "class": "MorphRuleOperations",
+          "methods": []
+        },
+        "flexlibs_stable": null
+      },
       "relationships": [],
       "summary": "Interface for MoAdhocProhibGrFactory operations",
       "tags": [
@@ -95338,6 +95384,13 @@
       "name": "IMoAlloAdhocProhibFactory",
       "namespace": "SIL.LCModel",
       "properties": [],
+      "python_wrappers": {
+        "flexlibs_2": {
+          "class": "MorphRuleOperations",
+          "methods": []
+        },
+        "flexlibs_stable": null
+      },
       "relationships": [],
       "summary": "Interface for MoAlloAdhocProhibFactory operations",
       "tags": [
@@ -98746,10 +98799,16 @@
         }
       ],
       "python_wrappers": {
-        "flexlibs_2": {
-          "class": "POSOperations",
-          "methods": []
-        },
+        "flexlibs_2": [
+          {
+            "class": "POSOperations",
+            "methods": []
+          },
+          {
+            "class": "VariantOperations",
+            "methods": []
+          }
+        ],
         "flexlibs_stable": null
       },
       "relationships": {
@@ -100355,6 +100414,13 @@
       "name": "IMoMorphAdhocProhibFactory",
       "namespace": "SIL.LCModel",
       "properties": [],
+      "python_wrappers": {
+        "flexlibs_2": {
+          "class": "MorphRuleOperations",
+          "methods": []
+        },
+        "flexlibs_stable": null
+      },
       "relationships": [],
       "summary": "Interface for MoMorphAdhocProhibFactory operations",
       "tags": [
@@ -107509,13 +107575,6 @@
       "name": "IPhBdryMarker",
       "namespace": "SIL.LCModel",
       "properties": [],
-      "python_wrappers": {
-        "flexlibs_2": {
-          "class": "PhonologicalContext",
-          "methods": []
-        },
-        "flexlibs_stable": null
-      },
       "relationships": {
         "children": [],
         "parents": [
@@ -109275,16 +109334,10 @@
         }
       ],
       "python_wrappers": {
-        "flexlibs_2": [
-          {
-            "class": "NaturalClassOperations",
-            "methods": []
-          },
-          {
-            "class": "PhonologicalContext",
-            "methods": []
-          }
-        ],
+        "flexlibs_2": {
+          "class": "NaturalClassOperations",
+          "methods": []
+        },
         "flexlibs_stable": null
       },
       "relationships": {
@@ -110080,10 +110133,6 @@
           },
           {
             "class": "PhonemeOperations",
-            "methods": []
-          },
-          {
-            "class": "PhonologicalContext",
             "methods": []
           }
         ],
@@ -141364,6 +141413,10 @@
           },
           {
             "class": "_LCMNativeCatalogImportMixin",
+            "methods": []
+          },
+          {
+            "class": "_ProjectObjects",
             "methods": []
           },
           {

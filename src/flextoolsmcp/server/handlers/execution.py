@@ -247,12 +247,17 @@ def build_effect_check_payload(
     *,
     write_enabled: bool,
     is_mutating_script: bool,
+    uncounted_writes: Sequence[Any] = (),
 ) -> Optional[Dict[str, Any]]:
     """Issue #143: surface silent no-op writes on mutating runs.
 
     When preflight already classified the script as mutating but LCM recorded
     zero undoable actions, attach an advisory ``effect_check`` block so callers
     can distinguish success-with-no-exception from success-with-no-mutation.
+
+    ``uncounted_writes`` are the script's exclusive-only matches (writing-system
+    and custom-field definition changes). LCM keeps those outside the undo
+    stack, so for them a zero count is not evidence of a no-op (issue #502).
     """
     if not write_enabled or not execution_result.get("success"):
         return None
@@ -266,6 +271,25 @@ def build_effect_check_payload(
 
     write_cert = execution_result.get("write_certification") or {}
     performs_writes = write_cert.get("performs_writes")
+
+    if is_mutating_script and count_int == 0 and uncounted_writes:
+        calls = ", ".join(dict.fromkeys(
+            f"{m.call} (line {m.line})" if m.line is not None else m.call
+            for m in uncounted_writes
+        ))
+        return {
+            "signal": "lcm_undoable_action_count",
+            "lcm_undoable_action_count": 0,
+            "verdict": "effect_unconfirmed",
+            "note": (
+                "The effect of this run could not be confirmed. LCM does not "
+                "reliably count writing-system or custom-field definition "
+                f"changes as undoable actions, so a count of zero does not mean "
+                f"nothing happened: {calls}. Read the changed values back before "
+                "re-running. LCM recorded no other change, so check any other "
+                "write in the script too."
+            ),
+        }
 
     if is_mutating_script and count_int == 0:
         return {
@@ -1463,6 +1487,46 @@ def _diagnose_project_open_error(
         # Only diagnose open-time failures; runtime errors flow through the
         # polymorphic / attribute hint paths.
         return None
+
+    # ----- Issue #499: abandoned shared-XML project mutex at startup. -----
+    abandoned_markers = (
+        "AbandonedMutexException",
+        "abandoned mutex",
+        "StartupInternal",
+        "GlobalMutex.Init",
+    )
+    if any(marker.lower() in raw_error.lower() for marker in abandoned_markers):
+        queue_on = project_queue.queue_enabled()
+        hint = (
+            "A previous run was interrupted while opening or closing this shared "
+            "project, leaving LCM's project mutex abandoned. "
+        )
+        if queue_on:
+            hint += (
+                "Run again: this server clears a safe abandoned mutex before "
+                "launch when the project queue is enabled. "
+            )
+        else:
+            hint += (
+                "The project queue is disabled "
+                "(FLEXTOOLSMCP_PROJECT_QUEUE=off), so automatic mutex recovery "
+                "before launch is off; enable the queue or restart after killing "
+                "leftover runner processes. "
+            )
+        hint += (
+            "If the error persists, stop leftover python.exe runner and "
+            "parse-worker processes for this project, then restart the "
+            "FlexTools MCP server. Use flextools_health with verbose=True to "
+            "see LCM mutex state for the session project."
+        )
+        return {
+            "error_code": "abandoned_project_mutex",
+            "message": (
+                f"Project '{project_name}' could not open because a shared-XML "
+                "mutex was abandoned by an earlier process."
+            ),
+            "hint": hint,
+        }
 
     # ----- Issue #27: project locked by another process. ------------------
     # The real LCM class is LcmFileLockedException (NOT LcmCacheLockedException;
@@ -5158,6 +5222,7 @@ MODULE_CODE = {code}
                 execution_result,
                 write_enabled=write_enabled,
                 is_mutating_script=is_mutating_script,
+                uncounted_writes=_exclusive_matches,
             )
             if _effect_check is not None:
                 execution_result["effect_check"] = _effect_check

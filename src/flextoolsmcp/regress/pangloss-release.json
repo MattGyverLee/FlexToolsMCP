@@ -1,0 +1,13 @@
+{
+  "version": "0.41.0",
+  "assets": {
+    "win-x64": {
+      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.41.0/pangloss-win-x64.exe",
+      "sha256": "0fad79992f57206d88911b8d57cd5ad0604d7d5e82c114660bf41a2a4984effa"
+    },
+    "linux-x64": {
+      "url": "https://github.com/sillsdev/PanGloss/releases/download/v0.41.0/pangloss-linux-x64",
+      "sha256": "86b74dc5b72dd3d5ce7b9ef6a716b71015ff6f8d451f5e0b810615e58a2e51f9"
+    }
+  }
+}

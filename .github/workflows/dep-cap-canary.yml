@@ -35,7 +35,8 @@ jobs:
           python-version: "3.12"
 
       - name: Install package and dev dependencies (capped, as published)
-        run: pip install -e .[dev]
+        shell: bash
+        run: bash scripts/ci_install.sh
 
       - name: Audit caps against PyPI
         id: audit

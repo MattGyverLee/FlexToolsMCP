@@ -453,6 +453,11 @@ class FilingBackend(_RealBackend):
                 "Nothing was filed.",
                 {"error_code": "runtime_error", "error_type": "ProjectNotOpen"},
             )
+        # T088: the active parser, read from THIS worker's own fresh open. A
+        # read worker detaches from a shared project, so a batch no longer
+        # sees a parser switched mid-run; filing must not trust the batch.
+        # Raises ParserEngineMismatchError (parser_engine_mismatch detail).
+        self.preflight()
         record_root = Path(setup["record_root"])
         paths.assert_outside_project(record_root)
         from ..parse.record import RunRecord

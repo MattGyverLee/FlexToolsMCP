@@ -239,3 +239,20 @@ def _clean_claims():
     claims.clear()
     yield
     claims.clear()
+
+
+async def test_it_clears_when_setup_refuses_a_non_hc_parser(filing_env):
+    """T088: XAmple active at the filing worker's own open: nothing filed,
+    refused_midrun, the code visible to the caller, the claim released."""
+    refusal = WorkerError("The active parser is XAmple")
+    refusal.error_code = "parser_engine_mismatch"
+    refusal.detail = {"error_code": "parser_engine_mismatch", "active_engine": "XAmple"}
+    worker = FakeFilingWorker(setup_error=refusal)
+    handle, section = await _ends(filing_env, worker)
+    assert worker.words == [] and section["filed_words"] == []
+    assert section["state"] == "refused_midrun"
+    assert "stop_note" in section and "refused_midrun" in section["stop_note"]
+    assert claims.lookup(PROJECT) is None
+    status = json.loads((await parse_handler.handle_flextools_parse_status(
+        {"run_id": handle.run_id}))[0].text)
+    assert "parser_engine_mismatch" in json.dumps(status), status

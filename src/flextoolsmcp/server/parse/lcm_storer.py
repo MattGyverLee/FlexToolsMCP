@@ -52,11 +52,15 @@ def storer_type_name(cache: Any) -> Optional[str]:
 class CommitState:
     """Two generation counters read from the shared commit log."""
 
-    __slots__ = ("current_generation", "own_generation")
+    __slots__ = ("current_generation", "own_generation", "log_length", "log_size")
 
-    def __init__(self, current_generation: int, own_generation: int) -> None:
+    def __init__(self, current_generation: int, own_generation: int,
+                 log_length: Optional[int] = None, log_size: Optional[int] = None) -> None:
         self.current_generation = current_generation
         self.own_generation = own_generation
+        # T027: not part of equality; None when unreadable.
+        self.log_length = log_length
+        self.log_size = log_size
 
     def __eq__(self, other: object) -> bool:
         return (
@@ -68,6 +72,36 @@ class CommitState:
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return (f"CommitState(current={self.current_generation}, "
                 f"own={self.own_generation})")
+
+
+#: T027: the share of the shared commit log a detached reader may see used
+#: before its run stops. A module constant so a test can lower it.
+COMMIT_LOG_LIMIT = 0.5
+
+
+def _int_member(obj: Any, name: str) -> Optional[int]:
+    """A field or property of a .NET object as an int, or None if unreadable."""
+    try:
+        t = obj.GetType()
+        field = t.GetField(name)
+        return int(field.GetValue(obj) if field is not None
+                   else t.GetProperty(name).GetValue(obj, None))
+    except Exception:  # noqa: BLE001 -- unreadable means carry on
+        return None
+
+
+def commit_log_filling(cache: Any) -> bool:
+    """Is the shared commit log more than `COMMIT_LOG_LIMIT` full? Never raises.
+
+    An unreadable length or size means False (carry on).
+    """
+    try:
+        state = read_commit_state(cache)
+        if state is None or not state.log_length or not state.log_size:
+            return False
+        return state.log_length / state.log_size > COMMIT_LOG_LIMIT
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _read_commit_state_once(cache: Any) -> CommitState:
@@ -90,6 +124,7 @@ def _read_commit_state_once(cache: Any) -> CommitState:
     flags = bf.NonPublic | bf.Instance | bf.Public | bf.Static
     f_peer = t.GetField("m_peerID", flags)
     f_meta = t.GetField("m_commitLogMetadata", flags)
+    f_set = t.GetField("m_settings", flags)
     if f_peer is None or f_meta is None:
         raise RuntimeError("commit-log fields not found")
     peer = f_peer.GetValue(storer)
@@ -104,9 +139,12 @@ def _read_commit_state_once(cache: Any) -> CommitState:
         peers = mt.GetField("Peers").GetValue(md)
         entry = peers[peer]
         own = int(entry.GetType().GetField("Generation").GetValue(entry))
+        log_length = _int_member(md, "LogLength")
     finally:
         stream.Dispose()
-    return CommitState(current, own)
+    return CommitState(current, own, log_length,
+                       _int_member(f_set.GetValue(storer) if f_set is not None else None,
+                                   "SharedXMLBackendCommitLogSize"))
 
 
 def read_commit_state(cache: Any, attempts: int = 3) -> Optional[CommitState]:

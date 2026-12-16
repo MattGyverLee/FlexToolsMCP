@@ -51,6 +51,10 @@ class _ParseBackend:
         """
         return None
 
+    def commit_log_filling(self) -> bool:
+        """T027: True when a detached reader's shared commit log is over the limit."""
+        return False
+
     def preflight(self) -> None:
         """The engine gate. Called FIRST, before anything else per request.
 

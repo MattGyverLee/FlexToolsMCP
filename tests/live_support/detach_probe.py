@@ -1078,7 +1078,11 @@ def section_readings(open_as: str, real_name: str) -> dict:
     `commit_log_section_name(on_disk_project_stem(..))` for the name D4 would
     compute. Holds no LCM handle (this process never opens the project).
     """
-    from flextoolsmcp.server import project_queue as pq
+    try:
+        from flextoolsmcp.server import project_queue as pq
+    except ImportError:   # the tree for main has no project_queue: existence by exact name only
+        nm = open_as + "_CommitLogMetadata"
+        return {"production_present": _win_exists("section", nm), "as_opened": _win_exists("section", nm)}
     names = {
         "as_opened": open_as + "_CommitLogMetadata",
         "on_disk": real_name + "_CommitLogMetadata",

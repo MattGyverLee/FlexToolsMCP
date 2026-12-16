@@ -17,3 +17,8 @@ Python C:\tmp\paq-venv-4131, FLEXLIBS_REQUIRE_LIVE=1. Disposable Sena 3 copies, 
 | 1 parser switched to XAmple mid-batch, then confirmed filing | refused parser_engine_mismatch, 0 analyses, claim released | confirm call returns ok + run_id (accepted at the door, as designed); the filing run ends stage failed, filing state refused_midrun, parser_engine_mismatch in status and log; 0 analyses created on 23 words; claims.lookup() is None, no active claims | PASS | 3 |
 | 1 control: HC still active | filing completes | state completed, 138 analyses on 23 words, claim released | PASS | 1 |
 | 2 stems broken mid-batch (40 stems), then filing | refused, nothing filed | state refused_midrun, 0 created, claim released | PASS | 1 |
+| 6a real worker killed 0.3 s after another process saves, IDLE | edit survives | marker in .fwdata and fresh open, worker attached at kill, 0 parses done | PASS | 3 |
+| 6b same, PARSING (1-2 parses done at kill) | edit survives | survived | PASS | 3 |
+| 6c same, parsing + third process P attached | W and P markers survive, P closes ok | survived (in one rep W's marker was not yet in .fwdata at W exit but present after, fresh open ok) | PASS | 3 |
+| 6d no edit (40 words, index loaded) | no warning | flag False, status/summary not warned, record has no project_changed_since_open at all (no false) | PASS | 1 |
+| 6e run_module edit in a batch (early and late, 300 words) | new warning text shown, record says true | run_module ok, marker in .fwdata at return, flag set at once, try_word + status + summary warned; meta.json has `true` in both the batch and the try_word record, `false` in none | PASS | 3 each |

@@ -148,7 +148,7 @@ def child_reader(a) -> None:
     p = FLExProject()
     t = time.time()
     log("OPEN begin")
-    p.OpenProject(projectName=a.project, writeEnabled=False, undoable=False,
+    p.OpenProject(projectName=a.open_as or a.project, writeEnabled=False, undoable=False,
                   ui=HeadlessLcmUI())
     log(f"OPEN done dt={time.time() - t:.2f}")
     cache = p.project
@@ -259,7 +259,7 @@ def child_writer(a) -> None:
     t = time.time()
     log("OPEN begin")
     try:
-        p.OpenProject(projectName=a.project, writeEnabled=True, ui=HeadlessLcmUI())
+        p.OpenProject(projectName=a.open_as or a.project, writeEnabled=True, ui=HeadlessLcmUI())
     except Exception as exc:  # noqa: BLE001
         log(f"OPEN FAILED {type(exc).__name__}: {str(exc)[:200]}")
         return
@@ -315,12 +315,57 @@ def child_writer(a) -> None:
     log("EXIT")
 
 
+def child_ws(a) -> None:
+    """Writing-system role: --ws-op create | setsize | read, on --ws-tag."""
+    FLExProject, HeadlessLcmUI = _lcm_init(a.project)
+    p = FLExProject()
+    write = a.ws_op in ("create", "setsize")
+    kwargs = {} if write else {"undoable": False}
+    try:
+        p.OpenProject(projectName=a.open_as or a.project, writeEnabled=write,
+                      ui=HeadlessLcmUI(), **kwargs)
+    except Exception as exc:  # noqa: BLE001
+        log(f"OPEN FAILED {type(exc).__name__}: {str(exc)[:250]}")
+        return
+    log("OPEN done")
+    try:
+        if a.ws_op == "create":
+            p.WritingSystems.Ensure(a.ws_tag, "CP4 test ws " + a.ws_tag[-6:], is_vernacular=True)
+            p.project.ServiceLocator.WritingSystemManager.Save()
+            log("WS created+saved")
+        elif a.ws_op == "setsize":
+            p.WritingSystems.SetFontSize(a.ws_tag, float(a.ws_size))
+            p.project.ServiceLocator.WritingSystemManager.Save()
+            log(f"WS size set+saved {a.ws_size}")
+            if a.hold:
+                log("HELD")
+                work = Path(a.work)
+                while not (work / a.stop_name).exists():
+                    time.sleep(0.2)
+        else:
+            log(f"WS size read {p.WritingSystems.GetFontSize(a.ws_tag)}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"WS op FAILED {type(exc).__name__}: {str(exc)[:300]}")
+    t = time.time()
+    try:
+        p.CloseProject()
+        log(f"CLOSE done dt={time.time() - t:.2f}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"CLOSE FAILED {type(exc).__name__}: {str(exc)[:200]}")
+    try:
+        from flexicon import FLExCleanup
+        FLExCleanup()
+    except Exception:  # noqa: BLE001
+        pass
+    log("EXIT")
+
+
 def child_opener(a) -> None:
     FLExProject, HeadlessLcmUI = _lcm_init(a.project)
     p = FLExProject()
     t = time.time()
     try:
-        p.OpenProject(projectName=a.project, writeEnabled=False, undoable=False,
+        p.OpenProject(projectName=a.open_as or a.project, writeEnabled=False, undoable=False,
                       ui=HeadlessLcmUI())
     except Exception as exc:  # noqa: BLE001
         log(f"OPEN FAILED {type(exc).__name__}: {str(exc)[:250]}")
@@ -527,8 +572,10 @@ class Scenario:
         SPAWNED.clear()
         drop_copy(self.name)
 
-    def reader(self, label="R", detach=False, mode="idle", parse=False):
+    def reader(self, label="R", detach=False, mode="idle", parse=False, open_as=None):
         extra = ["--mode", mode]
+        if open_as:
+            extra += ["--open-as", open_as]
         if detach:
             extra.append("--detach")
         if parse:
@@ -538,11 +585,11 @@ class Scenario:
             raise RuntimeError(f"{label} never ready:\n{r.text()[-1500:]}")
         return r
 
-    def writer(self, label="W", hold=False, marker=None):
+    def writer(self, label="W", hold=False, marker=None, open_as=None):
         marker = marker or f"CP4MARK-{uuid.uuid4().hex[:10]}"
         # P (the held peer) edits a DIFFERENT field so its edit cannot mask W's.
         extra = ["--marker", marker, "--field", "comment" if hold else "bib"] + (
-            ["--hold"] if hold else [])
+            ["--hold"] if hold else []) + (["--open-as", open_as] if open_as else [])
         w = Proc("writer", self.name, label, extra)
         w.marker = marker
         return w
@@ -971,9 +1018,212 @@ def run_d():
                 for o in out), str(REPEATS))
 
 
+
+# =========================================================================
+# Cycle 3 (T084): the commit-log section name, seen from outside
+# =========================================================================
+
+def section_readings(open_as: str, real_name: str) -> dict:
+    """Does a named shared-memory section exist, under every plausible spelling?
+
+    Uses the production functions only: `_section_present` for existence and
+    `commit_log_section_name(on_disk_project_stem(..))` for the name D4 would
+    compute. Holds no LCM handle (this process never opens the project).
+    """
+    from flextoolsmcp.server import project_queue as pq
+    names = {
+        "as_opened": open_as + "_CommitLogMetadata",
+        "on_disk": real_name + "_CommitLogMetadata",
+        "lower": real_name.lower() + "_CommitLogMetadata",
+        "upper": real_name.upper() + "_CommitLogMetadata",
+        "swapcase": real_name.swapcase() + "_CommitLogMetadata",
+    }
+    out = {k: pq._section_present(v) for k, v in names.items()}
+    prod = pq.commit_log_section_name(pq.on_disk_project_stem(open_as))
+    out["production_name"] = prod
+    out["production_present"] = pq._section_present(prod)
+    out["production_for_real_spelling"] = pq._section_present(
+        pq.commit_log_section_name(pq.on_disk_project_stem(real_name)))
+    return out
+
+
+def a84_core(shared: bool, open_as_mode: str, tag="T84"):
+    """ON: R1 (not detached) and R2 (detached) attach, then close one by one.
+
+    OFF: the lock lets only one process in, so the phases are sequential:
+    R1 alone (not detached), closed; then R2 alone (detached), closed.
+    """
+    with Scenario(shared, tag) as s:
+        real = s.name
+        open_as = real if open_as_mode == "exact" else real[:len(PREFIX)] + real[len(PREFIX):].swapcase()
+        res = {"real": real, "open_as": open_as, "shared": shared}
+        res["before_any"] = section_readings(open_as, real)
+        r1 = s.reader("R1", detach=False, open_as=open_as)
+        res["R1_attached"] = section_readings(open_as, real)
+        if shared:
+            r2 = s.reader("R2", detach=True, open_as=open_as)
+            res["R2_detached_R1_attached"] = section_readings(open_as, real)
+            res["R2_detached_state"] = [x.split("STATE ", 1)[1] for x in r2.lines("STATE after_detach")]
+            r1.signal("stop")
+            r1.wait_exit(120)
+            res["only_R2_detached"] = section_readings(open_as, real)
+        else:
+            r1.signal("stop")
+            r1.wait_exit(120)
+            res["after_R1_closed"] = section_readings(open_as, real)
+            r2 = s.reader("R2", detach=True, open_as=open_as)
+            res["R2_detached_R1_attached"] = res["only_R2_detached"] = section_readings(open_as, real)
+        r2.signal("stop")
+        r2.wait_exit(120)
+        res["after_all_closed"] = section_readings(open_as, real)
+        time.sleep(3)
+        res["after_all_closed_3s"] = section_readings(open_as, real)
+        res["lock_file_after_close"] = project_files(real)["lock"].exists()
+        res["closed_ok"] = [bool(r1.lines("CLOSE done")), bool(r2.lines("CLOSE done"))]
+        return res
+
+
+def run_t84():
+    """T084: is `<name>_CommitLogMetadata` visible from another process?"""
+    out_on = [a84_core(True, "exact") for _ in range(REPEATS)]
+    pk = lambda o, k: o[k]["production_present"]  # noqa: E731
+    add("T84 sharing ON, exact spelling: production section name present while R1 attached / "
+        "R2 detached (R1 attached) / only R2 detached; absent after all close",
+        "True, True, True, False", json.dumps(out_on, default=str),
+        all(pk(o, "R1_attached") is True and pk(o, "R2_detached_R1_attached") is True
+            and pk(o, "only_R2_detached") is True and pk(o, "after_all_closed") is False
+            and pk(o, "after_all_closed_3s") is False and pk(o, "before_any") is False
+            for o in out_on), str(REPEATS))
+    out_case = [a84_core(True, "case") for _ in range(REPEATS)]
+    add("T84 sharing ON, opener uses a different letter case: which names appear? "
+        "(info; the defect test is that production's name reads present while attached)",
+        "info: names that appear are recorded; production name should read present",
+        json.dumps(out_case, default=str),
+        all(pk(o, "R1_attached") is True and pk(o, "only_R2_detached") is True for o in out_case),
+        str(REPEATS))
+    out_off = [a84_core(False, "exact") for _ in range(REPEATS)]
+    add("T84 sharing OFF: section absent throughout (expected: no commit log)",
+        "all False", json.dumps(out_off, default=str),
+        all(all(pk(o, k) is False for k in ("before_any", "R1_attached", "R2_detached_R1_attached",
+                                            "only_R2_detached", "after_all_closed")) for o in out_off),
+        str(REPEATS))
+
+
+# =========================================================================
+# Cycle 3 (T085): a writing-system edit made while a (detached) reader lives
+# =========================================================================
+
+WS_GLOBAL = Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "SIL" / "WritingSystemRepository"
+
+
+def _global_ws_sig() -> dict:
+    out = {}
+    if WS_GLOBAL.exists():
+        for fp in WS_GLOBAL.rglob("*"):
+            if fp.is_file():
+                out[str(fp.relative_to(WS_GLOBAL))] = (fp.stat().st_size, round(fp.stat().st_mtime, 1))
+    return out
+
+
+def _clean_global_ws(tag: str) -> list:
+    """Delete only files for our own private-use tag from the machine-wide store."""
+    gone = []
+    for fp in list(WS_GLOBAL.rglob("*")) if WS_GLOBAL.exists() else []:
+        if fp.is_file() and tag.lower() in fp.name.lower():
+            try:
+                fp.unlink()
+                gone.append(fp.name)
+            except OSError:
+                pass
+    return gone
+
+
+def _ldml(name: str, tag: str) -> dict:
+    base = projects_dir() / name / "WritingSystemStore"
+    cands = [f for f in base.glob("*.ldml") if tag.lower() in f.name.lower()]
+    if not cands:
+        return {"exists": False}
+    txt = cands[0].read_text(encoding="utf-8", errors="replace")
+    import re
+    m = re.search(r'size="([0-9.]+)"', txt) or re.search(r'defaultFontSize[^0-9]*([0-9.]+)', txt)
+    return {"exists": True, "file": cands[0].name, "size_attr": m.group(1) if m else None,
+            "sha": hashlib.sha1(txt.encode()).hexdigest()[:10], "mtime": round(cands[0].stat().st_mtime, 2)}
+
+
+def _wsproc(s, label, op, tag, size="", hold=False):
+    extra = ["--ws-op", op, "--ws-tag", tag] + (["--ws-size", str(size)] if size else []) + (
+        ["--hold"] if hold else [])
+    return Proc("ws", s.name, label, extra)
+
+
+def b85_core(shared: bool, reader_detached: bool, tag="T85"):
+    wstag = "qaa-x-cp4t" + uuid.uuid4().hex[:5]
+    g_before = _global_ws_sig()
+    try:
+        with Scenario(shared, tag) as s:
+            res = {"shared": shared, "reader_detached": reader_detached, "ws_tag": wstag}
+            c = _wsproc(s, "C", "create", wstag)
+            c.wait_exit(180)
+            res["create_ok"] = bool(c.lines("WS created+saved")) and bool(c.lines("CLOSE done"))
+            res["ldml_after_create"] = _ldml(s.name, wstag)
+            r = s.reader("R", detach=reader_detached)
+            res["lock_after_reader_open"] = project_files(s.name)["lock"].exists()
+            w = _wsproc(s, "W", "setsize", wstag, size=31)
+            w.wait_exit(180)
+            res["w_opened"] = bool(w.lines("OPEN done"))
+            res["w_open_err"] = [x[-160:] for x in w.lines("OPEN FAILED")]
+            res["w_ok"] = bool(w.lines("WS size set+saved")) and bool(w.lines("CLOSE done"))
+            res["w_fail"] = [x[-200:] for x in w.lines("WS op FAILED") + w.lines("CLOSE FAILED")]
+            res["ldml_after_w"] = _ldml(s.name, wstag)
+            time.sleep(2.0)
+            res["ldml_before_reader_close"] = _ldml(s.name, wstag)
+            r.signal("stop")
+            res["reader_exited"] = r.wait_exit(120)
+            res["reader_close_done"] = bool(r.lines("CLOSE done"))
+            res["ldml_after_reader_close"] = _ldml(s.name, wstag)
+            res["ldml_edit_survived"] = (res["ldml_after_reader_close"].get("sha") ==
+                                         res["ldml_after_w"].get("sha") and res["w_ok"])
+            time.sleep(1.0)
+            f = _wsproc(s, "F", "read", wstag)
+            f.wait_exit(180)
+            rd = f.lines("WS size read")
+            res["fresh_open_size"] = rd[0].split("read ")[1] if rd else None
+            res["fresh_open_has_edit"] = res["fresh_open_size"] in ("31", "31.0")
+            return res
+    finally:
+        g_after = _global_ws_sig()
+        changed = sorted(k for k in set(g_before) | set(g_after) if g_before.get(k) != g_after.get(k))
+        removed = _clean_global_ws(wstag)
+        globals_ = {"global_files_changed": changed, "removed_own_tag_files": removed}
+        try:
+            res.update(globals_)  # noqa: F821 -- may not exist if the scenario failed early
+        except NameError:
+            pass
+        print("GLOBAL_WS", json.dumps(globals_), flush=True)
+
+
+def run_t85():
+    for shared in (True, False):
+        for det in (True, False):
+            if not shared and not det:
+                # OFF without detach: the reader holds the lock, so W cannot open. Run it
+                # once as the recorded expectation (not applicable as a control there).
+                out = [b85_core(shared, det, "T85") for _ in range(1)]
+                add("T85 sharing OFF, reader NOT detached (control not applicable: lock held)",
+                    "W cannot open (FP_FileLockedError)", json.dumps(out, default=str),
+                    all(not o["w_opened"] for o in out), "1")
+                continue
+            out = [b85_core(shared, det, "T85") for _ in range(REPEATS)]
+            add(f"T85 sharing {'ON' if shared else 'OFF'}, reader {'detached' if det else 'NOT detached (control)'}: "
+                "W edits WS font size + saves, reader closes; edit still in LDML and on fresh open?",
+                "edit in LDML after reader close and on a fresh open", json.dumps(out, default=str),
+                all(o["w_ok"] and o["ldml_edit_survived"] and o["fresh_open_has_edit"] for o in out),
+                str(REPEATS))
+
+
 TESTS = {"sanity": t_sanity, "A1": run_a1, "A2": run_a2, "A3": run_a3, "A4": run_a4,
          "A5": run_a5, "A6": run_a6, "B1": run_b1, "B2": run_b2, "B3": run_b3,
-         "B4": run_b4, "C": run_c, "C2P": run_c2_parse, "D": run_d}
+         "B4": run_b4, "T84": run_t84, "T85": run_t85, "C": run_c, "C2P": run_c2_parse, "D": run_d}
 
 
 def main() -> int:
@@ -990,6 +1240,10 @@ def main() -> int:
     ap.add_argument("--field", default="bib")
     ap.add_argument("--marker", default="")
     ap.add_argument("--guid", default="")
+    ap.add_argument("--open-as", default="")
+    ap.add_argument("--ws-op", default="")
+    ap.add_argument("--ws-tag", default="")
+    ap.add_argument("--ws-size", default="")
     ap.add_argument("--stop-name", default="stop")
     ap.add_argument("--probe-name", default="probe")
     ap.add_argument("--go-name", default="go")
@@ -998,11 +1252,12 @@ def main() -> int:
         print(" ".join(TESTS))
         return 0
     if a.child:
-        {"reader": child_reader, "writer": child_writer, "opener": child_opener}[a.child](a)
+        {"reader": child_reader, "writer": child_writer, "opener": child_opener, "ws": child_ws}[a.child](a)
         return 0
     if os.environ.get("FLEXLIBS_REQUIRE_LIVE") != "1":
         print("[FAIL] set FLEXLIBS_REQUIRE_LIVE=1")
         return 2
+    os.environ.update({k: ENV[k] for k in ("PYTHONPATH", "FLEXLIBS_REQUIRE_LIVE", "FLEXTOOLSMCP_QUEUE_DIR")})
     chosen = a.tests or list(TESTS)
     try:
         for name in chosen:

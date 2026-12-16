@@ -110,7 +110,7 @@ where = ["src"]
 # packaged hcparse.ps1 (parser-check CP5, FR-022) is launched from the installed
 # package by the sandbox spine, so it must ship in the wheel too.
 [tool.setuptools.package-data]
-flextoolsmcp = ["index/**/*", "templates/**/*", "recipe_library/*.py", "scripts/*.ps1", "VERSION", "py.typed"]
+flextoolsmcp = ["index/**/*", "templates/**/*", "recipe_library/*.py", "scripts/*.ps1", "regress/*.json", "VERSION", "py.typed"]
 
 # Archived old index versions are kept in the repo for local diffing but must
 # not bloat the installed wheel. The `index/**/*` glob above would otherwise

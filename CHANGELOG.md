@@ -5,6 +5,13 @@
 Issue-linked Fixed bullets are sorted ascending by issue number (insert at the
 sorted position, not the top). Changes without an issue go under Other.
 
+### Added
+
+- **Parse regression CLI (`python -m flextoolsmcp.regress`)**: baseline a
+  grammar and check a change against it over every text word in seconds, using
+  the optional PanGloss engine (pinned, sha256-verified download). Gold list,
+  lost/gained/ambiguity verdict, no model tokens. See `docs/PARSE-REGRESSION.md`.
+
 ### Fixed
 
 - **Backup store size/age pruning (#218)**: count-based `backup_retention`

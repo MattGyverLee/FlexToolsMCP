@@ -68,8 +68,10 @@ Requests (stdin):
            statement (FR-024).
     {"type": "resolve_scope", "request_id": str, "scope": {...}}
         -- scope resolution (US1). No parse: it reads texts and wordforms.
-    {"type": "parser_parameters", "request_id": str}
-        -- the stored parser parameters, READ as context for a slow parse
+    {"type": "parser_parameters", "request_id": str, "wait"?: "run"}
+        -- (`wait: "run"`, #499: this read is what opens the project, so it
+           waits for the project's turn like a run, with no 300 s limit)
+           the stored parser parameters, READ as context for a slow parse
            (US6, FR-055). Never written: CP3 has no project-data write.
 
   CP4 additions (additive; protocol stays 1) -- the FILING preflight's three

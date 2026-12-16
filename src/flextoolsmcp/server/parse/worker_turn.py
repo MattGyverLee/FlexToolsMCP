@@ -21,7 +21,7 @@ the work the main loop cannot do while it is blocked:
     has already marked the run cancelled; the probe answers it);
   * a control request (engine check, scope, parameters, ...) that has waited
     `CONTROL_WAIT_LIMIT_SECONDS` for the project gets `project_busy`, while the
-    runs behind it go on waiting;
+    runs behind it go on waiting (one sent with `"wait": "run"` waits like a run);
   * shutdown or stdin-closed ends the wait AT ONCE (it does not drain a queued
     run): everything pending is answered with an error, no ticket is left. (A
     worker whose turn is free never waits, so it opens and drains as before);
@@ -64,6 +64,10 @@ from .worker_protocol import _emit, _log
 #: `project_busy` (design D6.4). Runs wait without a limit.
 CONTROL_WAIT_LIMIT_SECONDS = 300.0
 
+#: A control request sent with `"wait": "run"` waits like a run, without the
+#: limit: the measurement's parameter read IS its open (design D5, D6.4).
+RUN_WAIT = "run"
+
 #: How long `_Probe.wait` sleeps between looks at the worker's state.
 _SLICE_SECONDS = 0.05
 
@@ -97,12 +101,13 @@ class WorkerStopping(Exception):
 class _Entry:
     """A request the caller of `open_project` already took off the queues."""
 
-    __slots__ = ("request_id", "run_id", "kind", "first_seen", "answered")
+    __slots__ = ("request_id", "run_id", "kind", "unlimited", "first_seen", "answered")
 
-    def __init__(self, request_id: Any, run_id: Any, kind: str) -> None:
+    def __init__(self, request_id: Any, run_id: Any, kind: str, unlimited: bool = False) -> None:
         self.request_id = request_id
         self.run_id = run_id
         self.kind = kind  # "word" | "control"
+        self.unlimited = unlimited  # waits like a run: no 300 s limit
         self.first_seen: Optional[float] = None
         self.answered = False
 
@@ -114,7 +119,8 @@ class _Probe:
         self.turn = turn
         self.worker = worker
         self.entries = [
-            _Entry(rid, run, "word" if words else "control") for rid, run in in_hand
+            _Entry(rid, run, "word" if words else "control", unlimited)
+            for rid, run, unlimited in in_hand
         ]
         #: request ids this probe already answered (cancelled / busy).
         self.answered: set = set()
@@ -179,7 +185,7 @@ class _Probe:
                     self.answered.add(e.request_id)
                     w._answer_word_cancelled({"request_id": e.request_id}, e.run_id)
                     w._report_cancelled(e.run_id)
-            else:
+            elif not e.unlimited:
                 if e.first_seen is None:
                     e.first_seen = now
                 elif now - e.first_seen >= limit:
@@ -198,7 +204,7 @@ class _Probe:
                         keep.append(message)
                         continue
                     first = self._seen.setdefault(id(message), now)
-                    if now - first >= limit:
+                    if message.get("wait") != RUN_WAIT and now - first >= limit:
                         expired.append(message)
                     else:
                         keep.append(message)

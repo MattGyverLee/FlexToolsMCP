@@ -552,6 +552,36 @@ def test_a_control_request_that_waited_too_long_gets_project_busy_while_a_run_wa
         worker.handle_message({"type": "shutdown"})
 
 
+def test_a_parameter_read_sent_as_a_run_wait_has_no_300_second_limit():
+    """The measurement's open is its parameter read: it waits like a run (T021 item 10)."""
+    project = _name("runwait")
+    sink = _Sink()
+    worker, backend = _in_process_worker(project, sink, control_wait_limit=1.0)
+    _, release = _holder_thread(project)
+    thread = threading.Thread(target=worker.run, daemon=True)
+    try:
+        worker.handle_message({"type": "parser_parameters", "request_id": "params1",
+                               "wait": "run"})
+        worker.handle_message({"type": "engine_check", "request_id": "engine1"})
+        thread.start()
+        deadline = time.monotonic() + 15
+        while "engine1" not in sink.answers() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert sink.answers()["engine1"]["error_code"] == "project_busy"
+        time.sleep(1.5)  # well past the limit
+        assert "params1" not in sink.answers(), "still waiting, like a run"
+
+        release()
+        deadline = time.monotonic() + 15
+        while "params1" not in sink.answers() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert sink.answers()["params1"]["type"] == "parser_parameters"
+    finally:
+        release()
+        worker.handle_message({"type": "shutdown"})
+        thread.join(10)
+
+
 def test_project_busy_from_the_worker_is_passed_through_by_the_handlers():
     sink = _Sink()
     turn = WorkerTurn("Busy499", emit=sink)
@@ -700,3 +730,55 @@ def test_the_real_backend_reports_what_decides_which_turn_is_kept():
     backend._backend_kind = "XMLBackendProvider"
     backend._detached = False
     assert backend.turn_facts() == {"detached": False, "shared": False}
+
+
+# ---------------------------------------------------------------------------
+# What a caller reads when the project will not open (T020 item 3)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def open_error_runner(monkeypatch, tmp_path):
+    monkeypatch.setenv("FLEXTOOLSMCP_STUB_OPEN_ERROR", "stub project would not open")
+    pool = WorkerPool(stub=True)
+    runner = ParseRunner(pool=pool, record_dir=tmp_path / "runs", grace_window=30.0)
+    monkeypatch.setattr(common, "_resolve_project", lambda name: ("Unopenable499", None))
+    monkeypatch.setattr(try_word, "get_runner", lambda: runner)
+    monkeypatch.setattr(try_word, "_read_refused_during_filing", lambda project: None)
+    yield runner
+
+
+async def test_try_word_still_reads_failed_to_open_project(open_error_runner):
+    try:
+        response = await try_word.handle_flextools_try_word({"word": "kata", "level": "plain"})
+    finally:
+        await open_error_runner.pool.aclose()
+    text = response[0].text
+    assert "Failed to open project 'Unopenable499'" in text
+    assert "stub project would not open" in text
+    assert '"error_code": "runtime_error"' in text
+    assert '"error_type": "WorkerStartupError"' in text  # as the startup failure had it
+
+
+async def test_a_measurement_still_reads_failed_to_open_project(open_error_runner):
+    try:
+        response = await try_word.handle_flextools_try_word(
+            {"word": "kata", "level": "plain", "bound_seconds": 5})
+    finally:
+        await open_error_runner.pool.aclose()
+    text = response[0].text
+    assert "Failed to open project 'Unopenable499'" in text
+    assert '"error_type": "WorkerStartupError"' in text
+    assert "measurement" not in text.replace("Failed to open project", "")
+
+
+async def test_try_word_restricted_reads_failed_to_open_project(open_error_runner):
+    from flextoolsmcp.server.models import MorphSpec  # noqa: F401 - the spec the handler builds
+
+    morph = {"headword": "kata", "sense": None, "msa_hvo": None, "position": 0}
+    try:
+        response = await try_word.handle_flextools_try_word(
+            {"word": "kata", "level": "restricted", "morphs": [morph]})
+    finally:
+        await open_error_runner.pool.aclose()
+    assert "Failed to open project 'Unopenable499'" in response[0].text

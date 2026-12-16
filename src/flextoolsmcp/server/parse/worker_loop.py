@@ -36,7 +36,7 @@ from .worker_sandbox_backend import (
     SANDBOX_REFUSED_MESSAGES,
     SandboxJobFailed,
 )
-from .worker_turn import TurnWaitEnded, WorkerStopping, WorkerTurn
+from .worker_turn import RUN_WAIT, TurnWaitEnded, WorkerStopping, WorkerTurn
 
 
 # ---------------------------------------------------------------------------
@@ -61,7 +61,9 @@ class CommitLogFilling(Exception):
 
 def _in_hand(messages: list[dict[str, Any]]) -> tuple:
     """`(request_id, run_id)` of messages a drain took off its list."""
-    return tuple((m.get("request_id"), m.get("run_id")) for m in messages)
+    return tuple(
+        (m.get("request_id"), m.get("run_id"), m.get("wait") == RUN_WAIT) for m in messages
+    )
 
 
 class ParseWorker:
@@ -448,7 +450,7 @@ class ParseWorker:
     def _open_or_fail(self, in_hand: tuple = (), words: bool = False) -> Optional[set]:
         """`_ensure_project_open`, but a failure is answered, never raised.
 
-        `in_hand` lists `(request_id, run_id)` of requests the caller already
+        `in_hand` lists `(request_id, run_id, unlimited)` of requests the caller already
         took off the queues (the word `_parse_one` holds -- `words=True` -- or
         the messages a drain swapped out); they get the error too, with
         everything still waiting. Returns None if the project is not open (every
@@ -511,7 +513,7 @@ class ParseWorker:
                 }
             )
 
-        for request_id, run_id in in_hand:
+        for request_id, run_id, *_ in in_hand:
             _error(request_id, run_id)
         # Every queued word: drain the queue and answer each one's request.
         # A cancelled run's words are not returned by `dequeue()`; they are
@@ -820,7 +822,8 @@ class ParseWorker:
         # the last word -- covers BOTH the gated path (`preflight()` inside
         # `_before_parse`) and the batch path, which skips `preflight()`
         # for a word carrying `engine_at_submission` (see `_before_parse`).
-        answered = self._open_or_fail(((meta.get("request_id"), word.run_id),), words=True)
+        answered = self._open_or_fail(
+            ((meta.get("request_id"), word.run_id, False),), words=True)
         if answered is None or (
             meta.get("request_id") is not None and meta.get("request_id") in answered
         ):

@@ -767,9 +767,12 @@ class ParseWorkerClient:
         them, because that would be a project-data write and CP3 has none.
         None when the worker could not read them.
         """
-        answer = await self._request(
-            {"type": "parser_parameters", "request_id": request_id}, timeout
-        )
+        message: dict[str, Any] = {"type": "parser_parameters", "request_id": request_id}
+        if timeout is None:
+            # No client limit also means no worker limit: this read is what
+            # opens the project, so it waits for its turn like a run does.
+            message["wait"] = "run"
+        answer = await self._request(message, timeout)
         parameters = answer.get("parameters")
         return dict(parameters) if isinstance(parameters, dict) else None
 

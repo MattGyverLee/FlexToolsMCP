@@ -429,11 +429,12 @@ def test_accept_keeps_gold_only_words_in_later_checks(tmp_path, monkeypatch, cap
 CHECK_DRIVER = r"""
 import sys
 from pathlib import Path
-from flextoolsmcp.regress import cli
+from flextoolsmcp.regress import cli, pangloss
 from flextoolsmcp.regress.results import WordResult
 
 tmp = Path(sys.argv[1])
 lose = False
+pangloss.locate = lambda root=None: None  # never run a PanGloss installed on this machine
 cli._run = lambda grammar, words, *_: {w: WordResult("ok", () if lose else ("e1:m1",)) for w in words}
 (tmp / "g.fwdata").write_text("x", encoding="utf-8")
 (tmp / "w.txt").write_text("\u014b\u0254\n", encoding="utf-8")

@@ -103,7 +103,8 @@ def is_abandoned_mutex_error(exc, tb_text=""):
     return _TR_ABANDONED_MARKER in _tr_chain_text(exc, tb_text)
 
 
-def classify_teardown_failure(exc, tb_text="", write_enabled=True, close_started=True):
+def classify_teardown_failure(exc, tb_text="", write_enabled=True, close_started=True,
+                              script_started=True):
     """Classify a teardown exception.
 
     Returns ``{"phase", "writes_committed", "abandoned_mutex"}`` where
@@ -112,6 +113,12 @@ def classify_teardown_failure(exc, tb_text="", write_enabled=True, close_started
     LcmCache.Dispose, after the commit) or ``"unknown"``; and
     ``writes_committed`` is True / False / None (unknown, or not
     applicable on a read-only run).
+
+    On a write run ``writes_committed`` is False ONLY when the script never
+    started (``script_started=False``): nothing was written. liblcm's
+    SaveOnIdle can save earlier units mid-run, so a failed save or a failure
+    before CloseProject() does not prove that nothing was saved: those are
+    None. A dispose-phase failure came after the data save: True.
     """
     text = _tr_chain_text(exc, tb_text)
     abandoned = is_abandoned_mutex_error(exc, tb_text)
@@ -125,10 +132,10 @@ def classify_teardown_failure(exc, tb_text="", write_enabled=True, close_started
         phase = "unknown"
     if not write_enabled:
         committed = None
+    elif not script_started:
+        committed = False
     elif phase == "dispose":
         committed = True
-    elif phase in ("save", "pre_close"):
-        committed = False
     else:
         committed = None
     return {"phase": phase, "writes_committed": committed, "abandoned_mutex": abandoned}
@@ -143,7 +150,7 @@ def teardown_error_message(info, write_enabled=True):
         status = ("writes WERE committed -- the failure came after the "
                   "data save, while syncing writing systems to the global store")
     elif committed is False:
-        status = "writes were NOT committed"
+        status = "the script did not start, so nothing was written"
     else:
         status = "writes may not have been committed"
     if info.get("abandoned_mutex"):
@@ -165,8 +172,8 @@ def teardown_next_steps(teardown_error, write_enabled=True):
         )
     elif write_enabled and committed is False:
         steps.append(
-            "The writes were not committed. Check the project state with a "
-            "read-only query before re-running the write."
+            "The script did not start, so nothing was written. It is safe to "
+            "re-run once the cause is fixed."
         )
     elif write_enabled:
         steps.append(

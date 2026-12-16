@@ -110,7 +110,8 @@ def projects_dir(explicit: Optional[Path] = None) -> Path:
     """The FieldWorks projects directory, by the server's own discovery."""
     if explicit is not None:
         return Path(explicit)
-    src = Path(__file__).resolve().parents[2] / "src"
+    import os
+    src = Path(os.environ.get("DP_SRC") or Path(__file__).resolve().parents[2] / "src")
     if str(src) not in sys.path:
         sys.path.insert(0, str(src))
     from flextoolsmcp.server.project_discovery import get_projects_directory

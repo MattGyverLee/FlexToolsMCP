@@ -22,6 +22,7 @@ Refuses any project not named `CP4-Scratch-...` (FR-037).
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -42,7 +43,8 @@ from flexicon import FLExInitialize, FLExCleanup, FLExProject
 from flextoolsmcp.server.filing.worker_filing import filing_ui_kwargs
 FLExInitialize()
 project = FLExProject()
-out = {}
+import flextoolsmcp
+out = {'src': flextoolsmcp.__file__}
 try:
     # Writable: flexicon's per-operation mode (undoable left at its default),
     # so no session-long task is open and the snippet's own unit of work is
@@ -84,7 +86,7 @@ print("LCMOUT " + json.dumps(out, default=str))
 def run_lcm(project_name: str, snippet: str, *, write: bool = False, timeout: int = 900) -> dict:
     require_disposable(project_name)
     done = subprocess.run(
-        [sys.executable, "-c", _RUNNER, project_name, "1" if write else "0", str(REPO / "src")],
+        [sys.executable, "-c", _RUNNER, project_name, "1" if write else "0", os.environ.get("DP_SRC") or str(REPO / "src")],
         input=textwrap.dedent(snippet), capture_output=True, text=True, encoding="utf-8",
         timeout=timeout,
     )

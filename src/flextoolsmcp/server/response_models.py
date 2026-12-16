@@ -107,7 +107,9 @@ class RunModuleSuccess(BaseEnvelope):
     the advertised outputSchema must admit them (issue #498).
     """
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
-    status: Literal["ok", "error", "validated", "validation_failed"] = Field(
+    # No "error": an error payload never carries structuredContent (it is
+    # flagged isError instead), so the success schema must not admit it.
+    status: Literal["ok", "validated", "validation_failed"] = Field(
         alias=KEY_STATUS, default="ok")
     # Issue #46: auto-fix fields (None when no auto-fix was applied)
     auto_fixes_applied: Optional[list] = Field(

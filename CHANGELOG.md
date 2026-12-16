@@ -68,6 +68,26 @@ sorted position, not the top). Changes without an issue go under Other.
   of discarding the body. `validate_only` results (`validated` /
   `validation_failed`) are now part of the advertised `outputSchema` and
   return `structuredContent`. The text payloads are unchanged.
+- **`run_module` no longer reports a completed write as a failure (#498
+  follow-up)**: a non-JSON `ref`, output after the result, a message containing
+  the result marker, an over-long integer, very deep nesting, a lone surrogate,
+  a closed `sys.stdout` or `sys.exit()` could turn a saved write into a plain
+  error or lose the response body, inviting a duplicate write.
+  - These runs now return their result. Non-JSON `ref` values are reported as
+    their `repr`; nesting beyond 64 levels becomes JSON text, `NaN`/`Infinity`
+    become `null` and lone surrogates are replaced, with a line in `warnings`.
+    `sys.exit()` and `sys.exit(0)` count as normal completion, and the last
+    `report.Result` call wins.
+  - Every failed write run that may have reached the project carries
+    `writes_committed` and `next_steps`, including timeouts and server-side
+    exceptions. A server-side exception also keeps the script's `messages`,
+    `summary` and `result_data`, with its own error as `raw_error`.
+  - `writes_committed: false` (#302) now means the script never started. A
+    failed save reports `null`, because liblcm can autosave earlier changes
+    while a script runs (observed live). A stray status line in script output
+    does not produce `false`.
+  - The advertised `outputSchema` no longer admits `status: "error"`, which was
+    never sent as `structuredContent`. See `docs/TOOL-CONTRACT.md`.
 - **A hung parse worker no longer blocks every project on the machine**: a
   read-only parse worker that cannot close its project within 60 seconds now
   exits, freeing SIL's machine-wide writing-system lock. Previously it held

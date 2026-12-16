@@ -118,6 +118,19 @@ keeps the body, and is logged as `[OFF-SCHEMA]`. Read `status` in the body to
 tell whether the call succeeded. Other tools advertise no `outputSchema` and
 return their error envelopes without `isError`.
 
+A third form applies to every tool (issue #498 follow-up): the call adapter
+serializes each finished result the way the SDK does before returning it. If
+that fails (structured content nested too deeply, text containing a lone
+surrogate), the text goes out alone with `isError: true` and no
+`structuredContent`, and the server logs `[UNSERIALIZABLE]`. The text bytes are
+unchanged, except that text which cannot be UTF-8 encoded has its lone
+surrogates replaced with `?`. `flextools_run_module` normalises its payload
+first (see "Response normalising" below), so this is a backstop only.
+
+The advertised `outputSchema` of `flextools_run_module` no longer admits
+`status: "error"` (it never carried `structuredContent`); it admits `ok`,
+`validated` and `validation_failed`.
+
 ---
 
 ## validate_only `checks[]` notes
@@ -230,7 +243,7 @@ extra top-level keys:
 
 | Key | Type | Description |
 |---|---|---|
-| `writes_committed` | bool or null | `true` when the failure came from `LcmCache.Dispose` (the writing-system sync) AFTER the data save; `false` when the save itself failed, or teardown failed before `CloseProject()`; `null` when unknown or on a read-only run. The `error` text states the same status. |
+| `writes_committed` | bool or null | On a write run: `true` when the failure came from `LcmCache.Dispose` (the writing-system sync) AFTER the data save; `false` ONLY when the script never started (nothing was written); `null` for a failed save, a failure before `CloseProject()` and an unclassified failure. liblcm's SaveOnIdle can save earlier units mid-run, so a failed save does not prove that nothing was saved. On a read-only run the key is present and `null`. The `error` text states the same status. |
 | `teardown_error` | object | `type`, `message`, `traceback`, `phase` (`pre_close` \| `save` \| `dispose` \| `unknown`), `writes_committed`, `abandoned_mutex` (bool), `recovery` (the retry record below, or null). |
 | `next_steps` | list[str] | Always set. On a write run: do not re-run a write that was (or may have been) committed; check with a read-only query first. For an abandoned mutex: close FieldWorks/FLEx and other SIL apps; the next run clears the stale mutex itself; do not retry in a loop. |
 
@@ -245,6 +258,101 @@ phase, nothing was lost: the run keeps its own success/failure and carries a
 `TeardownError`. Every run also clears a stale abandoned mutex before opening
 the project and reports `stale_ws_mutex_cleared` (bool). The scan runner does
 the same.
+
+### `writes_committed` on every failed write run (issue #498 follow-up)
+
+Every FAILED `run_module` response from a write-enabled run that reached the
+subprocess carries `writes_committed` and `next_steps`: script errors
+(including a nonzero `sys.exit(n)`, which names the code), reported errors,
+`TeardownError`, `Timeout`, parse failures and server-side exceptions after the
+runner returned. A caller told "error" after a committed write may run the
+write again, so the response says what happened. A value already set by the
+#302 classification is kept. A plain success does not carry the key. Read-only
+runs carry no write status, except that a read-only `TeardownError` carries
+`writes_committed: null` (see the #302 section). A success that carries a
+`teardown_warning` (the retried dispose succeeded) DOES carry
+`writes_committed` (the #302 value, normally `true`), because the key is set
+from the teardown classification, not only on failures.
+
+| `writes_committed` | Meaning | First `next_steps` entry (placed BEFORE any existing step) |
+|---|---|---|
+| `true` | changes made before the failure were saved | do not re-run unchanged; check with a read-only query |
+| `null` | may have been saved | check with a read-only query before re-running |
+| `false` | the script did not start, so nothing was written | the script did not start; safe to re-run once the cause is fixed (existing steps are kept as they are) |
+
+A server-side exception after the runner may have been launched (set just
+after the backup step, before the launch) carries this status too; it stays
+`null` until the runner's commit line has been parsed. Such a failure also keeps
+the runner's body, so a saved write never loses its result: `messages`,
+`summary`, `result_data`, `exit_code`, `lcm_undoable_action_count`, `stderr`,
+`raw_output`, `backup`, `teardown_error`, `teardown_warning` and
+`writes_committed` are copied over, each normalised and serialised on its own
+(a key that fails is left out and named in one `warnings` line; the info-message
+cap applies when it can). The script's own `error` is kept as `raw_error`.
+`status`, `success` and `error_code` are never copied: the response is still a
+failure. When the runner had reported success, `error` says that the script
+completed and the server failed while processing its result.
+
+A stray status line in script output does not produce `false`. The runner prints a genuine `false` only when the
+script never started, as the only status line, followed by a result block. The
+server trusts `false` only when stdout holds exactly one status line AND a valid
+result block; otherwise it reads `null`. `true` and `null` are unchanged.
+
+Autosave was observed live: a write survived a hard exit about 20 s later with
+no `CloseProject`. That is why a failure before the commit line is `null`, never
+`false`.
+
+A `TeardownError` is the exception to "placed BEFORE": its `next_steps` already
+start with the commit step (from the #302 classification), so no second one is
+added.
+
+The value comes from one line the runner prints right after `CloseProject()`
+returns or fails, before `FLExCleanup()`:
+`===FLEXTOOLS_COMMIT_STATUS=== true|false|null`. The server uses the last valid
+one. Before the close the runner reads LCM's `UndoableActionCount` (after the
+`RefreshFromDisk` reconciliation, which can revert unsaved units):
+
+- project never opened, or failure before the script started: `false`
+  (nothing was written)
+- clean close, count > 0, `HeadlessLcmUI` passed to `OpenProject`: `true`
+- clean close, count 0 or unreadable, or no injected `HeadlessLcmUI`: `null`
+  (a count of 0 does not prove nothing was written)
+- close failed: the #302 classification: `true` for a dispose-phase failure
+  (after the data save); `false` only if the script never started; `null` for a
+  failed save, a failure before `CloseProject()` and anything unclassified. A
+  failed save is `null`, not `false`: liblcm's SaveOnIdle (a timer that saves
+  idle units) can save earlier units mid-run, so a later failure does not
+  prove nothing was saved
+- timeout, crash, or no status line: `null`
+
+### Response normalising (issue #498 follow-up)
+
+The runner's result is normalised once, before the response text is built, so
+the text body and `structuredContent` stay the same object and a committed
+write stays a success: containers nested deeper than 64 levels become JSON text
+(the mcp SDK refuses 98+ levels), `NaN`/`Infinity` become `null`, and lone
+surrogate characters become U+FFFD. When anything changed, one line is appended
+to `warnings`. The runner also accepts `sys.exit()`/`sys.exit(0)` as normal
+completion, reports non-JSON `ref` values as their `repr`, and a marker in the
+runner's stdout counts only at the start of a line. (The adapter backstop is
+described under "MCP result flags".)
+
+---
+
+## Success statuses other than `"ok"` (issue #496)
+
+Two tools deliberately return a different `status` on a non-error result:
+
+- `flextools_start` returns `status: "session_initialized"`. The status names
+  the state change that happened (a session was configured); tests pin it
+  (`test_issue318`, `test_start_envelope`), so it is not folded into `"ok"`.
+- `flextools_refresh_indexes` returns `status: "partial"` when some refresh
+  steps succeeded and others failed (`"ok"` when all did; see USAGE.md). A
+  single `ok`/`error` value would hide which half of the refresh happened, so
+  read `summary` and the per-step results.
+
+Neither is an error envelope: no `error_code`, no `isError`. Behaviour is
+unchanged.
 
 ---
 

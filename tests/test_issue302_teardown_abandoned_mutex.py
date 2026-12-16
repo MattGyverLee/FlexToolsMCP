@@ -69,11 +69,13 @@ class TestClassify:
         assert info["writes_committed"] is True
         assert info["abandoned_mutex"] is False
 
-    def test_save_failure_means_not_committed(self):
+    def test_save_failure_is_unknown_not_false(self):
+        # SaveOnIdle can save earlier units mid-run, so a failed save does not
+        # prove that nothing was saved.
         e = RuntimeError("disk full\n   at SIL.LCModel.Infrastructure.Impl.UndoStackManager.Save()")
         info = tr.classify_teardown_failure(e)
         assert info["phase"] == "save"
-        assert info["writes_committed"] is False
+        assert info["writes_committed"] is None
 
     def test_save_failure_in_context_wins_over_dispose(self):
         """usm.Save() raised, then Dispose() in the finally raised too: the
@@ -86,7 +88,7 @@ class TestClassify:
         except AbandonedMutexException as e:
             info = tr.classify_teardown_failure(e)
         assert info["phase"] == "save"
-        assert info["writes_committed"] is False
+        assert info["writes_committed"] is None
         assert info["abandoned_mutex"] is True
 
     def test_net_inner_exception_is_walked(self):
@@ -103,12 +105,40 @@ class TestClassify:
         assert info["writes_committed"] is None
         assert info["phase"] == "dispose"
 
-    def test_pre_close_failure_is_not_committed(self):
+    def test_pre_close_failure_after_the_script_started_is_unknown(self):
         info = tr.classify_teardown_failure(
             RuntimeError("refresh failed"), close_started=False
         )
         assert info["phase"] == "pre_close"
+        assert info["writes_committed"] is None
+
+    def test_script_that_never_started_is_not_committed(self):
+        info = tr.classify_teardown_failure(
+            RuntimeError("refresh failed"), close_started=False, script_started=False
+        )
         assert info["writes_committed"] is False
+        for text in ("save", "dispose"):
+            e = RuntimeError("x\n   at UndoStackManager.Save()" if text == "save"
+                             else "x\n   at LcmCache.Dispose()")
+            got = tr.classify_teardown_failure(e, script_started=False)
+            assert got["writes_committed"] is False
+
+    def test_script_started_default_is_true(self):
+        e = RuntimeError("x\n   at UndoStackManager.Save()")
+        assert tr.classify_teardown_failure(e, script_started=True) == \
+            tr.classify_teardown_failure(e)
+
+    def test_dispose_is_committed_once_the_script_started(self):
+        info = tr.classify_teardown_failure(
+            AbandonedMutexException(_DISPOSE_TRACE), script_started=True
+        )
+        assert info["writes_committed"] is True
+
+    def test_read_only_run_ignores_script_started(self):
+        info = tr.classify_teardown_failure(
+            RuntimeError("x"), write_enabled=False, script_started=False
+        )
+        assert info["writes_committed"] is None
 
     def test_unknown_phase_is_unknown(self):
         info = tr.classify_teardown_failure(RuntimeError("simulated ConflictingSave"))
@@ -149,9 +179,14 @@ class TestMessageAndNextSteps:
         assert "Do NOT blindly re-run" in joined
         assert "Do not retry in a loop" in joined
 
-    def test_next_steps_not_committed(self):
+    def test_next_steps_not_committed_says_the_script_did_not_start(self):
         steps = tr.teardown_next_steps({"writes_committed": False})
-        assert "were not committed" in steps[0]
+        assert "did not start" in steps[0]
+        assert "nothing was written" in steps[0]
+
+    def test_message_not_committed_says_the_script_did_not_start(self):
+        msg = tr.teardown_error_message({"writes_committed": False})
+        assert "did not start" in msg and "nothing was written" in msg
 
     def test_next_steps_read_only_has_no_rerun_warning(self):
         steps = tr.teardown_next_steps({"writes_committed": None}, write_enabled=False)

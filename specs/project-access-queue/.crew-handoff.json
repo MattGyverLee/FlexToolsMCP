@@ -1,0 +1,10 @@
+{
+  "feature": "project-access-queue",
+  "status": "in_progress",
+  "last_cycle": 1,
+  "spurts_completed": 0,
+  "tasks_done": [],
+  "next_checkpoint": "CP1 approved",
+  "next_entry": "Cycle 1 dispatched: T001-T004 (lex-programmer) and T005 (lex-domain); synthesize their reports.",
+  "updated": "2026-12-15"
+}

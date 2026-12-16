@@ -820,14 +820,31 @@ CHILD = textwrap.dedent("""
 """)
 
 FAKE_RUNNER = textwrap.dedent("""
-    import json, os, sys, time
+    import json, os, pathlib, sys, time
     name = os.environ["FAKE_NAME"]
     log = os.environ["FAKE_LOG"]
+    queue = pathlib.Path(os.environ["FLEXTOOLSMCP_QUEUE_DIR"])
+    def tickets():
+        return {t.name for t in queue.rglob("*.ticket")}
+    before = tickets()
+    def hold(until):
+        # Wait for the other server instead of guessing how long it takes to start.
+        # "ticket": until it is in line, then 0.5 s more; else until it has made that stamp.
+        end = time.monotonic() + 60
+        while until and time.monotonic() < end:
+            if until == "ticket":
+                if tickets() - before:
+                    time.sleep(0.5)
+                    return
+            elif until + " " in open(log).read():
+                return
+            time.sleep(0.05)
     def stamp(what):
         with open(log, "a") as f:
             f.write("%s %s %.6f\\n" % (name, what, time.time()))
     stamp("start")
     time.sleep(float(os.environ.get("FAKE_OPEN_SECONDS", "0.3")))
+    hold(os.environ.get("FAKE_OPEN_UNTIL"))
     state = os.environ.get("FAKE_MARKER_STATE")
     marker = os.environ.get("FLEXTOOLSMCP_OPENED_MARKER")
     if state and marker:
@@ -836,6 +853,7 @@ FAKE_RUNNER = textwrap.dedent("""
         os.replace(marker + ".tmp", marker)
         stamp("opened")
     time.sleep(float(os.environ.get("FAKE_RUN_SECONDS", "1")))
+    hold(os.environ.get("FAKE_RUN_UNTIL"))
     stamp("end")
     print("===FLEXTOOLS_RESULT_JSON===")
     print(json.dumps({"success": True, "summary": {"info_count": 0, "warning_count": 0,
@@ -847,12 +865,13 @@ class Server:
     """One child 'server process' running handle_run_module against the fake runner."""
 
     def __init__(self, work, name, kind, project, queue_dir, *, marker=None, run_seconds=1,
-                 open_seconds=0.3):
+                 open_seconds=0.3, run_until="", open_until=""):
         self.name, self.work = name, work
         env = child_env(
             FLEXTOOLSMCP_QUEUE_DIR=queue_dir, FLEXTOOLSMCP_LCM_MUTEX_CHECK="off",
             FAKE_NAME=name, FAKE_LOG=work / "stamps.log", FAKE_RUN_SECONDS=run_seconds,
-            FAKE_OPEN_SECONDS=open_seconds)
+            FAKE_OPEN_SECONDS=open_seconds, FAKE_RUN_UNTIL=run_until,
+            FAKE_OPEN_UNTIL=open_until)
         if marker:
             env["FAKE_MARKER_STATE"] = marker
         self.proc = subprocess.Popen(
@@ -894,7 +913,7 @@ def two_servers(tmp_path):
 
 def test_two_servers_write_then_write_do_not_overlap(two_servers):
     work, proj, qdir = two_servers
-    a = Server(work, "A", "write", proj, qdir, run_seconds=2)
+    a = Server(work, "A", "write", proj, qdir, run_until="ticket")
     wait_for_stamp(work, "A", "start")
     b = Server(work, "B", "write", proj, qdir, run_seconds=0.2)
     ra, rb = a.finish(), b.finish()
@@ -907,7 +926,7 @@ def test_two_servers_write_then_write_do_not_overlap(two_servers):
 
 def test_two_servers_a_read_waits_for_a_write(two_servers):
     work, proj, qdir = two_servers
-    w = Server(work, "W", "write", proj, qdir, run_seconds=2)
+    w = Server(work, "W", "write", proj, qdir, run_until="ticket")
     wait_for_stamp(work, "W", "start")
     r = Server(work, "R", "read", proj, qdir, marker="detached", run_seconds=0.2)
     rw, rr = w.finish(), r.finish()
@@ -918,7 +937,7 @@ def test_two_servers_a_read_waits_for_a_write(two_servers):
 
 def test_two_servers_a_write_waits_for_a_reads_open(two_servers):
     work, proj, qdir = two_servers
-    r = Server(work, "R", "read", proj, qdir, marker="detached", open_seconds=1.5, run_seconds=0.2)
+    r = Server(work, "R", "read", proj, qdir, marker="detached", open_until="ticket", run_seconds=0.2)
     wait_for_stamp(work, "R", "start")
     w = Server(work, "W", "write", proj, qdir, run_seconds=0.2)
     r.finish()
@@ -929,7 +948,7 @@ def test_two_servers_a_write_waits_for_a_reads_open(two_servers):
 
 def test_two_servers_reads_overlap_when_the_marker_says_detached(two_servers):
     work, proj, qdir = two_servers
-    a = Server(work, "A", "read", proj, qdir, marker="detached", run_seconds=4)
+    a = Server(work, "A", "read", proj, qdir, marker="detached", run_until="B start")
     wait_for_stamp(work, "A", "opened")
     b = Server(work, "B", "read", proj, qdir, marker="detached", run_seconds=0.2)
     a.finish()
@@ -940,7 +959,7 @@ def test_two_servers_reads_overlap_when_the_marker_says_detached(two_servers):
 
 def test_two_servers_reads_do_not_overlap_when_the_marker_says_attached(two_servers):
     work, proj, qdir = two_servers
-    a = Server(work, "A", "read", proj, qdir, marker="attached", run_seconds=2)
+    a = Server(work, "A", "read", proj, qdir, marker="attached", run_until="ticket")
     wait_for_stamp(work, "A", "opened")
     b = Server(work, "B", "read", proj, qdir, marker="attached", run_seconds=0.2)
     a.finish()

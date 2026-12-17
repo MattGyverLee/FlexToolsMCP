@@ -265,6 +265,18 @@ class TestBuildAutoFixNote:
         assert "[TYPO]" in note
         assert "92%" in note
 
+    def test_note_warns_on_guarded_mutating_typo_fix(self):
+        records = [
+            {"kind": "typo", "line": 2, "original": "MovUp", "replacement": "MoveUp", "match_ratio": 0.95},
+        ]
+        guarded = [
+            {"class": "project.Senses", "method": "MoveUp", "line": 2, "is_mutating": True, "protected": True},
+        ]
+        note = _build_auto_fix_note(records, guarded_mutations=guarded)
+        assert "[WRITE GUARD]" in note
+        assert "MoveUp" in note
+        assert "Line 2" in note
+
     def test_note_explains_prepended_import_line_numbers(self):
         records = [
             {"kind": "casting", "line": 3, "original": "HeadWord", "replacement": "ILexEntry(x).HeadWord", "cast_interface": "ILexEntry"},

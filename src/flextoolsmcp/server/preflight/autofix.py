@@ -161,6 +161,38 @@ def try_auto_fix_casting(
     }
 
 
+def typo_fix_guarded_mutations(
+    patched_code: str,
+    api_idx: Any,
+    fix_records: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Mutating calls that typo fixes introduced inside a write guard (#497 P2-3).
+
+    Read-only auto-fix may rename an unknown stub to a real mutating method
+    that sits under ``if modifyAllowed:``. That is allowed for LCM safety but
+    the user must review the corrected name before copying it into source.
+    """
+    typo_keys = {
+        (rec["line"], rec["replacement"])
+        for rec in fix_records
+        if rec.get("kind") == "typo" and rec.get("line") and rec.get("replacement")
+    }
+    if not typo_keys:
+        return []
+    try:
+        tree = ast.parse(patched_code)
+        cert = certify_script_readonly(patched_code, api_idx, tree)
+    except Exception:
+        return []
+    guarded: List[Dict[str, Any]] = []
+    for m in cert.get("protected_calls") or []:
+        if not m.get("is_mutating"):
+            continue
+        if (m.get("line"), m.get("method")) in typo_keys:
+            guarded.append(m)
+    return guarded
+
+
 def typo_fix_introduces_unprotected_write(patched_code: str, api_idx: Any) -> bool:
     """True when a typo-patched script has an unguarded mutating call.
 
@@ -266,6 +298,7 @@ def try_auto_fix_typos(
 def build_auto_fix_note(
     fix_records: List[Dict[str, Any]],
     source_hint: str = "<submitted code>",
+    guarded_mutations: Optional[List[Dict[str, Any]]] = None,
     *,
     prepended_import_lines: int = 0,
 ) -> str:
@@ -301,6 +334,20 @@ def build_auto_fix_note(
             )
         else:
             lines_out.append(f"  Line {line_no} [{kind.upper()}]: '{orig}' -> '{replacement}'")
+
+    if guarded_mutations:
+        lines_out.extend([
+            "",
+            "[WRITE GUARD] A typo fix renamed a call to a mutating API inside "
+            "`if modifyAllowed:` (or another write guard). The read-only run is "
+            "safe, but copying this into your source enables writes when "
+            "modifyAllowed is True — review the corrected name before editing:",
+        ])
+        for m in guarded_mutations:
+            cls = m.get("class", "?")
+            meth = m.get("method", "?")
+            line_no = m.get("line", "?")
+            lines_out.append(f"  Line {line_no}: {cls}.{meth}()")
 
     lines_out.extend([
         "",

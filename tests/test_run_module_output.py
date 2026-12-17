@@ -835,6 +835,24 @@ class TestScanRunnerParsing:
         assert res["ran"] is True
         assert res["success"] is True or res["error_type"] != "NoResultMarker"
 
+    def test_non_json_serializable_envelope_still_parses(self, monkeypatch):
+        # Issue #503: scan runner uses _ro_dump_result fallbacks like run_module.
+        body = {"success": True, "messages": [], "bad": object()}
+        out = (
+            USER_MARKER + "\n[]\n"
+            + RESULT_MARKER + "\n"
+            + json.dumps(body, default=lambda o: repr(o))
+        )
+        res = self._scan(monkeypatch, out)
+        assert res["ran"] is True and res["success"] is True
+
+
+def test_scan_runner_embeds_runner_output_helpers():
+    script = execution_mod._build_scan_script("pkg.mod", "scan", "P", False)
+    assert "def _ro_init_private_stdout" in script
+    assert "_ro_emit_result(_result)" in script
+    assert "json.dumps(_result" not in script.split("if __name__")[1]
+
 
 # ===========================================================================
 # Cycle 2 (follow-up review of cycle 1)

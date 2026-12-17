@@ -30,7 +30,7 @@ import dataclasses
 import hashlib
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from . import autofix
+from . import autofix, helpers
 from .gates import GATE_ORDER, GATES, RM_WARNING_ORDER, _Ctx, writeability_payload
 from .ports import (
     HostProbe,

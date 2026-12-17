@@ -83,14 +83,15 @@ def _try_casting_fix(
     `validate_patched_code`. Returns the fix (patched code + records) or None."""
     issues = first.data["casting_issues"]
     api = ctx.api
-    casting_index = getattr(api, "casting_index", None) if api else None
+    casting_index = helpers.casting_index_from_api(api)
     # What run_module logged before attempting the fix; kept only when the fix
     # is accepted (a declined fix leaves the rejection to log these itself).
-    pre = [("info", f"Preflight casting: issues={len(issues)} (rejected)")]
-    for issue in issues[:10]:
-        pre.append(("debug",
-                    f"  casting: line={issue.get('line')} property={issue.get('property')} "
-                    f"pattern={issue.get('pattern', '')[:80]!r}"))
+    pre = list(
+        helpers.casting_log_notes(
+            issues,
+            summary=helpers.casting_summary_rejected(len(issues)),
+        )
+    )
     result = autofix.try_auto_fix_casting(ctx.code, issues, api, ctx.tree)
     if result is None:
         return None
@@ -118,7 +119,7 @@ def _try_typo_fix(
         return None
     patched = result["patched_code"]
     api = ctx.api
-    casting_index = getattr(api, "casting_index", None) if api else None
+    casting_index = helpers.casting_index_from_api(api)
     if (autofix.validate_patched_code(patched, api, casting_index)
             and not autofix.typo_fix_introduces_unprotected_write(patched, api)):
         log.append(("info",

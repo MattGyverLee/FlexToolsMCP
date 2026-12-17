@@ -634,15 +634,12 @@ def _log_operation_start(
         # `casting_check` -- but kept because the shape is right and the
         # caller that wants it is a one-line change. What is NOT kept is the
         # injection tier: nothing injects, so nothing may report a tier.
-        logger.info(
-            f"Preflight casting: "
-            f"issues={len(casting_check.get('casting_issues') or [])}"
+        issues = casting_check.get("casting_issues") or []
+        _pf_helpers.log_casting_issues_to_logger(
+            logger,
+            issues,
+            summary=_pf_helpers.casting_summary_detected(len(issues)),
         )
-        for issue in (casting_check.get("casting_issues") or [])[:10]:
-            logger.debug(
-                f"  casting: line={issue.get('line')} property={issue.get('property')} "
-                f"pattern={issue.get('pattern','')[:80]!r}"
-            )
 
     logger.debug("Code:")
     for code_line in code.split("\n"):
@@ -3482,13 +3479,11 @@ async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list
     # The casting DETECTION below is real and stays: `casting_issues` is
     # what pre-flight actually found.
     casting_issues = (_casting_out.data.get("casting_issues") if _casting_out else None) or []
-    if casting_issues:
-        logger.info(f"Preflight casting: issues={len(casting_issues)}")
-        for issue in casting_issues[:10]:
-            logger.debug(
-                f"  casting: line={issue.get('line')} property={issue.get('property')} "
-                f"pattern={issue.get('pattern','')[:80]!r}"
-            )
+    _pf_helpers.log_casting_issues_to_logger(
+        logger,
+        casting_issues,
+        summary=_pf_helpers.casting_summary_detected(len(casting_issues)),
+    )
     logger.info("Preflight:       passed")
 
     # Build warnings

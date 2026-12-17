@@ -286,7 +286,7 @@ def validate_patched_code(
     api_idx: Any,
     casting_index: Any,
 ) -> bool:
-    """Re-parse and re-run the full preflight chain on patched code.
+    """Re-parse and re-run casting + invalid_api_chain checks on patched code.
 
     Returns True only if the patched code:
     1. Parses cleanly (no SyntaxError).

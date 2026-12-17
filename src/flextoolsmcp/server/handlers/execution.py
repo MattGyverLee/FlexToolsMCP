@@ -17,7 +17,6 @@ import contextlib
 import contextvars
 import json
 import sys
-import subprocess
 import tempfile
 import os
 import ast
@@ -82,6 +81,7 @@ from .runner_output import (
     parse_user_result,
     parse_user_result_ex,
     salvage_execution_result,
+    writes_committed_steps,
 )
 
 # Import kernel dependencies with fallback
@@ -963,8 +963,8 @@ def _log_operation_failure(
 
     # Issue #50: emit JSONL line.
     # Timeout is distinguished from generic runtime_fail by error_type:
-    #   "TimeoutExpired" -> subprocess.TimeoutExpired catch block
-    #   "Timeout"        -> result["timeout"] True path (async runner)
+    #   "Timeout" -> result["timeout"] True path (async runner; #517 removed
+    #                the dead subprocess.TimeoutExpired handler)
     # Any other error_type maps to "runtime_fail".
     if op_id is not None and seq is not None:
         _is_timeout = (error_type or "").lower() in ("timeout", "timeoutexpired")
@@ -5288,27 +5288,6 @@ MODULE_CODE = {code}
             ensure_ascii=False,
         )
 
-    except subprocess.TimeoutExpired:
-        err_msg = "Execution timed out after {} seconds".format(timeout_seconds)
-        _log_operation_failure(
-            op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,
-            error=err_msg, error_type="TimeoutExpired",
-        log_dir_fn=get_log_dir,
-            assistance_error_code="TimeoutExpired",
-            assistance_code_size_bytes=_code_size_bytes,
-        )
-        return _attach_assistance_if_loop(
-            json_response(_finalize_run_module_response({
-                "success": False,
-                "error": err_msg,
-                "error_type": "TimeoutExpired",
-                "warnings": warnings,
-                "op_id": op_id,
-            })),
-            error_code="TimeoutExpired",
-            code_size_bytes=_code_size_bytes,
-        )
-
     except project_turn.TurnReleasedError as e:
         # T098: raised by launch_scope() BEFORE run_script_async: no runner was
         # started, so nothing ran and nothing was written (no writes_committed,
@@ -5394,10 +5373,27 @@ MODULE_CODE = {code}
                     )
                 _response = json_response(_minimal)
             except Exception:  # noqa: BLE001
-                _response = [TextContent(type="text", text=json.dumps({
-                    KEY_STATUS: "error", "success": False, "error": err_msg,
+                # Issue #517: last-resort body when every helper above raised.
+                _bare = {
+                    KEY_STATUS: "error",
+                    "success": False,
+                    "error": err_msg,
                     "error_type": exc_type,
-                }))]
+                    "op_id": op_id,
+                }
+                if _runner_may_have_launched and write_enabled:
+                    _bare["writes_committed"] = _runner_commit_status
+                    _bare[KEY_NEXT_STEPS] = writes_committed_steps(
+                        _runner_commit_status
+                        if _runner_commit_status in (True, False)
+                        else None
+                    )
+                _response = [
+                    TextContent(
+                        type="text",
+                        text=json.dumps(_bare, ensure_ascii=False),
+                    )
+                ]
         try:
             _log_operation_failure(
                 op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,

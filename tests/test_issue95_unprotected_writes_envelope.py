@@ -131,8 +131,8 @@ class TestUnprotectedWritesEnvelope:
         assert data["error"]["code"] == "unprotected_writes"
         mutations_found = data.get("mutations_found", [])
         assert mutations_found, "mutations_found must be non-empty for liblcm-branch rejection"
-        assert any("project.*.Create" in m for m in mutations_found), (
-            "mutations_found must name the project.*.Create pattern that triggered rejection"
+        assert any("LexEntry.Create" in m for m in mutations_found), (
+            "mutations_found must name the LexEntry.Create call that triggered rejection"
         )
 
     def test_main_shaped_project_create_returns_structured_rejection(
@@ -184,6 +184,6 @@ class TestUnprotectedWritesEnvelope:
         assert data["error"]["code"] == "unprotected_writes"
         mutations_found = data.get("mutations_found", [])
         assert mutations_found, "mutations_found must be non-empty for liblcm-branch rejection"
-        assert any("project.*.Create" in m for m in mutations_found), (
-            "mutations_found must name the project.*.Create pattern that triggered rejection"
+        assert any("LexEntry.Create" in m for m in mutations_found), (
+            "mutations_found must name the LexEntry.Create call that triggered rejection"
         )

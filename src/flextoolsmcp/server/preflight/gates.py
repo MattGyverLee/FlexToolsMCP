@@ -86,6 +86,10 @@ class _Ctx:
         self.cud_info: Optional[Dict[str, Any]] = None
         self.cert: Optional[Dict[str, Any]] = None
 
+    @property
+    def casting_index(self) -> Optional[Dict[str, Any]]:
+        return helpers.casting_index_from_api(self.api)
+
 
 def _rejects_on_write_only(found: bool, write_enabled: bool) -> bool:
     """THE write/read severity rule for gates that reject on write runs only.
@@ -483,8 +487,11 @@ def _gate_unprotected_writes(ctx: _Ctx) -> List[GateOutcome]:
     if not cert["is_certified_readonly"]:
         def render() -> Check:
             guidance = get_unprotected_write_guidance(cert, ctx.code, ctx.tree)
+            issues = guidance.get("mutations_found", [])
+            if not issues and guidance.get("error_code") == "validator_internal_inconsistency":
+                issues = [guidance["message"]]
             return {"gate": name, "passed": False,
-                    "issues": guidance.get("mutations_found", []), "guidance": guidance}
+                    "issues": issues, "guidance": guidance}
 
         def reject(op_id: str, session_summary: Any) -> Rejection:
             guidance = get_unprotected_write_guidance(cert, ctx.code, ctx.tree)
@@ -502,9 +509,14 @@ def _gate_unprotected_writes(ctx: _Ctx) -> List[GateOutcome]:
             extras["next_steps"] = guidance.get("next_steps")
             extras["mutating_calls"] = mutating[:20]
             extras["op_id"] = op_id
+            reject_code = guidance.get("error_code", "unprotected_writes")
+            mutation_labels = [
+                m.get("label")
+                for m in cert.get("unprotected_mutations") or []
+            ][:5]
             return Rejection(
-                "unprotected_writes", guidance["message"], extras,
-                log_detail=f"mutating_calls={[m.get('method') for m in mutating[:5]]}",
+                reject_code, guidance["message"], extras,
+                log_detail=f"mutations={mutation_labels}",
                 writeability=(cert, mutating),
             )
         return [GateOutcome(name, False, render, reject=reject)]
@@ -635,9 +647,12 @@ def _gate_hvo_literal_write_risk(ctx: _Ctx) -> List[GateOutcome]:
 # --- casting ----------------------------------------------------------------------------
 
 def _casting_reject(check: Dict[str, Any]) -> Callable[[str, Any], Rejection]:
-    issues = check["casting_issues"]
+    shared_issues = check["casting_issues"]
 
     def reject(op_id: str, session_summary: Any) -> Rejection:
+        # Reject payloads enrich each issue; copy so GateOutcome.check() and
+        # outcome.data stay independent of render() order (#497 / cycle-22 P2-3).
+        issues = [dict(ci) for ci in shared_issues]
         # Issue #21: each issue carries an inline rewrite + imports_needed so
         # the LLM doesn't need to call flextools_resolve_property to recover.
         # Issue #22: retarget the hint at the inlined rewrite, not the tool.
@@ -680,9 +695,10 @@ def _casting_reject(check: Dict[str, Any]) -> Callable[[str, Any], Rejection]:
                 ci["base_type"] = missing[0] if isinstance(missing, list) and missing else None
             if "concrete_type" not in ci:
                 ci["concrete_type"] = ci.get("cast_interface")
-        notes = [("info", f"Preflight casting: issues={len(issues)} (rejected)")]
-        for issue in issues[:10]:
-            notes.append(("debug", _casting_debug_line("casting", issue)))
+        notes = helpers.casting_log_notes(
+            issues,
+            summary=helpers.casting_summary_rejected(len(issues)),
+        )
         return Rejection(
             "casting_issues_detected",
             f"Found {len(issues)} polymorphic property access issue(s) that require casting.",
@@ -706,20 +722,12 @@ def _casting_reject(check: Dict[str, Any]) -> Callable[[str, Any], Rejection]:
     return reject
 
 
-def _casting_debug_line(tag: str, issue: Dict[str, Any]) -> str:
-    return (
-        f"  {tag}: line={issue.get('line')} property={issue.get('property')} "
-        f"pattern={issue.get('pattern', '')[:80]!r}"
-    )
-
-
 # --- Gate 5: casting ---
 def _gate_casting(ctx: _Ctx) -> List[GateOutcome]:
     # Issue #39/#40 P1-2: the SAME shared pipeline run_module uses, not just
     # the same predicate.
     name = "casting"
-    casting_index = getattr(ctx.api, "casting_index", None) if ctx.api else None
-    check = helpers.compute_casting_decision(ctx.code, casting_index, ctx.tree, ctx.api)
+    check = helpers.compute_casting_decision(ctx.code, ctx.casting_index, ctx.tree, ctx.api)
     if not check["has_casting_issues"]:
         return [_plain_pass(name)]
     rejects = _casting_rejects(True, check["has_error_severity"], ctx.write_enabled)
@@ -746,10 +754,11 @@ def _gate_casting(ctx: _Ctx) -> List[GateOutcome]:
         return [GateOutcome(name, False, render, reject=_casting_reject(check), data=data)]
     # Issue #40 B-1: a read-only run with only warning-tier issues proceeds, and
     # the issues surface as a non-blocking advisory.
-    data["warn_log"] = (
-        ("info", f"Preflight casting: issues={len(issues)} severity=warning "
-                 "(read-only run) -- proceeding without rejecting (issue #40 B-1)."),
-    ) + tuple(("debug", _casting_debug_line("casting[warn]", i)) for i in issues[:10])
+    data["warn_log"] = helpers.casting_log_notes(
+        issues,
+        summary=helpers.casting_summary_warning_readonly(len(issues)),
+        debug_tag="casting[warn]",
+    )
     lines = [
         f"[casting] {len(issues)} polymorphic property "
         "access issue(s) were detected but did NOT block this READ-ONLY "

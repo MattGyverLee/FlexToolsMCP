@@ -667,7 +667,8 @@ def test_the_block_is_embedded_in_both_runners_and_both_are_valid_python(
         ast.parse(script)
         assert "def _rd_detach_after_open" in script and "def detach_from_shared_project" in script
     assert "_rd_close_with_watchdog(project, result, _ro_emit_result)" in scripts[0]
-    assert "_rd_close_with_watchdog(project, result, _rd_emit_scan_result)" in scan
+    assert "_rd_close_with_watchdog(project, result, _ro_emit_result)" in scan
+    assert "def _ro_dump_result" in scan
 
 
 HUNG = textwrap.dedent("""

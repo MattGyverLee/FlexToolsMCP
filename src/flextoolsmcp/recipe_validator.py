@@ -186,12 +186,10 @@ def validate_recipe(
 
     cert = certify_script_readonly(code, api_index, tree)
     if not cert["is_certified_readonly"]:
-        mutating = [m for m in cert.get("mutating_calls", []) if m.get("is_mutating")]
-        unprotected_lcm = cert.get("unprotected_liblcm_calls", []) or []
-        issues.append(
-            f"unprotected mutation(s): flexicon={[m.get('method') for m in mutating]} "
-            f"unprotected_lcm={unprotected_lcm}"
-        )
+        from flextoolsmcp.server.validators import unprotected_mutation_labels
+
+        labels = unprotected_mutation_labels(cert)
+        issues.append(f"unprotected mutation(s): {labels}")
 
     missing_ops = detect_missing_operations_imports(code, "flexicon")
     if missing_ops["has_missing"]:

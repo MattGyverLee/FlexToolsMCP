@@ -141,6 +141,7 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
     ctx, outcomes = _evaluate(request, env)
     fixes: List[Dict[str, Any]] = []
     log: List[FixLogEntry] = []
+    prepended_import_lines = 0
     done: Set[str] = set()
     trigger_gates: List[str] = []
     would_fix: Dict[str, List[Dict[str, Any]]] = {}
@@ -165,6 +166,7 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
             if result is None:
                 break  # declined: the reject stands
             fixes.extend(result["fixes"])
+            prepended_import_lines += int(result.get("prepended_import_lines") or 0)
             trigger_gates.append(trigger)
             would_fix.setdefault(trigger, []).extend(result["fixes"])
             # This re-run from gate 1 IS the write-gate guard for a fix: it
@@ -182,7 +184,13 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
         cud_info=ctx.cud_info,
         cert=ctx.cert,
         auto_fixes=fixes or None,
-        auto_fix_note=autofix.build_auto_fix_note(fixes) if fixes else None,
+        auto_fix_note=(
+            autofix.build_auto_fix_note(
+                fixes, prepended_import_lines=prepended_import_lines,
+            )
+            if fixes
+            else None
+        ),
         fix_log=tuple(log),
         fix_trigger_gates=tuple(trigger_gates),
         fix_signals=len(trigger_gates),

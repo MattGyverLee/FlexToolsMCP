@@ -117,6 +117,7 @@ class TestAutoFixCasting:
         result = _try_auto_fix_casting(code, issues, None, None)
         assert result is not None
         assert result["patched_code"].count(imp) == 1
+        assert result.get("prepended_import_lines") == 1
 
     def test_null_rewrite_returns_none(self):
         """An error-severity issue with no rewrite must block auto-fix entirely."""
@@ -263,6 +264,15 @@ class TestBuildAutoFixNote:
         assert "Line 5" in note
         assert "[TYPO]" in note
         assert "92%" in note
+
+    def test_note_explains_prepended_import_line_numbers(self):
+        records = [
+            {"kind": "casting", "line": 3, "original": "HeadWord", "replacement": "ILexEntry(x).HeadWord", "cast_interface": "ILexEntry"},
+        ]
+        note = _build_auto_fix_note(records, prepended_import_lines=1)
+        assert "Line 3" in note
+        assert "prepended to the executed copy only" in note
+        assert "match your submitted source" in note
 
 
 # ---------------------------------------------------------------------------

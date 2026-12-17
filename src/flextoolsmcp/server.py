@@ -397,6 +397,12 @@ def _try_refresh_once(library_key: str, api_prefix: str, lib_dir: Path) -> bool:
     case the file-discovery cache is cleared so files written by the refresh are
     visible to the subsequent lookup (the cache stores negative results too).
     """
+    if __package__:
+        from .file_utils import auto_refresh_on_load_enabled
+    else:
+        from file_utils import auto_refresh_on_load_enabled
+    if not auto_refresh_on_load_enabled():
+        return False
     if library_key in _REFRESH_ATTEMPTED:
         return False
     _REFRESH_ATTEMPTED.add(library_key)

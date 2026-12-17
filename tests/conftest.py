@@ -48,9 +48,10 @@ def pytest_configure(config):
         "markers",
         "windows_only: test needs Windows (skipped when sys.platform != 'win32')",
     )
-    # Issue #482: no test may start the update-check thread (real-home write +
-    # PyPI egress). Must precede the early return below.
-    os.environ.setdefault("FLEXTOOLSMCP_NO_UPDATE_CHECK", "1")
+    # Issue #482 / #483: no test may start the update-check thread (real-home
+    # write + PyPI egress). Unconditionally force opt-out so a developer shell
+    # with FLEXTOOLSMCP_NO_UPDATE_CHECK=0 cannot re-enable it for pytest.
+    os.environ["FLEXTOOLSMCP_NO_UPDATE_CHECK"] = "1"
     # project-access-queue (#499): the cross-process project queue must never
     # touch the real %LOCALAPPDATA% queue directory. Child processes inherit it.
     global _PYTEST_QUEUE_DIR

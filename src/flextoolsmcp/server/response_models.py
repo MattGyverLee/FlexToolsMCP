@@ -364,6 +364,15 @@ class UnprotectedWritesDetail(BaseModel):
     write_certification_required: Optional[bool] = None
 
 
+class ValidatorInternalInconsistencyDetail(BaseModel):
+    """Detail payload when the write validator lists no mutations but still blocks (#493)."""
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    error_code: Literal["validator_internal_inconsistency"] = (
+        "validator_internal_inconsistency"
+    )
+    diagnostics: Optional[Dict[str, Any]] = None
+
+
 class CastingIssueItem(BaseModel):
     """Single item in the casting_issues list."""
     model_config = ConfigDict(extra="ignore", populate_by_name=True)

@@ -133,6 +133,11 @@ _ASSISTANCE_HINTS_BY_ERROR_CODE = {
         "remove a def Main wrapper to fix this (Main with no scaffold also "
         "runs as a snippet)."
     ),
+    "validator_internal_inconsistency": (
+        "the write validator hit an internal inconsistency: report the bug on "
+        "MattGyverLee/FlexToolsMCP with your script. Do not use "
+        "skip_module_check to bypass this."
+    ),
     "unknown_method": (
         # Issue #306: the method does not exist; guarding it changes nothing.
         "the called method does not exist on that Operations class -- pick "

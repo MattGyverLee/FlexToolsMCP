@@ -287,13 +287,71 @@ def has_error_severity_casting_issue(issues: List[Dict[str, Any]]) -> bool:
 
     Shared predicate for the read-only warning-tier downgrade. A
     known-pattern hit (or a genuine attribute typo merged in by
-    handle_run_module) is 'error'; an index-derived lookup with no
-    corroborating known pattern is 'warning'. handle_run_module (the real
-    gate) and _build_validate_only_checks (the dry-run preview) BOTH call
-    this -- do not reimplement the severity check at either call site, or
-    the two will drift apart again (issue #49 B-5).
+    ``compute_casting_decision``) is 'error'; an index-derived lookup with no
+    corroborating known pattern is 'warning'. Only ``compute_casting_decision``
+    sets ``has_error_severity`` on the casting check -- do not reimplement the
+    severity check at a gate or handler call site, or validate_only and
+    run_module will drift apart again (issue #49 B-5).
     """
     return any((i.get("severity") == "error") for i in issues)
+
+
+def casting_index_from_api(api_index: Any) -> Optional[Dict[str, Any]]:
+    """Return the casting index from an API index object, or None."""
+    return getattr(api_index, "casting_index", None) if api_index else None
+
+
+def casting_debug_line(tag: str, issue: Dict[str, Any]) -> str:
+    """One debug log line for a casting issue (parsed by diagnostic/render.py)."""
+    return (
+        f"  {tag}: line={issue.get('line')} property={issue.get('property')} "
+        f"pattern={issue.get('pattern', '')[:80]!r}"
+    )
+
+
+def casting_summary_rejected(issue_count: int) -> str:
+    return f"Preflight casting: issues={issue_count} (rejected)"
+
+
+def casting_summary_warning_readonly(issue_count: int) -> str:
+    return (
+        f"Preflight casting: issues={issue_count} severity=warning "
+        "(read-only run) -- proceeding without rejecting (issue #40 B-1)."
+    )
+
+
+def casting_summary_detected(issue_count: int) -> str:
+    return f"Preflight casting: issues={issue_count}"
+
+
+def casting_log_notes(
+    issues: List[Dict[str, Any]],
+    *,
+    summary: str,
+    debug_tag: str = "casting",
+    max_issues: int = 10,
+) -> Tuple[Tuple[str, str], ...]:
+    """(level, text) log lines for casting telemetry."""
+    notes: List[Tuple[str, str]] = [("info", summary)]
+    for issue in issues[:max_issues]:
+        notes.append(("debug", casting_debug_line(debug_tag, issue)))
+    return tuple(notes)
+
+
+def log_casting_issues_to_logger(
+    logger: Any,
+    issues: List[Dict[str, Any]],
+    *,
+    summary: str,
+    debug_tag: str = "casting",
+    max_issues: int = 10,
+) -> None:
+    """Emit the standard casting info/debug block to an operations logger."""
+    if not issues:
+        return
+    logger.info(summary)
+    for issue in issues[:max_issues]:
+        logger.debug(casting_debug_line(debug_tag, issue))
 
 
 def compute_casting_decision(

@@ -17,7 +17,6 @@ import contextlib
 import contextvars
 import json
 import sys
-import subprocess
 import tempfile
 import os
 import ast
@@ -82,6 +81,7 @@ from .runner_output import (
     parse_user_result,
     parse_user_result_ex,
     salvage_execution_result,
+    writes_committed_steps,
 )
 
 # Import kernel dependencies with fallback
@@ -963,8 +963,8 @@ def _log_operation_failure(
 
     # Issue #50: emit JSONL line.
     # Timeout is distinguished from generic runtime_fail by error_type:
-    #   "TimeoutExpired" -> subprocess.TimeoutExpired catch block
-    #   "Timeout"        -> result["timeout"] True path (async runner)
+    #   "Timeout" -> result["timeout"] True path (async runner; #517 removed
+    #                the dead subprocess.TimeoutExpired handler)
     # Any other error_type maps to "runtime_fail".
     if op_id is not None and seq is not None:
         _is_timeout = (error_type or "").lower() in ("timeout", "timeoutexpired")
@@ -5294,27 +5294,6 @@ MODULE_CODE = {code}
             ensure_ascii=False,
         )
 
-    except subprocess.TimeoutExpired:
-        err_msg = "Execution timed out after {} seconds".format(timeout_seconds)
-        _log_operation_failure(
-            op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,
-            error=err_msg, error_type="TimeoutExpired",
-        log_dir_fn=get_log_dir,
-            assistance_error_code="TimeoutExpired",
-            assistance_code_size_bytes=_code_size_bytes,
-        )
-        return _attach_assistance_if_loop(
-            json_response(_finalize_run_module_response({
-                "success": False,
-                "error": err_msg,
-                "error_type": "TimeoutExpired",
-                "warnings": warnings,
-                "op_id": op_id,
-            })),
-            error_code="TimeoutExpired",
-            code_size_bytes=_code_size_bytes,
-        )
-
     except project_turn.TurnReleasedError as e:
         # T098: raised by launch_scope() BEFORE run_script_async: no runner was
         # started, so nothing ran and nothing was written (no writes_committed,
@@ -5400,10 +5379,27 @@ MODULE_CODE = {code}
                     )
                 _response = json_response(_minimal)
             except Exception:  # noqa: BLE001
-                _response = [TextContent(type="text", text=json.dumps({
-                    KEY_STATUS: "error", "success": False, "error": err_msg,
+                # Issue #517: last-resort body when every helper above raised.
+                _bare = {
+                    KEY_STATUS: "error",
+                    "success": False,
+                    "error": err_msg,
                     "error_type": exc_type,
-                }))]
+                    "op_id": op_id,
+                }
+                if _runner_may_have_launched and write_enabled:
+                    _bare["writes_committed"] = _runner_commit_status
+                    _bare[KEY_NEXT_STEPS] = writes_committed_steps(
+                        _runner_commit_status
+                        if _runner_commit_status in (True, False)
+                        else None
+                    )
+                _response = [
+                    TextContent(
+                        type="text",
+                        text=json.dumps(_bare, ensure_ascii=False),
+                    )
+                ]
         try:
             _log_operation_failure(
                 op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,
@@ -5528,9 +5524,10 @@ class SimpleReporter:
 
     def _log(self, level, msg, ref=None):
         if msg is not None and not isinstance(msg, str):
-            msg = repr(msg)
+            msg = _ro_safe_repr(msg)
+        ref = _ro_report_ref(ref)
         self.messages.append({"type": level, "message": msg, "ref": ref})
-        print("[{}] {}".format(level, msg))
+        _ro_safe_print("[{}] {}".format(level, msg))
 
     def Info(self, msg, ref=None):
         self._log("INFO", msg, ref)
@@ -5542,12 +5539,9 @@ class SimpleReporter:
         self._log("ERROR", msg, ref)
 
     def Result(self, data):
-        """Same wire format as handle_run_module's SimpleReporter.Result:
-        print the ===FLEXTOOLS_USER_RESULT=== sentinel, then a JSON blob.
-        This is the ONLY findings channel -- do not add a second one."""
-        payload = json.dumps(data, ensure_ascii=False)
-        print("===FLEXTOOLS_USER_RESULT===")
-        print(payload)
+        """Same wire format as handle_run_module's SimpleReporter.Result."""
+        payload = _ro_user_result_text(data, 1 * 1024 * 1024)
+        _ro_emit_user_result(payload)
 
 
 def _maybe_refresh_from_disk(project):
@@ -5563,13 +5557,6 @@ def _maybe_refresh_from_disk(project):
             refresh()
     except Exception:
         pass
-
-
-def _rd_emit_scan_result(r):
-    """The result block, as __main__ prints it (used by the close watchdog too)."""
-    print("===FLEXTOOLS_RESULT_JSON===")
-    print(json.dumps(r, indent=2, ensure_ascii=False))
-    sys.stdout.flush()
 
 
 def run_scan():
@@ -5717,7 +5704,7 @@ def run_scan():
                     _rd_note_project_change(result, project)
                 _maybe_refresh_from_disk(project)
                 if _rd_detached:
-                    _rd_close_with_watchdog(project, result, _rd_emit_scan_result)
+                    _rd_close_with_watchdog(project, result, _ro_emit_result)
                 else:
                     project.CloseProject()
             except Exception as e:
@@ -5754,14 +5741,30 @@ def run_scan():
 
 
 if __name__ == "__main__":
-    _result = run_scan()
-    print("===FLEXTOOLS_RESULT_JSON===")
-    print(json.dumps(_result, indent=2, ensure_ascii=False))
+    _ro_init_private_stdout()
+    try:
+        _result = run_scan()
+    except BaseException as _fatal:
+        _result = {
+            "success": False,
+            "error": "Runner failed: {}: {}".format(type(_fatal).__name__, _ro_safe_repr(_fatal)),
+            "error_type": type(_fatal).__name__,
+        }
+    _ro_emit_result(_result)
 '''
 
-    # Issue #302: teardown recovery helpers, embedded verbatim; #499: the detach code.
-    return (header + "\n" + TEARDOWN_HELPER_SOURCE + "\n"
-            + runner_detach.build_detach_source() + "\n" + body)
+    # Issue #302 / #498 / #499: embedded helpers; scan body is static below.
+    return (
+        header
+        + "\n"
+        + TEARDOWN_HELPER_SOURCE
+        + "\n"
+        + OUTPUT_HELPER_SOURCE
+        + "\n"
+        + runner_detach.build_detach_source()
+        + "\n"
+        + body
+    )
 
 
 async def run_scan_module(

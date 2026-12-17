@@ -8361,6 +8361,11 @@ def build_writeability_payload(
     except ImportError:
         import exclusive_access as _exclusive_access  # type: ignore
 
+    if tree is None:
+        try:
+            tree = ast.parse(code)
+        except SyntaxError:
+            tree = None
     exclusive_matches: Sequence[Any] = ()
     if tree is not None:
         exclusive_matches = _exclusive_access.detect_exclusive_only_operations(

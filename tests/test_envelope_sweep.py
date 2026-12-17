@@ -503,7 +503,15 @@ def redirect_home_constants(mp, new_data_dir: Path) -> list:
             continue
         for attr, sub in _IMPORT_TIME_HOME_CONSTANTS:
             real = REAL_HOME_DATA / sub if sub else REAL_HOME_DATA
-            if getattr(mod, attr, None) == real:
+            try:
+                current = getattr(mod, attr, None)
+            except Exception:
+                continue
+            try:
+                matches = current == real
+            except Exception:
+                continue
+            if matches:
                 mp.setattr(mod, attr, new_data_dir / sub if sub else new_data_dir)
                 patched.append((mod.__name__, attr))
     return patched
@@ -552,6 +560,40 @@ def test_success_checked_tools_are_all_cold_start_safe(sweep_env):
     """The success calls run on a fresh session; a tool outside
     COLD_START_SAFE_TOOLS would be gated, not exercised."""
     assert SUCCESS_CHECKED <= set(sweep_env.COLD_START_SAFE_TOOLS)
+
+
+def test_redirect_home_constants_skips_hostile_modules(monkeypatch, tmp_path):
+    """#483 P2: a loaded module whose attrs raise must not break the sweep walk."""
+    import flextoolsmcp.config  # noqa: F401
+    import flextoolsmcp.file_utils  # noqa: F401
+    import flextoolsmcp.server.backup  # noqa: F401
+
+    new_data = tmp_path / "flextoolsmcp"
+    new_data.mkdir()
+
+    class _Hostile:
+        __name__ = "hostile_mod_envelope_sweep"
+
+        def __getattribute__(self, name):
+            if name in ("CONFIG_DIR", "CONFIG_FILE", "USER_DATA_DIR", "BACKUP_ROOT"):
+                raise RuntimeError("lazy getattr failed")
+            return super().__getattribute__(name)
+
+        def __eq__(self, other):
+            raise RuntimeError("equality check failed")
+
+    sys.modules["hostile_mod_envelope_sweep"] = _Hostile()
+    try:
+        patched = redirect_home_constants(monkeypatch, new_data)
+    finally:
+        sys.modules.pop("hostile_mod_envelope_sweep", None)
+
+    assert {a for _, a in patched} >= {
+        "CONFIG_DIR",
+        "CONFIG_FILE",
+        "USER_DATA_DIR",
+        "BACKUP_ROOT",
+    }
 
 
 def test_isolated_home_redirects_import_time_constants(isolated_home):

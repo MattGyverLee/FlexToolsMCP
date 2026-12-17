@@ -6,11 +6,11 @@ import ast
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
+from .ports import HostProbe, SessionView
+
 # Logger method name + line run_module emits from `PreflightReport.fix_log`.
 FixLogLevel = Literal["debug", "error", "info", "warning"]
 FixLogEntry = Tuple[FixLogLevel, str]
-
-from .ports import HostProbe, SessionView
 
 # Session update kinds (applied only by session_updates.apply_session_updates).
 OP_SIGNAL_SUCCESS = "op_signal_success"

@@ -85,6 +85,28 @@ class StrictSession:
         return entity in self._a
 
 
+_SESSION_RECORD_NAMES = (
+    "record_auto_discovered_api",
+    "record_discovered_api",
+    "record_validated_api",
+    "record_op_signal",
+    "configure",
+)
+
+
+class RecordTrapSession(StrictSession):
+    """SessionView fake that exposes ``record_*`` writers so a gate regression
+    fails loudly instead of slipping through on a read-only adapter (#497)."""
+
+    def __init__(self, discovered=(), auto=(), validated=()):
+        super().__init__(discovered, auto, validated)
+        for name in _SESSION_RECORD_NAMES:
+            def _trap(*_a, _method=name, **_k):
+                raise AssertionError(f"preflight gate invoked session.{_method}()")
+
+            object.__setattr__(self, name, _trap)
+
+
 class ExplodingHost:
     """A HostProbe that fails the test if any global read happens."""
 
@@ -444,6 +466,30 @@ def test_read_only_session_view_has_no_write_surface():
     with pytest.raises(AttributeError):
         view.discovered_apis = frozenset()
     assert isinstance(view.discovered_apis, frozenset)
+
+
+@pytest.mark.parametrize("write", [False, True], ids=["read_only", "write"])
+@pytest.mark.parametrize("case", CASES, ids=[c.id for c in CASES])
+def test_gates_never_call_session_record_methods(monkeypatch, tmp_path, case: Case, write: bool):
+    """#497 author P2-7: gates read the session view only; writes are SessionUpdates."""
+    if case.surface:
+        install_fake_flexicon_surface(monkeypatch, tmp_path)
+    host = StaticHost(healthy=case.healthy, health_errors=() if case.healthy else ("boom",))
+    session = RecordTrapSession(discovered={"OtherOperations.GetAll"})
+    report = run(
+        case.code,
+        write=write,
+        index=case.index,
+        host=host,
+        session=session,
+        api_mode=case.api_mode,
+        skip_api_check=case.skip_api_check,
+        **case.kw,
+    )
+    report.checks()
+    report.writeability()
+    if report.first_reject is not None:
+        report.first_reject.render(op_id="test", session_summary={})
 
 
 def test_outcome_rendering_is_lazy_and_cached():

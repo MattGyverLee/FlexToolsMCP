@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 
-import pytest
 
 from flextoolsmcp.server.validators import (
     certify_script_readonly,

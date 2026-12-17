@@ -145,13 +145,9 @@ def _gate_syntax(ctx: _Ctx) -> List[GateOutcome]:
         def reject(op_id: str, session_summary: Any) -> Rejection:
             return Rejection(
                 "syntax_error",
-                f"Invalid Python syntax at line {lineno}: {msg}",
-                {
-                    "line_number": lineno,
-                    "guidance": "Check your Python code for syntax errors (missing colons, unmatched parentheses, etc.)",
-                    "op_id": op_id,
-                },
-                log_detail=f"line {lineno}: {msg}",
+                helpers.syntax_error_message(lineno, msg),
+                helpers.syntax_error_extras(lineno, op_id=op_id),
+                log_detail=helpers.syntax_error_log_detail(lineno, msg),
             )
         return [_plain_fail("syntax", [{"line": lineno, "message": msg}], reject=reject)]
     return [_plain_pass("syntax")]

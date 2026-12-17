@@ -28,6 +28,31 @@ from ..validators import (
 # Issue #47: max entities auto-discovered per READ-ONLY run.
 AUTO_DISCOVER_CAP = 5
 
+SYNTAX_ERROR_GUIDANCE = (
+    "Check your Python code for syntax errors (missing colons, unmatched parentheses, etc.)"
+)
+
+
+def syntax_error_message(lineno: int, msg: str) -> str:
+    """User-facing syntax_error message (run_module and preflight gate)."""
+    return f"Invalid Python syntax at line {lineno}: {msg}"
+
+
+def syntax_error_log_detail(lineno: int, msg: str) -> str:
+    """Preflight reject log detail for a syntax_error."""
+    return f"line {lineno}: {msg}"
+
+
+def syntax_error_extras(lineno: int, *, op_id: Optional[str] = None) -> Dict[str, Any]:
+    """error_response extras for syntax_error (production key order when op_id set)."""
+    extras: Dict[str, Any] = {
+        "line_number": lineno,
+        "guidance": SYNTAX_ERROR_GUIDANCE,
+    }
+    if op_id is not None:
+        extras["op_id"] = op_id
+    return extras
+
 
 def inline_entity_forms(name: str) -> Set[str]:
     """Accessor <-> ops-class spellings of one entity name (POS <-> POSOperations)."""

@@ -345,6 +345,28 @@ def test_syntax_failure_stops_every_later_gate():
     entry = report.outcome("syntax").check()
     assert entry["issues"][0]["message"]
     assert report.code_tree is None
+
+
+def test_syntax_gate_rejection_matches_shared_message_builder():
+    """Gate render() and run_module's early return share helpers (#497 spec P2-3)."""
+    from server.preflight import helpers as pf_helpers
+
+    code = "def broken(:" + _NL
+    try:
+        ast.parse(code)
+    except SyntaxError as exc:
+        lineno, msg = exc.lineno, exc.msg
+    else:  # pragma: no cover
+        raise AssertionError("expected SyntaxError")
+    report = run(code, write=False)
+    reject_outcome = report.first_reject
+    assert reject_outcome is not None and reject_outcome.gate == "syntax"
+    rejection = reject_outcome.render("op-test", None)
+    assert rejection.error_code == "syntax_error"
+    assert rejection.message == pf_helpers.syntax_error_message(lineno, msg)
+    assert rejection.log_detail == pf_helpers.syntax_error_log_detail(lineno, msg)
+    assert rejection.extras["guidance"] == pf_helpers.SYNTAX_ERROR_GUIDANCE
+    assert rejection.extras["line_number"] == lineno
     assert report.writeability() == {
         "is_mutating_script": False,
         "mutations_detected": [],

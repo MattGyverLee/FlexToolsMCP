@@ -901,20 +901,25 @@ def test_project_busy_from_the_worker_omits_queue_timeout_seconds():
     """Parse tools have no queue_timeout_seconds; do not suggest raising it."""
     project = _name("busyhint")
     sink = _Sink()
-    turn = WorkerTurn(project, emit=sink, control_wait_limit=0.01)
-    worker = ParseWorker(project, backend=_StubBackend(start_closed=True), idle_timeout=600,
-                         emit=sink, turn=turn)
+    worker, _backend = _in_process_worker(project, sink, control_wait_limit=0.5)
     _, release = _holder_thread(project)
+    thread = threading.Thread(target=worker.run, daemon=True)
     try:
-        worker.handle_message({"type": "control", "request_id": "c1", "run_id": "r1",
-                               "control": "ping"})
-        worker.handle_message({"type": "shutdown"})
-        worker.run()
-        detail = sink.answers()["c1"]["detail"]
+        worker.handle_message({"type": "parse", "request_id": "w1", "run_id": "run1",
+                               "wordform": "kata", "level": "plain", "restricted_to": None,
+                               "priority": int(Priority.TRY_A_WORD), "index_in_run": 0})
+        worker.handle_message({"type": "engine_check", "request_id": "engine1"})
+        thread.start()
+        deadline = time.monotonic() + 15
+        while "engine1" not in sink.answers() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        detail = sink.answers()["engine1"]["detail"]
         joined = " ".join(detail.get("next_steps") or [])
         assert "queue_timeout_seconds" not in joined.lower()
     finally:
         release()
+        worker.handle_message({"type": "shutdown"})
+        thread.join(20)
 
 
 def test_a_request_answered_during_the_wait_is_not_answered_again_when_the_open_fails():

@@ -39,14 +39,13 @@ def _replace_once_in_line(
     if col_offset is not None:
         if col_offset >= 0 and line[col_offset : col_offset + len(needle)] == needle:
             return line[:col_offset] + replacement + line[col_offset + len(needle) :]
-        pos = 0
-        while True:
-            idx = line.find(needle, pos)
-            if idx < 0:
-                return None
-            if idx <= col_offset < idx + len(needle):
-                return line[:idx] + replacement + line[idx + len(needle) :]
-            pos = idx + 1
+        # AST col_offset points at the start of the enclosing expression
+        # (e.g. the receiver of ``obj.TypoAttr``), not at the needle itself,
+        # so take the first occurrence at or after that column.
+        idx = line.find(needle, col_offset)
+        if idx < 0:
+            return None
+        return line[:idx] + replacement + line[idx + len(needle) :]
     idx = line.find(needle)
     if idx < 0:
         return None

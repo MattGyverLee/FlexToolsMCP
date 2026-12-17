@@ -175,6 +175,10 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
             ctx, outcomes = _evaluate(
                 dataclasses.replace(request, code=result["patched_code"]), env)
 
+    guarded_mutations = (
+        autofix.typo_fix_guarded_mutations(ctx.code, ctx.api, fixes) if fixes else []
+    )
+
     return PreflightReport(
         tuple(outcomes),
         ctx.tree,
@@ -183,7 +187,13 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
         cud_info=ctx.cud_info,
         cert=ctx.cert,
         auto_fixes=fixes or None,
-        auto_fix_note=autofix.build_auto_fix_note(fixes) if fixes else None,
+        auto_fix_note=(
+            autofix.build_auto_fix_note(
+                fixes, guarded_mutations=guarded_mutations or None
+            )
+            if fixes
+            else None
+        ),
         fix_log=tuple(log),
         fix_trigger_gates=tuple(trigger_gates),
         fix_signals=len(trigger_gates),

@@ -183,6 +183,7 @@ class TestAutoFixWriteCheck:
         stop_before_execution(monkeypatch)
         data = _run("if modifyAllowed:\n    project.Senses.MovUp(e, s)\n")
         assert _fixes(data) == [("MovUp", "MoveUp")], data
+        assert "[WRITE GUARD]" in (data.get("auto_fix_note") or ""), data
 
     def test_write_enabled_run_is_never_auto_fixed(self, monkeypatch, tmp_path):
         _stub_env(monkeypatch, tmp_path)

@@ -422,11 +422,12 @@ def validate_patched_code(
     except SyntaxError:
         return False
 
-    # Re-run casting check on patched code. Issue #121: give it api_idx too
-    # (via the compat wrapper) so an auto-fix that still leaves a Rule
-    # A/B-detectable polymorphic-dataflow issue behind is caught here,
-    # instead of only by the caller's OWN post-fix re-check.
-    patched_casting = helpers.detect_casting_needs_compat(patched_code, casting_index, patched_tree, api_idx)
+    # Re-run casting check on patched code. Issue #121: pass api_idx so an
+    # auto-fix that still leaves a Rule A/B-detectable polymorphic-dataflow
+    # issue behind is caught here, instead of only by the caller's post-fix
+    # re-check.
+    patched_casting = helpers.detect_casting_needs(
+        patched_code, casting_index, patched_tree, api_index=api_idx)
     if patched_casting.get("has_casting_issues"):
         return False
 

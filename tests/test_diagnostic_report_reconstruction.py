@@ -682,7 +682,7 @@ def test_partial_auto_fix_reports_only_residual_casting_issue(monkeypatch):
         "imports_needed": ["from SIL.LCModel import ILexSense"],
     }
 
-    def fake_detect_casting_needs(code, casting_index, code_tree):
+    def fake_detect_casting_needs(code, casting_index, code_tree, api_index=None):
         # Since #488 preflight checks the original code, then rechecks the
         # patched code from the first gate: tell them apart by the marker the
         # fake auto-fix appends, not by call count.

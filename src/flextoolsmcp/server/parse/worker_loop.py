@@ -173,6 +173,11 @@ class ParseWorker:
         #: True from an open until the next pass of the main loop: a snapshot
         #: opened for this very request is fresh by definition.
         self._pass_opened = False
+        #: Which project open is active (#512, T100). A restricted parse
+        #: names which open its HVOs came from; a mismatch re-resolves.
+        self._project_open_id = 0
+        if self._backend.is_open():
+            self._sync_project_open_id()
 
     # -- inbound ----------------------------------------------------------
 
@@ -304,6 +309,8 @@ class ParseWorker:
             "level": str(message.get("level") or "plain"),
             "vernacular_ws": message.get("vernacular_ws"),
             "engine_at_submission": message.get("engine_at_submission"),
+            "restricted_open_id": message.get("restricted_open_id"),
+            "restriction_morphs": message.get("restriction_morphs"),
         }
         if word.run_id:
             self._open_runs.add(word.run_id)
@@ -433,7 +440,16 @@ class ParseWorker:
         self._index = None
         self._load_baseline = None
         self._pass_opened = True
+        self._sync_project_open_id()
         return answered
+
+    def _sync_project_open_id(self) -> None:
+        """Record the id of the project open the worker just established."""
+        open_count = getattr(self._backend, "open_count", None)
+        if isinstance(open_count, int) and open_count > 0:
+            self._project_open_id = open_count
+        else:
+            self._project_open_id += 1
 
     def _refresh_stale_snapshot(self, run_id: Optional[str]) -> None:
         """Reopen an old snapshot before a NEW run or a control request (#499 T023).
@@ -512,6 +528,7 @@ class ParseWorker:
                     "resolutions": [],
                     "index_ready": False,
                     "index_entries": 0,
+                    "project_open_id": self._project_open_id,
                 }
             )
 
@@ -663,6 +680,102 @@ class ParseWorker:
             if self._turn is not None:
                 self._turn.project_closed()
 
+    def _ensure_lexicon_index(self) -> None:
+        if self._index is None:
+            from .resolver import LexiconIndex
+
+            self._index = LexiconIndex(self._backend.lexicon_rows())
+            _log(f"lexicon index built: {len(self._index)} entries")
+
+    def _resolve_morphs_to_hvos(
+        self,
+        morphs: list,
+        *,
+        request_id: Optional[str],
+        run_id: Optional[str],
+    ) -> Optional[tuple[int, ...]]:
+        """Resolve morph payloads to HVOs, or refuse with no parse (#512)."""
+        from .resolver import resolve_spec, refusal_detail
+
+        self._ensure_lexicon_index()
+        resolved: list[int] = []
+        for raw in morphs or []:
+            resolution = resolve_spec(_SpecView(raw), self._index)
+            if resolution.outcome != "ok":
+                detail = refusal_detail(resolution)
+                detail["candidates"] = [
+                    c.to_dict() for c in resolution.candidates
+                ]
+                self._emit(
+                    {
+                        "type": "error",
+                        "request_id": request_id,
+                        "run_id": run_id,
+                        "error_code": "parse_morph_unresolved",
+                        "detail": {
+                            k: v
+                            for k, v in detail.items()
+                            if k != "error_code"
+                        },
+                        "message": detail.get("hint") or "A morph did not resolve.",
+                    }
+                )
+                return None
+            resolved.extend(int(h) for h in (resolution.msa_hvos or []))
+        if not resolved:
+            self._emit(
+                {
+                    "type": "error",
+                    "request_id": request_id,
+                    "run_id": run_id,
+                    "error_code": "parse_morph_unresolved",
+                    "detail": None,
+                    "message": (
+                        "The decomposition resolved to no analyses at all. This is "
+                        "a refusal, not an unrestricted parse."
+                    ),
+                }
+            )
+            return None
+        seen: set[int] = set()
+        unique: list[int] = []
+        for hvo in resolved:
+            if hvo not in seen:
+                seen.add(hvo)
+                unique.append(hvo)
+        return tuple(unique)
+
+    def _restricted_to_for_parse(
+        self, word: QueuedWord, meta: dict[str, Any]
+    ) -> Optional[tuple[int, ...]]:
+        """HVOs for a restricted word on this open, re-resolving if needed."""
+        if word.restricted_to is None:
+            return None
+        open_id = meta.get("restricted_open_id")
+        if open_id is None or int(open_id) == self._project_open_id:
+            return word.restricted_to
+        morphs = meta.get("restriction_morphs")
+        if not morphs:
+            self._emit(
+                {
+                    "type": "error",
+                    "request_id": meta.get("request_id"),
+                    "run_id": word.run_id,
+                    "error_code": "runtime_error",
+                    "detail": None,
+                    "message": (
+                        "A restricted parse arrived without morphs to re-resolve "
+                        "after the project reopened."
+                    ),
+                }
+            )
+            return None
+        return self._resolve_morphs_to_hvos(
+            list(morphs),
+            request_id=meta.get("request_id"),
+            run_id=word.run_id,
+        )
+
     def _drain_resolves(self) -> None:
         """Answer every parked resolve request. Runs on the main loop only.
 
@@ -714,6 +827,7 @@ class ParseWorker:
                             "resolutions": [],
                             "index_ready": False,
                             "index_entries": 0,
+                            "project_open_id": self._project_open_id,
                         }
                     )
                     continue
@@ -747,6 +861,7 @@ class ParseWorker:
                         "resolutions": resolutions,
                         "index_ready": True,
                         "index_entries": len(self._index),
+                        "project_open_id": self._project_open_id,
                     }
                 )
             except Exception as exc:  # noqa: BLE001 -- marshalled below
@@ -971,11 +1086,15 @@ class ParseWorker:
             self._report_cancelled(word.run_id)
             return
 
+        restricted_to = self._restricted_to_for_parse(word, meta)
+        if word.restricted_to is not None and restricted_to is None:
+            return
+
         try:
             outcome = self._backend.parse(
                 word.wordform,
                 meta.get("level", "plain"),
-                word.restricted_to,
+                restricted_to,
                 vernacular_ws=meta.get("vernacular_ws"),
             )
         except Exception as exc:  # noqa: BLE001
@@ -991,17 +1110,18 @@ class ParseWorker:
             self._send_baseline_once(word.run_id)
 
         self._completed[word.run_id] = self._completed.get(word.run_id, 0) + 1
-        self._emit(
-            {
-                "type": "result",
-                "request_id": meta.get("request_id"),
-                "run_id": word.run_id,
-                "wordform": word.wordform,
-                "index_in_run": word.index_in_run,
-                "parse": outcome.get("parse"),
-                "trace_xml": outcome.get("trace_xml"),
-            }
-        )
+        payload: dict[str, Any] = {
+            "type": "result",
+            "request_id": meta.get("request_id"),
+            "run_id": word.run_id,
+            "wordform": word.wordform,
+            "index_in_run": word.index_in_run,
+            "parse": outcome.get("parse"),
+            "trace_xml": outcome.get("trace_xml"),
+        }
+        if restricted_to is not None:
+            payload["restricted_to"] = list(restricted_to)
+        self._emit(payload)
 
     def _before_parse(
         self, word: QueuedWord, meta: Optional[dict[str, Any]] = None

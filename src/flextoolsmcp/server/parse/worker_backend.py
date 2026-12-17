@@ -233,6 +233,9 @@ class _StubBackend(_ParseBackend):
         #: `open()` for the stub branch, so it starts ready like the real
         #: backend does after its own startup `open()`.
         self._project_open = not start_closed
+        if self._project_open:
+            #: The stub skips an explicit first `open()` when it starts ready.
+            self.open_count = 1
         #: #499: a worker started the way the real one now is (closed until
         #: its first request), and one whose open fails with this message.
         #: Only `worker_main` sets them, from test environment variables.
@@ -241,8 +244,12 @@ class _StubBackend(_ParseBackend):
         #: What `turn_facts()` reports: `detached`, `detached_unshared`,
         #: `attached_shared` or `attached_unshared` (a stub worker with a turn, under test only).
         self._turn_mode = turn_mode
-        self.open_count = 0
+        if not self._project_open:
+            self.open_count = 0
         self.release_count = 0
+        #: #512: LCM renumbers HVOs on every open; tests shift msa_hvos by epoch.
+        self._hvo_epoch = max(0, self.open_count - 1) * 100 if self._project_open else 0
+        self.restricted_last: Optional[tuple[int, ...]] = None
 
     def is_open(self) -> bool:
         return self._project_open
@@ -254,6 +261,7 @@ class _StubBackend(_ParseBackend):
             raise RuntimeError(self._open_error)
         self._project_open = True
         self.open_count += 1
+        self._hvo_epoch = max(0, self.open_count - 1) * 100
 
     def turn_facts(self) -> dict[str, Any]:
         return {
@@ -278,6 +286,9 @@ class _StubBackend(_ParseBackend):
     ) -> dict[str, Any]:
         if self._parse_seconds:
             time.sleep(self._parse_seconds)
+
+        if level == "restricted":
+            self.restricted_last = restricted_to
 
         if level == "restricted" and not restricted_to:
             # The stub refuses exactly where the real backend refuses. It is
@@ -325,15 +336,19 @@ class _StubBackend(_ParseBackend):
         make `ambiguous` and `no_msa` unreachable, and a stub that can only
         produce success is the one that lets a collapse of the three
         outcomes pass unnoticed.
+
+        `_hvo_epoch` shifts MSA HVOs on each reopen (#512) so tests can show
+        renumbering without a live project.
         """
+        base = self._hvo_epoch
         return [
-            {"headword": "pukul", "entry_hvo": 101,
-             "senses": ["hit"], "msa_hvos": [5001]},
-            {"headword": "kirim", "entry_hvo": 102,
-             "senses": ["send"], "msa_hvos": [5002]},
-            {"headword": "kirim", "entry_hvo": 103,
-             "senses": ["deliver"], "msa_hvos": [5003]},
-            {"headword": "kosong", "entry_hvo": 104,
+            {"headword": "pukul", "entry_hvo": 101 + base,
+             "senses": ["hit"], "msa_hvos": [5001 + base]},
+            {"headword": "kirim", "entry_hvo": 102 + base,
+             "senses": ["send"], "msa_hvos": [5002 + base]},
+            {"headword": "kirim", "entry_hvo": 103 + base,
+             "senses": ["deliver"], "msa_hvos": [5003 + base]},
+            {"headword": "kosong", "entry_hvo": 104 + base,
              "senses": ["empty"], "msa_hvos": []},
         ]
 

@@ -4,7 +4,7 @@
 
 import ast
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
 
 from .ports import HostProbe, SessionView
 
@@ -142,6 +142,13 @@ class GateOutcome:
         return f"GateOutcome({self.gate!r}, passed={self.passed})"
 
 
+def first_reject_outcome(
+    outcomes: Sequence[GateOutcome],
+) -> Optional[GateOutcome]:
+    """First gate outcome that rejected, in production order."""
+    return next((o for o in outcomes if not o.passed), None)
+
+
 class PreflightReport:
     """Outcomes of every gate that ran, in run_module's production order.
 
@@ -197,7 +204,7 @@ class PreflightReport:
 
     @property
     def first_reject(self) -> Optional[GateOutcome]:
-        return next((o for o in self.outcomes if not o.passed), None)
+        return first_reject_outcome(self.outcomes)
 
     @property
     def reached(self) -> Tuple[GateOutcome, ...]:

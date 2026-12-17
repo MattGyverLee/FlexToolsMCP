@@ -1769,18 +1769,16 @@ def _diagnose_project_open_error(
 # Issue #310: liblcm's UnitOfWorkService.RegisterCommon raises
 # InvalidOperationException("Not in the right state to register a change")
 # when a change is registered while no unit of work is open. Matched
-# case-insensitively on the stable prefix.
-_NO_UOW_MARKERS = (
-    "not in the right state to register a change",
-)
-
-# Supported raw-LCM path on per-operation-uow builds is
-# `preflight.helpers.RAW_UOW_PATH` (re-exported to user guidance via
-# `_pf_helpers`). Not refused by the nested_unit_of_work gate
-# (validators.detect_nested_unit_of_work flags only the raw helpers and
+# case-insensitively on the stable prefix. On per-operation-uow builds the
+# supported raw-LCM path is `_pf_helpers.RAW_UOW_PATH` (see
+# `_diagnose_no_unit_of_work_error` below). Not refused by the nested_unit_of_work
+# gate (validators.detect_nested_unit_of_work flags only the raw helpers and
 # Begin*Task calls): flexicon's _FLExUndoableOperation opens an
 # UndoableUnitOfWorkHelper when none is open and joins the enclosing one
 # otherwise, so it never nests.
+_NO_UOW_MARKERS = (
+    "not in the right state to register a change",
+)
 
 
 def _no_uow_error_text(execution_result: Dict[str, Any]) -> Optional[str]:

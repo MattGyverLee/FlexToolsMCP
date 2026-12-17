@@ -49,6 +49,7 @@ from .types import (
     PreflightRequest,
     Rejection,
     SessionUpdate,
+    first_reject_outcome,
 )
 
 #: Gates whose rejection makes the typo fix eligible: invalid_api_chain itself,
@@ -71,10 +72,6 @@ def _evaluate(request: PreflightRequest, env: PreflightEnv) -> Tuple[_Ctx, List[
 
 def _sha(code: str) -> str:
     return hashlib.sha256(code.encode("utf-8", errors="replace")).hexdigest()[:12]
-
-
-def _first_reject(outcomes: List[GateOutcome]) -> Optional[GateOutcome]:
-    return next((o for o in outcomes if not o.passed), None)
 
 
 def _try_casting_fix(
@@ -152,7 +149,7 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
     # there always describes the original code.
     if request.auto_fix and not request.write_enabled:
         while True:
-            first = _first_reject(outcomes)
+            first = first_reject_outcome(outcomes)
             if first is None:
                 break
             if first.gate == "casting" and "casting" not in done:

@@ -228,5 +228,6 @@ Shipped work is summarized in one-pagers; start there, not in
 
 Other retired features: `specs/diagnostic-report/`,
 `specs/flexicon-project-bridge/`, `specs/unified-recipes/`,
-`specs/exclusive-access-gate/` (each `AS-BUILT.md`).
+`specs/exclusive-access-gate/`, `specs/run-module-output/`
+(each `AS-BUILT.md`).
 <!-- SPECKIT END -->

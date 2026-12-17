@@ -670,6 +670,11 @@ def _norm_intent(intent: Any) -> str:
 _REPAIR_SEEN: Dict[str, Any] = {}
 
 
+def clear_repair_cache() -> None:
+    """Drop in-process repair bookkeeping (tests only)."""
+    _REPAIR_SEEN.clear()
+
+
 def _stat_key(path: Path) -> Optional[tuple]:
     try:
         st = path.stat()

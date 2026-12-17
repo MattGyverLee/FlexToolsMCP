@@ -17,7 +17,7 @@ import ast
 import textwrap
 import tokenize
 from pathlib import Path
-from typing import Dict, Iterable, Iterator, List, Set, Optional, Any, Tuple, TypeGuard, Union, Sequence
+from typing import Dict, Iterable, Iterator, List, Set, Optional, Any, Sequence, Tuple, TypeGuard, Union
 
 try:
     from .constants import (
@@ -8026,9 +8026,9 @@ def compute_is_mutating_script(
       - cert['unprotected_liblcm_calls']  unprotected raw LibLCM / project.<X> calls
       - cert['protected_liblcm_calls']    GUARDED raw LibLCM / project.<X> calls
       - cud_info['is_cud']                line-blind regex fallback signal
-      - exclusive_matches                 writing-system / custom-field definition
-                                          writes that certify_script_readonly does
-                                          not classify (issue #507)
+      - exclusive_matches                 writing-system / custom-field schema
+                                          writes found by exclusive_access (issue
+                                          #507: certifier misses many raw shapes)
 
     Both build_writeability_payload() (the #49/#55 preview builder) and
     handle_run_module()'s Rung-3 `needs_lock` gate MUST call this same
@@ -8061,10 +8061,7 @@ def compute_is_mutating_script(
     )
 
 
-def build_mutations_detected_list(
-    cert: dict,
-    exclusive_matches: Optional[Sequence[Any]] = None,
-) -> List[Dict[str, Any]]:
+def build_mutations_detected_list(cert: dict) -> List[Dict[str, Any]]:
     """Enumerate mutating calls from certification, including guarded ones.
 
     Shared by ``build_writeability_payload`` (``mutations_detected`` on
@@ -8121,33 +8118,50 @@ def build_mutations_detected_list(
     # it names the exact class/method -- and drop the redundant same-line
     # "raw_lcm" duplicate rather than showing the user two rows for one
     # mutation.
-    for m in exclusive_matches or []:
-        mutations_detected.append({
-            "line": getattr(m, "line", None),
-            "call": getattr(m, "call", None),
-            "kind": "raw_lcm",
-            "protected": False,
-        })
-
     _wrapper_lines = {
         m["line"] for m in mutations_detected
         if m["kind"] == "wrapper" and m.get("line") is not None
     }
-    _seen_lines = set()
-    deduped: List[Dict[str, Any]] = []
-    for m in mutations_detected:
-        line = m.get("line")
-        if m["kind"] == "raw_lcm" and line in _wrapper_lines:
-            continue
-        if line is not None and line in _seen_lines and m["kind"] == "raw_lcm":
-            continue
-        if line is not None:
-            _seen_lines.add(line)
-        deduped.append(m)
-    mutations_detected = deduped
+    mutations_detected = [
+        m for m in mutations_detected
+        if not (m["kind"] == "raw_lcm" and m.get("line") in _wrapper_lines)
+    ]
 
     mutations_detected.sort(key=lambda m: (m.get("line") is None, m.get("line") or 0))
     return mutations_detected
+
+
+def _append_exclusive_mutations_detected(
+    mutations_detected: List[Dict[str, Any]],
+    exclusive_matches: Sequence[Any],
+    code: str,
+    tree: ast.AST | None,
+) -> None:
+    """Add exclusive-access hits missing from the certifier (issue #507)."""
+    if not exclusive_matches:
+        return
+    wrapper_lines = {
+        m["line"]
+        for m in mutations_detected
+        if m.get("kind") == "wrapper" and m.get("line") is not None
+    }
+    protected_ranges = find_protected_ranges(code, tree) if tree is not None else []
+    for match in exclusive_matches:
+        line = getattr(match, "line", None)
+        call = getattr(match, "call", "")
+        source = getattr(match, "source", "raw")
+        if source == "wrapper" and line in wrapper_lines:
+            continue
+        if any(m.get("line") == line and m.get("call") == call for m in mutations_detected):
+            continue
+        protected = bool(line is not None and _is_line_protected(line, protected_ranges))
+        mutations_detected.append({
+            "line": line,
+            "call": call,
+            "kind": "wrapper" if source == "wrapper" else "raw_lcm",
+            "protected": protected,
+        })
+    mutations_detected.sort(key=lambda m: (m.get("line") is None, m.get("line") or 0))
 
 
 def build_writeability_payload(
@@ -8209,21 +8223,25 @@ def build_writeability_payload(
         cud_info = detect_cud_operations(code)
     if cert is None:
         cert = certify_script_readonly(code, api_index, tree)
-    if tree is None and code:
+
+    try:
+        from . import exclusive_access as _exclusive_access
+    except ImportError:
+        import exclusive_access as _exclusive_access  # type: ignore
+
+    if tree is None:
         try:
             tree = ast.parse(code)
         except SyntaxError:
             tree = None
-
-    exclusive_matches: List[Any] = []
+    exclusive_matches: Sequence[Any] = ()
     if tree is not None:
-        try:
-            from .exclusive_access import detect_exclusive_only_operations
-        except ImportError:
-            from server.exclusive_access import detect_exclusive_only_operations
-        exclusive_matches = detect_exclusive_only_operations(code, tree, cert or {})
+        exclusive_matches = _exclusive_access.detect_exclusive_only_operations(
+            code, tree, cert,
+        )
 
-    mutations_detected = build_mutations_detected_list(cert, exclusive_matches)
+    mutations_detected = build_mutations_detected_list(cert)
+    _append_exclusive_mutations_detected(mutations_detected, exclusive_matches, code, tree)
 
     is_mutating_script = compute_is_mutating_script(cert, cud_info, exclusive_matches)
 
@@ -8244,6 +8262,9 @@ def build_write_certification_payload(
     cert: dict,
     cud_info: dict,
     exclusive_matches: Optional[Sequence[Any]] = None,
+    *,
+    code: str = "",
+    tree: ast.AST | None = None,
 ) -> dict:
     """Build the ``write_certification`` block on successful run_module responses.
 
@@ -8253,15 +8274,18 @@ def build_write_certification_payload(
     ``build_writeability_payload()``'s ``mutations_detected`` shape (issue
     #105 residual; ``protected_*`` lists retained for issue #131).
     """
+    mutating_calls_detected = build_mutations_detected_list(cert)
+    if exclusive_matches:
+        _append_exclusive_mutations_detected(
+            mutating_calls_detected, exclusive_matches, code, tree,
+        )
     return {
         "is_certified_readonly": cert["is_certified_readonly"],
         "confidence": cert["confidence"],
-        "mutating_calls_detected": build_mutations_detected_list(
-            cert, exclusive_matches),
+        "mutating_calls_detected": mutating_calls_detected,
         "protected_calls": list(cert.get("protected_calls") or []),
         "protected_liblcm_calls": list(cert.get("protected_liblcm_calls") or []),
-        "performs_writes": compute_is_mutating_script(
-            cert, cud_info, exclusive_matches),
+        "performs_writes": compute_is_mutating_script(cert, cud_info, exclusive_matches),
     }
 
 

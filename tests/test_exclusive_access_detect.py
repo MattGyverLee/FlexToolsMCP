@@ -409,6 +409,10 @@ class TestDetect:
     def test_reading_a_ws_property_is_not_an_assignment(self):
         assert detect(main("size = ws.DefaultFontSize\nreport.Info(str(size))")) == []
 
+    def test_schema_assignment_on_arbitrary_local_name_is_ignored(self):
+        body = "x = 1\nlocal_ws = object()\nlocal_ws.DefaultFontSize = 12"
+        assert detect(main(body)) == []
+
     def test_iterating_a_ws_list_is_not_a_mutation(self):
         code = main(
             "for ws in lp.CurrentVernacularWritingSystems:\n"

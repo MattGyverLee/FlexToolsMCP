@@ -40,6 +40,24 @@ def _import_local_recipes():
         return importlib.import_module("server.local_recipes")
 
 
+def _rebind_local_recipes_consumers(mod) -> None:
+    """Handlers import ``local_recipes`` at load time; re-point them after a
+    simulated process restart (``del sys.modules[...]``) so later tests patch
+    and call the live module (#481)."""
+    try:
+        import flextoolsmcp.server.handlers.catalog as catalog_mod
+
+        catalog_mod.local_recipes = mod
+    except Exception:
+        pass
+    try:
+        import flextoolsmcp.server.handlers.execution as execution_mod
+
+        execution_mod.local_recipes = mod
+    except Exception:
+        pass
+
+
 def _resolve(mod, names):
     for n in names:
         fn = getattr(mod, n, None)
@@ -116,12 +134,30 @@ SAMPLE_CODE = (
 SHORT_CODE = "x = 1\ny = 2\n"
 
 
+@pytest.fixture(autouse=True)
+def _clear_local_recipe_process_cache():
+    """#481: drop module-level repair bookkeeping so list_recipes mocks are not poisoned."""
+    mod = _import_local_recipes()
+    clear = getattr(mod, "clear_repair_cache", None)
+    if clear is not None:
+        clear()
+    yield
+    mod = _import_local_recipes()
+    if clear is not None:
+        clear()
+    _rebind_local_recipes_consumers(mod)
+
+
 @pytest.fixture
 def isolated_recipe_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("FLEXTOOLSMCP_RECIPE_DIR", str(tmp_path))
     monkeypatch.delenv("FLEXTOOLSMCP_SKELETON_DIR", raising=False)
     mod = _import_local_recipes()
+    if hasattr(mod, "clear_repair_cache"):
+        mod.clear_repair_cache()
     yield tmp_path
+    if hasattr(mod, "clear_repair_cache"):
+        mod.clear_repair_cache()
 
 
 class TestPathResolution:
@@ -460,6 +496,7 @@ class TestRecall:
         for name in [n for n in list(sys.modules) if n.endswith("local_recipes")]:
             del sys.modules[name]
         mod2 = _import_local_recipes()
+        _rebind_local_recipes_consumers(mod2)
         load = _load_fn(mod2)
         assert load is not None
         rows = load()

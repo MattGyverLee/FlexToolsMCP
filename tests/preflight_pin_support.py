@@ -113,9 +113,12 @@ def parse(resp) -> dict:
 
 
 def fresh_session(monkeypatch) -> None:
-    """Swap in a brand-new SessionState (restored by monkeypatch). Call before
-    every run that must not see an earlier run's discovery or retry state."""
-    monkeypatch.setattr(execution_mod, "session_state", SessionState())
+    """Reset the kernel session and point execution at it (restored by
+    monkeypatch). Call before every run that must not see an earlier run's
+    discovery or retry state. Uses ``kernel.reset_session()`` so globals left
+    configured by other modules cannot diverge from execution's binding."""
+    kernel.reset_session()
+    monkeypatch.setattr(execution_mod, "session_state", kernel.session_state)
 
 
 def install_host(monkeypatch, *, healthy: bool = True, health_errors: tuple = (),

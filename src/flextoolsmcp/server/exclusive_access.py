@@ -497,6 +497,37 @@ def _receiver_aliases(scope: ast.AST, receivers: Set[str], inherited: Dict[str, 
     return aliases
 
 
+# FLExTools scripts almost always use these names for schema handles; arbitrary
+# locals (``local_ws``) must not match a schema-property assignment by name
+# alone (issue #507).
+_SCHEMA_ASSIGNMENT_RECEIVER_HINTS = frozenset({"ws", "lp", "fd", "mdc"})
+_SCHEMA_ASSIGNMENT_RECEIVER_BLOCKLIST = frozenset({"report", "modifyAllowed"})
+
+
+def _schema_property_assignment_receiver_ok(
+    receiver: ast.AST,
+    aliases: Dict[str, str],
+    all_receivers: Set[str],
+) -> bool:
+    chain = _chain_names(receiver)
+    if any(n in _SCHEMA_ASSIGNMENT_RECEIVER_BLOCKLIST for n in chain):
+        return False
+    if isinstance(receiver, ast.Name):
+        if receiver.id in _SCHEMA_ASSIGNMENT_RECEIVER_HINTS:
+            return True
+        if receiver.id in aliases and aliases[receiver.id] in all_receivers:
+            return True
+        return False
+    chain_hits = {n for n in chain if n in all_receivers}
+    if chain_hits:
+        return True
+    if chain and chain[-1] in _SCHEMA_ASSIGNMENT_RECEIVER_HINTS:
+        return True
+    if isinstance(receiver, ast.Name) and receiver.id in aliases:
+        return aliases[receiver.id] in all_receivers
+    return False
+
+
 def _raw_matches(tree: ast.AST) -> List[ExclusiveOnlyMatch]:
     by_name: Dict[str, ExclusiveOnlyOperation] = {}
     by_assignment: Dict[str, ExclusiveOnlyOperation] = {}
@@ -551,10 +582,17 @@ def _raw_matches(tree: ast.AST) -> List[ExclusiveOnlyMatch]:
                     else:
                         flat.append(target)
                 for target in flat:
-                    if isinstance(target, ast.Attribute) and target.attr in by_assignment:
-                        out.append(match(
-                            by_assignment[target.attr], node, ast.unparse(target) + " = ..."
-                        ))
+                    if not isinstance(target, ast.Attribute):
+                        continue
+                    if target.attr not in by_assignment:
+                        continue
+                    if not _schema_property_assignment_receiver_ok(
+                        target.value, aliases, all_receivers
+                    ):
+                        continue
+                    out.append(match(
+                        by_assignment[target.attr], node, ast.unparse(target) + " = ..."
+                    ))
     return out
 
 

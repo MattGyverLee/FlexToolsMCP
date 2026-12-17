@@ -2,8 +2,6 @@
 # -*- coding: utf-8 -*-
 """Issue #507: exclusive-only raw writes require confirmation like wrapper writes."""
 
-import json
-
 import pytest
 
 import preflight_pin_support as pin

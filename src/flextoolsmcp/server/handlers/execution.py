@@ -4338,25 +4338,18 @@ MODULE_CODE = {code}
         # 'protected_liblcm_calls'), e.g. `if modifyAllowed:
         # project.CustomFields.CreateField(...)`. That gap let a live schema
         # mutation run with confirmed=False and no lock at all.
-        # Exclusive-only ops (writing-system / custom-field definitions) are
-        # mutating for confirmation and locking even when certify_script_readonly
-        # misses them (issue #507). Detect before compute_is_mutating_script()
-        # so needs_lock agrees with build_writeability_payload().
-        _exclusive_matches: List[Any] = []
-        _excl_cert: Dict[str, Any] = {}
-        if write_enabled:
-            # Invariant: auto-fix runs only when NOT write_enabled (preflight()
-            # guards it), and this block runs only when write_enabled, so on
-            # this path `code`, `code_tree` and `cert` are the submitted code's
-            # and a cert reused on a write run describes the original code.
-            # `cert` is the preflight report's certification of the FINAL
-            # code (the last gate pass ran on it), so no second certify.
-            _excl_cert = cert or {}
-            _exclusive_matches = exclusive_access.detect_exclusive_only_operations(
-                code, code_tree, _excl_cert
-            )
+        # Exclusive-only schema writes (raw ws.* assignments, AddCustomField,
+        # etc.) are detected here and in build_writeability_payload(); issue
+        # #507 feeds the same list into compute_is_mutating_script() so the
+        # confirmation gate cannot miss shapes certify_script_readonly() skips.
+        _excl_cert: Dict[str, Any] = cert or {}
+        _exclusive_matches: List[Any] = exclusive_access.detect_exclusive_only_operations(
+            code, code_tree, _excl_cert
+        )
+
         is_mutating_script = compute_is_mutating_script(
-            cert, cud_info, _exclusive_matches)
+            cert, cud_info, _exclusive_matches
+        )
         needs_lock = write_enabled and is_mutating_script
 
         # Exclusive-access gate (specs/_archive/exclusive-access-gate FR-003..FR-005):
@@ -4873,7 +4866,11 @@ MODULE_CODE = {code}
 
         # Include write certification result (issue #131: surface guarded hits too)
         execution_result["write_certification"] = build_write_certification_payload(
-            cert, cud_info, _exclusive_matches
+            cert,
+            cud_info,
+            _exclusive_matches,
+            code=code,
+            tree=code_tree,
         )
 
         # Issues #23 + #27: when the subprocess failed inside OpenProject

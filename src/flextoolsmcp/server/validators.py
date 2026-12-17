@@ -12,6 +12,7 @@ Provides checks for code structure, safety, and correctness:
 """
 
 import io
+import logging
 import re
 import ast
 import textwrap
@@ -44,6 +45,110 @@ except ImportError as _dual_first_exc:
         )
     except ImportError as _dual_second_exc:
         raise _dual_second_exc from _dual_first_exc
+
+
+_logger = logging.getLogger(__name__)
+
+# Prefer index-resolved labels over liblcm pattern names (#493).
+_UNPROTECTED_MUTATION_SOURCE_RANK = {
+    "index": 50,
+    "unresolved_receiver": 45,
+    "unknown": 40,
+    "liblcm": 10,
+}
+
+
+def _flexicon_mutation_label(entry: dict) -> str:
+    return f"{entry['class']}.{entry['method']}()"
+
+
+def _liblcm_mutation_label(entry: dict) -> str:
+    method = entry.get("method") or ""
+    if method.endswith("()"):
+        return method
+    return f"{method}()"
+
+
+def merge_unprotected_mutations(
+    flexicon_mutating: List[dict],
+    unprotected_liblcm: List[dict],
+) -> List[dict]:
+    """Merge gating detectors to one record per call site (#493)."""
+    merged: Dict[tuple, dict] = {}
+    flexicon_lines: Set[int] = set()
+
+    for entry in flexicon_mutating:
+        if not entry.get("is_mutating"):
+            continue
+        line = entry.get("line")
+        method = entry.get("method") or ""
+        col = entry.get("col")
+        key: tuple = (line, col, method) if col is not None else (line, method)
+        rank = _UNPROTECTED_MUTATION_SOURCE_RANK.get(entry.get("source", "index"), 20)
+        candidate = {
+            "label": _flexicon_mutation_label(entry),
+            "line": line,
+            "col": col,
+            "method": method,
+            "sources": [entry.get("source", "index")],
+            "rank": rank,
+        }
+        if line is not None:
+            flexicon_lines.add(line)
+        existing = merged.get(key)
+        if existing is None or candidate["rank"] > existing["rank"]:
+            merged[key] = candidate
+        else:
+            existing["sources"].extend(candidate["sources"])
+
+    for entry in unprotected_liblcm:
+        line = entry.get("line")
+        method = (entry.get("method") or "").rstrip("()")
+        absorbed = False
+        if line in flexicon_lines:
+            for rec in merged.values():
+                if rec.get("line") == line:
+                    if "liblcm" not in rec["sources"]:
+                        rec["sources"].append("liblcm")
+                    absorbed = True
+                    break
+        if absorbed:
+            continue
+        col = entry.get("col")
+        key = (line, col, method) if col is not None else (line, method)
+        candidate = {
+            "label": _liblcm_mutation_label(entry),
+            "line": line,
+            "col": col,
+            "method": method,
+            "sources": ["liblcm"],
+            "rank": _UNPROTECTED_MUTATION_SOURCE_RANK["liblcm"],
+        }
+        existing = merged.get(key)
+        if existing is None or candidate["rank"] > existing["rank"]:
+            merged[key] = candidate
+        else:
+            existing["sources"].extend(candidate["sources"])
+
+    out = list(merged.values())
+    out.sort(
+        key=lambda r: (
+            r.get("line") if r.get("line") is not None else 10**9,
+            r.get("col") if r.get("col") is not None else 0,
+        )
+    )
+    return out
+
+
+def unprotected_mutation_labels(cert: dict) -> List[str]:
+    """Display labels for the authoritative unprotected-mutation list (#493)."""
+    records = cert.get("unprotected_mutations")
+    if records is None:
+        records = merge_unprotected_mutations(
+            cert.get("mutating_calls") or [],
+            cert.get("unprotected_liblcm_calls") or [],
+        )
+    return [r["label"] for r in records]
 
 
 # ============================================================
@@ -7417,6 +7522,9 @@ def certify_script_readonly(code: str, api_index, tree: ast.AST | None = None) -
     Returns:
         {
           "is_certified_readonly": bool,           # True = no unprotected mutations
+          "unprotected_mutations": [               # Authoritative gate list (#493)
+              {"label": str, "line": int, "method": str, "sources": [str]}
+          ],
           "confidence": str,                       # "high" | "medium" | "low"
           "mutating_calls": [                      # Detected Flexicon mutations (UNPROTECTED)
               {"class": str, "method": str, "is_mutating": bool, "source": str}
@@ -7819,13 +7927,15 @@ def certify_script_readonly(code: str, api_index, tree: ast.AST | None = None) -
     # producing the contradictory "Found 0 unprotected mutation(s)" + hard-block
     # output users were hitting. The line-aware patterns above cover the same
     # cases with correct protection awareness.
-    is_certified_readonly = (
-        not any(m.get("is_mutating") for m in mutating_calls)
-        and not unprotected_liblcm_calls
+    unprotected_mutations = merge_unprotected_mutations(
+        mutating_calls,
+        unprotected_liblcm_calls,
     )
+    is_certified_readonly = len(unprotected_mutations) == 0
 
     return {
         "is_certified_readonly": is_certified_readonly,
+        "unprotected_mutations": unprotected_mutations,
         "confidence": confidence,
         "mutating_calls": [m for m in mutating_calls if m.get("is_mutating")],
         "readonly_calls": [m for m in mutating_calls if not m.get("is_mutating")],
@@ -7864,15 +7974,36 @@ def get_unprotected_write_guidance(
     Returns:
         Guidance dict with examples and step-by-step instructions
     """
-    mutating = cert.get("mutating_calls", [])
-    unprotected_liblcm = cert.get("unprotected_liblcm_calls", [])
+    if cert.get("is_certified_readonly"):
+        return {
+            "error_code": "unprotected_writes",
+            "mutations_found": [],
+            "message": "",
+        }
 
-    # Build list of unprotected mutations found
-    mutations_found = []
-    if mutating:
-        mutations_found.extend([f"{m['class']}.{m['method']}()" for m in mutating if m.get("is_mutating")])
-    if unprotected_liblcm:
-        mutations_found.extend([m['method'] + "()" for m in unprotected_liblcm])
+    mutations_found = unprotected_mutation_labels(cert)
+    if not mutations_found:
+            _logger.warning(
+                "Read-only certification not certified but unprotected_mutations "
+                "is empty; emitting validator_internal_inconsistency"
+            )
+            return {
+                "error": "validator_internal_inconsistency",
+                "error_code": "validator_internal_inconsistency",
+                "message": (
+                    "The write validator refused this script as a precaution but "
+                    "could not list a specific unprotected mutation. This is an "
+                    "internal validator bug — please report it on "
+                    "MattGyverLee/FlexToolsMCP with your script and this message. "
+                    "Do not use skip_module_check to work around it."
+                ),
+                "mutations_found": [],
+                "diagnostics": {
+                    "mutating_calls": cert.get("mutating_calls"),
+                    "unprotected_liblcm_calls": cert.get("unprotected_liblcm_calls"),
+                    "raw_lcm_patterns": cert.get("raw_lcm_patterns"),
+                },
+            }
 
     next_steps = [
         "1. Wrap every mutation in `if modifyAllowed:` where it is -- "
@@ -7885,6 +8016,7 @@ def get_unprotected_write_guidance(
     ]
     guidance = {
         "error": "unprotected_mutations_detected",
+        "error_code": "unprotected_writes",
         "message": f"Found {len(mutations_found)} unprotected mutation(s). Code cannot run until protected.",
         "mutations_found": mutations_found,
         "why": (
@@ -8229,6 +8361,11 @@ def build_writeability_payload(
     except ImportError:
         import exclusive_access as _exclusive_access  # type: ignore
 
+    if tree is None:
+        try:
+            tree = ast.parse(code)
+        except SyntaxError:
+            tree = None
     exclusive_matches: Sequence[Any] = ()
     if tree is not None:
         exclusive_matches = _exclusive_access.detect_exclusive_only_operations(

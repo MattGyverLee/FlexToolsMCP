@@ -3313,15 +3313,15 @@ async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list
         _log_preflight_reject(
             op_id, seq, time.monotonic() - t_start,
             "syntax_error",
-            f"line {syn_exc.lineno}: {syn_exc.msg}",
+            _pf_helpers.syntax_error_log_detail(syn_exc.lineno, syn_exc.msg),
         log_dir_fn=get_log_dir,
         )
         return _attach_assistance_if_loop(
             error_response(
                 "syntax_error",
-                f"Invalid Python syntax at line {syn_exc.lineno}: {syn_exc.msg}",
+                _pf_helpers.syntax_error_message(syn_exc.lineno, syn_exc.msg),
                 line_number=syn_exc.lineno,
-                guidance="Check your Python code for syntax errors (missing colons, unmatched parentheses, etc.)",
+                guidance=_pf_helpers.SYNTAX_ERROR_GUIDANCE,
                 op_id=op_id,
             ),
             error_code="syntax_error",

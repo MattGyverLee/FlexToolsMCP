@@ -483,8 +483,11 @@ def _gate_unprotected_writes(ctx: _Ctx) -> List[GateOutcome]:
     if not cert["is_certified_readonly"]:
         def render() -> Check:
             guidance = get_unprotected_write_guidance(cert, ctx.code, ctx.tree)
+            issues = guidance.get("mutations_found", [])
+            if not issues and guidance.get("error_code") == "validator_internal_inconsistency":
+                issues = [guidance["message"]]
             return {"gate": name, "passed": False,
-                    "issues": guidance.get("mutations_found", []), "guidance": guidance}
+                    "issues": issues, "guidance": guidance}
 
         def reject(op_id: str, session_summary: Any) -> Rejection:
             guidance = get_unprotected_write_guidance(cert, ctx.code, ctx.tree)
@@ -502,9 +505,14 @@ def _gate_unprotected_writes(ctx: _Ctx) -> List[GateOutcome]:
             extras["next_steps"] = guidance.get("next_steps")
             extras["mutating_calls"] = mutating[:20]
             extras["op_id"] = op_id
+            reject_code = guidance.get("error_code", "unprotected_writes")
+            mutation_labels = [
+                m.get("label")
+                for m in cert.get("unprotected_mutations") or []
+            ][:5]
             return Rejection(
-                "unprotected_writes", guidance["message"], extras,
-                log_detail=f"mutating_calls={[m.get('method') for m in mutating[:5]]}",
+                reject_code, guidance["message"], extras,
+                log_detail=f"mutations={mutation_labels}",
                 writeability=(cert, mutating),
             )
         return [GateOutcome(name, False, render, reject=reject)]

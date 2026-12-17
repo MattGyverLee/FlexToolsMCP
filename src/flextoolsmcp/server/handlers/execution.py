@@ -1022,17 +1022,23 @@ def _log_writeability_reject(
     try:
         unprotected_lcm = cert.get("unprotected_liblcm_calls", []) or []
         raw_lcm = cert.get("raw_lcm_patterns", []) or []
-        # Issue #44: a raw `set_String` / collection write surfaces in
-        # unprotected_lcm but NOT in the flexicon-index `mutating` list, which
-        # made the old line read `mutating=0 ... raw_lcm=1` -- self-contradictory
-        # (a raw write IS a mutation). Report the true total and keep the
-        # per-source breakdown so the count and the raw_lcm flag agree.
-        total_mutations = len(mutating) + len(unprotected_lcm)
+        merged = cert.get("unprotected_mutations")
+        total_mutations = (
+            len(merged)
+            if merged is not None
+            else len(mutating) + len(unprotected_lcm)
+        )
         op_logger.info(
             f"Preflight writeability: mutating={total_mutations} "
             f"(flexicon={len(mutating)} unprotected_lcm={len(unprotected_lcm)} "
             f"raw_lcm={len(raw_lcm)}) (rejected)"
         )
+        if merged:
+            for rec in merged[:10]:
+                op_logger.debug(
+                    f"  writeability: line={rec.get('line')} "
+                    f"mutation={rec.get('label')!r} sources={rec.get('sources')}"
+                )
         for m in mutating[:10]:
             op_logger.debug(
                 f"  writeability: class={m.get('class')} method={m.get('method')} "

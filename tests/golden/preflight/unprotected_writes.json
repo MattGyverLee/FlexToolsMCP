@@ -2,10 +2,9 @@
   "_contract": "tool-responses/1.0",
   "status": "error",
   "error_code": "unprotected_writes",
-  "message": "Found 2 unprotected mutation(s). Code cannot run until protected.",
+  "message": "Found 1 unprotected mutation(s). Code cannot run until protected.",
   "mutations_found": [
-    "LexEntryOperations.Create()",
-    "project.*.Create()"
+    "LexEntryOperations.Create()"
   ],
   "why": "All write operations must be guarded with 'if modifyAllowed:' to prevent accidental data loss. modifyAllowed is predefined in bare snippets (it mirrors write_enabled): you do NOT need a def Main(...) wrapper to use it.",
   "fix_pattern": {
@@ -38,10 +37,9 @@
   "op_id": "op-000000000-001",
   "error": {
     "code": "unprotected_writes",
-    "message": "Found 2 unprotected mutation(s). Code cannot run until protected.",
+    "message": "Found 1 unprotected mutation(s). Code cannot run until protected.",
     "mutations_found": [
-      "LexEntryOperations.Create()",
-      "project.*.Create()"
+      "LexEntryOperations.Create()"
     ],
     "why": "All write operations must be guarded with 'if modifyAllowed:' to prevent accidental data loss. modifyAllowed is predefined in bare snippets (it mirrors write_enabled): you do NOT need a def Main(...) wrapper to use it.",
     "fix_pattern": {

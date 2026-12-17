@@ -56,6 +56,13 @@ def _load(mod, index_dir, installed_version, monkeypatch, refresh=None):
         return False
 
     monkeypatch.setattr(mod, "auto_refresh_missing_api_file", refresh or default_refresh)
+    # This suite runs in a source checkout (.git present); load-time refresh is
+    # disabled there (#516). Pretend a wheel install so refresh behaviour is
+    # still exercised.
+    monkeypatch.setattr(
+        "flextoolsmcp.file_utils.auto_refresh_on_load_enabled",
+        lambda: True,
+    )
 
     warnings = []
     monkeypatch.setattr(mod, "_log_warning", lambda m: warnings.append(m))
@@ -134,6 +141,10 @@ def test_refresh_attempted_once_per_process(server_mod, tmp_path, monkeypatch):
 
     monkeypatch.setattr(server_mod, "auto_refresh_missing_api_file", refresh)
     monkeypatch.setattr(server_mod, "_log_warning", lambda m: None)
+    monkeypatch.setattr(
+        "flextoolsmcp.file_utils.auto_refresh_on_load_enabled",
+        lambda: True,
+    )
 
     for _ in range(3):
         idx = server_mod.APIIndex()

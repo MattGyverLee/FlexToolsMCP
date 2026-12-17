@@ -140,7 +140,7 @@ class TestIssue20ImportedUndiscovered(unittest.TestCase):
 
 
 class TestIssue20InlineDiscoveryHandler(unittest.TestCase):
-    """Exercise preflight.helpers.inline_discovery_docs (issue #20)."""
+    """Exercise preflight.helpers.inline_discovery_docs (inlined at run_module)."""
 
     def test_inline_discovery_returns_method_shapes(self):
         from server.preflight.helpers import inline_discovery_docs as _inline_discovery_docs

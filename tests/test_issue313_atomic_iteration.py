@@ -145,8 +145,8 @@ def test_casting_decision_drops_issue_on_iterated_atomic(monkeypatch):
     from flextoolsmcp.server.preflight import helpers
 
     monkeypatch.setattr(
-        helpers, "detect_casting_needs_compat",
-        lambda code, casting_index, tree, api_idx: {
+        helpers, "detect_casting_needs",
+        lambda code, casting_index, tree=None, api_index=None: {
             "has_casting_issues": True,
             "casting_issues": [
                 {"property": "LexemeFormOA", "line": 1, "severity": "warning"},

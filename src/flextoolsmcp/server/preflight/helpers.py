@@ -296,27 +296,6 @@ def has_error_severity_casting_issue(issues: List[Dict[str, Any]]) -> bool:
     return any((i.get("severity") == "error") for i in issues)
 
 
-def detect_casting_needs_compat(
-    code: str,
-    casting_index: Optional[Dict[str, Any]],
-    code_tree: Optional[ast.AST],
-    api_idx: Any,
-) -> Dict[str, Any]:
-    """Issue #121: call `detect_casting_needs` with its optional `api_index`
-    param, but ONLY when there is an index to give it.
-
-    Several tests monkeypatch the detector with hand-written 3-positional-arg
-    stubs `(code, casting_index, tree)`. Every one of those tests also stubs
-    `get_api_index()` to None, so omitting the keyword when `api_idx` is None
-    keeps those stubs' arity satisfied while the real path still passes the
-    index. Functionally identical either way: the detector's own default for
-    that parameter is also None.
-    """
-    if api_idx is not None:
-        return detect_casting_needs(code, casting_index, code_tree, api_index=api_idx)
-    return detect_casting_needs(code, casting_index, code_tree)
-
-
 def compute_casting_decision(
     code: str,
     casting_index: Optional[Dict[str, Any]],
@@ -337,7 +316,8 @@ def compute_casting_decision(
     issues, plus one key:
       - has_error_severity: bool -- the shared predicate's verdict.
     """
-    casting_check = detect_casting_needs_compat(code, casting_index, code_tree, api_idx)
+    casting_check = detect_casting_needs(
+        code, casting_index, code_tree, api_index=api_idx)
     typo_check = detect_interface_attribute_typos(code_tree, api_idx)
     if typo_check["has_typos"]:
         # Issue #39: a pure attribute typo (e.g. ILexDb.EntriesOC) exists on

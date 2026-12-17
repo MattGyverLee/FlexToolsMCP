@@ -236,10 +236,8 @@ def _stub_guarded_index_only_mutation_env(monkeypatch, tmp_path):
         execution_mod.exclusive_access, "detect_exclusive_only_operations",
         lambda *a, **k: [],
     )
-    # Issue #121: this stub's get_api_index (above) returns a real
-    # _FakeIndex, not None, so detect_casting_needs_compat's `api_index is
-    # not None` check DOES pass the new keyword through here -- accept and
-    # ignore it (api_index=None default) so the stub's arity survives.
+    # Issue #121: accept and ignore the optional api_index kwarg so stub arity
+    # stays compatible with detect_casting_needs(..., api_index=...).
 
 
 class TestRung3ConfirmationEnforcement:

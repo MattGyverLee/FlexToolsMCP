@@ -557,7 +557,7 @@ class _D1Index(PinIndex):
 def test_post_fix_recheck_is_the_full_decision__d1_updated_by_488(env):
     """D1 (accepted in ADR-0001), updated by #488. BEFORE #488 run_module
     rechecked the patched code after a casting auto-fix with the NARROW
-    `detect_casting_needs_compat` (no typo merge), so this read-only run, whose
+    `detect_casting_needs` (no typo merge), so this read-only run, whose
     patched code the FULL casting decision rejects, ran anyway. NOW the loop
     rechecks from the first gate with the full decision, so the run is rejected
     at casting, on the typo the cast exposed. That is the intended, stricter
@@ -578,7 +578,8 @@ def test_post_fix_recheck_is_the_full_decision__d1_updated_by_488(env):
     # full decision finds the typo the cast exposed.
     patched = "from SIL.LCModel import ILexEntry" + _NL + "result = ILexEntry(entry).HeadWord" + _NL
     tree = ast.parse(patched)
-    narrow = pf_helpers.detect_casting_needs_compat(patched, index.casting_index, tree, index)
+    narrow = pf_helpers.detect_casting_needs(
+        patched, index.casting_index, tree, api_index=index)
     full = pf_helpers.compute_casting_decision(patched, index.casting_index, tree, index)
     assert narrow["has_casting_issues"] is False
     assert full["has_casting_issues"] is True and full["has_error_severity"] is True

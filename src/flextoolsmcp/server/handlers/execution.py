@@ -17,7 +17,6 @@ import contextlib
 import contextvars
 import json
 import sys
-import subprocess
 import tempfile
 import os
 import ast
@@ -82,6 +81,7 @@ from .runner_output import (
     parse_user_result,
     parse_user_result_ex,
     salvage_execution_result,
+    writes_committed_steps,
 )
 
 # Import kernel dependencies with fallback
@@ -634,15 +634,12 @@ def _log_operation_start(
         # `casting_check` -- but kept because the shape is right and the
         # caller that wants it is a one-line change. What is NOT kept is the
         # injection tier: nothing injects, so nothing may report a tier.
-        logger.info(
-            f"Preflight casting: "
-            f"issues={len(casting_check.get('casting_issues') or [])}"
+        issues = casting_check.get("casting_issues") or []
+        _pf_helpers.log_casting_issues_to_logger(
+            logger,
+            issues,
+            summary=_pf_helpers.casting_summary_detected(len(issues)),
         )
-        for issue in (casting_check.get("casting_issues") or [])[:10]:
-            logger.debug(
-                f"  casting: line={issue.get('line')} property={issue.get('property')} "
-                f"pattern={issue.get('pattern','')[:80]!r}"
-            )
 
     logger.debug("Code:")
     for code_line in code.split("\n"):
@@ -963,8 +960,8 @@ def _log_operation_failure(
 
     # Issue #50: emit JSONL line.
     # Timeout is distinguished from generic runtime_fail by error_type:
-    #   "TimeoutExpired" -> subprocess.TimeoutExpired catch block
-    #   "Timeout"        -> result["timeout"] True path (async runner)
+    #   "Timeout" -> result["timeout"] True path (async runner; #517 removed
+    #                the dead subprocess.TimeoutExpired handler)
     # Any other error_type maps to "runtime_fail".
     if op_id is not None and seq is not None:
         _is_timeout = (error_type or "").lower() in ("timeout", "timeoutexpired")
@@ -1022,17 +1019,23 @@ def _log_writeability_reject(
     try:
         unprotected_lcm = cert.get("unprotected_liblcm_calls", []) or []
         raw_lcm = cert.get("raw_lcm_patterns", []) or []
-        # Issue #44: a raw `set_String` / collection write surfaces in
-        # unprotected_lcm but NOT in the flexicon-index `mutating` list, which
-        # made the old line read `mutating=0 ... raw_lcm=1` -- self-contradictory
-        # (a raw write IS a mutation). Report the true total and keep the
-        # per-source breakdown so the count and the raw_lcm flag agree.
-        total_mutations = len(mutating) + len(unprotected_lcm)
+        merged = cert.get("unprotected_mutations")
+        total_mutations = (
+            len(merged)
+            if merged is not None
+            else len(mutating) + len(unprotected_lcm)
+        )
         op_logger.info(
             f"Preflight writeability: mutating={total_mutations} "
             f"(flexicon={len(mutating)} unprotected_lcm={len(unprotected_lcm)} "
             f"raw_lcm={len(raw_lcm)}) (rejected)"
         )
+        if merged:
+            for rec in merged[:10]:
+                op_logger.debug(
+                    f"  writeability: line={rec.get('line')} "
+                    f"mutation={rec.get('label')!r} sources={rec.get('sources')}"
+                )
         for m in mutating[:10]:
             op_logger.debug(
                 f"  writeability: class={m.get('class')} method={m.get('method')} "
@@ -1488,12 +1491,13 @@ def _diagnose_project_open_error(
         # polymorphic / attribute hint paths.
         return None
 
-    # ----- Issue #499: abandoned shared-XML project mutex at startup. -----
+    # ----- Issue #499 / #513: abandoned shared-XML project mutex at startup. -----
+    # Require the abandoned-mutex signal itself. StartupInternal and
+    # GlobalMutex.Init appear in many unrelated stack traces (for example a
+    # project simply open in FieldWorks) and must not drive this diagnosis.
     abandoned_markers = (
         "AbandonedMutexException",
         "abandoned mutex",
-        "StartupInternal",
-        "GlobalMutex.Init",
     )
     if any(marker.lower() in raw_error.lower() for marker in abandoned_markers):
         queue_on = project_queue.queue_enabled()
@@ -1514,10 +1518,10 @@ def _diagnose_project_open_error(
                 "leftover runner processes. "
             )
         hint += (
-            "If the error persists, stop leftover python.exe runner and "
-            "parse-worker processes for this project, then restart the "
-            "FlexTools MCP server. Use flextools_health with verbose=True to "
-            "see LCM mutex state for the session project."
+            "If the error persists, stop leftover FlexTools MCP runner and "
+            "parse-worker processes for this project (from this or another "
+            "session), then restart the MCP server. Use flextools_health with "
+            "verbose=True to see LCM mutex state for the session project."
         )
         return {
             "error_code": "abandoned_project_mutex",
@@ -1763,17 +1767,16 @@ def _diagnose_project_open_error(
 # Issue #310: liblcm's UnitOfWorkService.RegisterCommon raises
 # InvalidOperationException("Not in the right state to register a change")
 # when a change is registered while no unit of work is open. Matched
-# case-insensitively on the stable prefix.
+# case-insensitively on the stable prefix. On per-operation-uow builds the
+# supported raw-LCM path is `_pf_helpers.RAW_UOW_PATH` (see
+# `_diagnose_no_unit_of_work_error` below). Not refused by the nested_unit_of_work
+# gate (validators.detect_nested_unit_of_work flags only the raw helpers and
+# Begin*Task calls): flexicon's _FLExUndoableOperation opens an
+# UndoableUnitOfWorkHelper when none is open and joins the enclosing one
+# otherwise, so it never nests.
 _NO_UOW_MARKERS = (
     "not in the right state to register a change",
 )
-
-# (`_pf_helpers.RAW_UOW_PATH` below.) The supported raw-LCM path on
-# per-operation-uow builds. Not refused by the
-# nested_unit_of_work gate (validators.detect_nested_unit_of_work flags only
-# the raw helpers and Begin*Task calls): flexicon's _FLExUndoableOperation
-# opens an UndoableUnitOfWorkHelper when none is open and joins the enclosing
-# one otherwise, so it never nests.
 
 
 def _no_uow_error_text(execution_result: Dict[str, Any]) -> Optional[str]:
@@ -2256,12 +2259,20 @@ def _build_preflight_request(
 _host_factory: Callable[[], HostProbe] = LiveHost
 
 
-def _preflight_env(api_idx: Any) -> PreflightEnv:
+def _preflight_env(
+    api_idx: Any, *, session_state_obj: Any | None = None,
+) -> PreflightEnv:
     """The environment of one preflight call: the session as a read-only view
-    and the host from `_host_factory` (live unless a test injected a fake)."""
+    and the host from `_host_factory` (live unless a test injected a fake).
+
+    ``session_state_obj`` defaults to the module ``session_state``; validate_only
+    and its test harness pass an explicit object so the caller controls which
+    session is wrapped.
+    """
+    state = session_state if session_state_obj is None else session_state_obj
     return PreflightEnv(
         api_index=api_idx,
-        session=ReadOnlySession(session_state),
+        session=ReadOnlySession(state),
         host=_host_factory(),
     )
 
@@ -2358,11 +2369,7 @@ def _run_validate_only_preflight(
     as a read-only view and the host comes from `_host_factory`. Returns the
     PreflightReport (checks, writeability and the cert the exclusive-access
     report reuses)."""
-    env = PreflightEnv(
-        api_index=api_idx,
-        session=ReadOnlySession(session_state_obj),
-        host=_host_factory(),
-    )
+    env = _preflight_env(api_idx, session_state_obj=session_state_obj)
     return preflight(request, env)
 
 
@@ -3313,15 +3320,15 @@ async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list
         _log_preflight_reject(
             op_id, seq, time.monotonic() - t_start,
             "syntax_error",
-            f"line {syn_exc.lineno}: {syn_exc.msg}",
+            _pf_helpers.syntax_error_log_detail(syn_exc.lineno, syn_exc.msg),
         log_dir_fn=get_log_dir,
         )
         return _attach_assistance_if_loop(
             error_response(
                 "syntax_error",
-                f"Invalid Python syntax at line {syn_exc.lineno}: {syn_exc.msg}",
+                _pf_helpers.syntax_error_message(syn_exc.lineno, syn_exc.msg),
                 line_number=syn_exc.lineno,
-                guidance="Check your Python code for syntax errors (missing colons, unmatched parentheses, etc.)",
+                guidance=_pf_helpers.SYNTAX_ERROR_GUIDANCE,
                 op_id=op_id,
             ),
             error_code="syntax_error",
@@ -3482,13 +3489,11 @@ async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list
     # The casting DETECTION below is real and stays: `casting_issues` is
     # what pre-flight actually found.
     casting_issues = (_casting_out.data.get("casting_issues") if _casting_out else None) or []
-    if casting_issues:
-        logger.info(f"Preflight casting: issues={len(casting_issues)}")
-        for issue in casting_issues[:10]:
-            logger.debug(
-                f"  casting: line={issue.get('line')} property={issue.get('property')} "
-                f"pattern={issue.get('pattern','')[:80]!r}"
-            )
+    _pf_helpers.log_casting_issues_to_logger(
+        logger,
+        casting_issues,
+        summary=_pf_helpers.casting_summary_detected(len(casting_issues)),
+    )
     logger.info("Preflight:       passed")
 
     # Build warnings
@@ -5288,27 +5293,6 @@ MODULE_CODE = {code}
             ensure_ascii=False,
         )
 
-    except subprocess.TimeoutExpired:
-        err_msg = "Execution timed out after {} seconds".format(timeout_seconds)
-        _log_operation_failure(
-            op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,
-            error=err_msg, error_type="TimeoutExpired",
-        log_dir_fn=get_log_dir,
-            assistance_error_code="TimeoutExpired",
-            assistance_code_size_bytes=_code_size_bytes,
-        )
-        return _attach_assistance_if_loop(
-            json_response(_finalize_run_module_response({
-                "success": False,
-                "error": err_msg,
-                "error_type": "TimeoutExpired",
-                "warnings": warnings,
-                "op_id": op_id,
-            })),
-            error_code="TimeoutExpired",
-            code_size_bytes=_code_size_bytes,
-        )
-
     except project_turn.TurnReleasedError as e:
         # T098: raised by launch_scope() BEFORE run_script_async: no runner was
         # started, so nothing ran and nothing was written (no writes_committed,
@@ -5394,10 +5378,27 @@ MODULE_CODE = {code}
                     )
                 _response = json_response(_minimal)
             except Exception:  # noqa: BLE001
-                _response = [TextContent(type="text", text=json.dumps({
-                    KEY_STATUS: "error", "success": False, "error": err_msg,
+                # Issue #517: last-resort body when every helper above raised.
+                _bare = {
+                    KEY_STATUS: "error",
+                    "success": False,
+                    "error": err_msg,
                     "error_type": exc_type,
-                }))]
+                    "op_id": op_id,
+                }
+                if _runner_may_have_launched and write_enabled:
+                    _bare["writes_committed"] = _runner_commit_status
+                    _bare[KEY_NEXT_STEPS] = writes_committed_steps(
+                        _runner_commit_status
+                        if _runner_commit_status in (True, False)
+                        else None
+                    )
+                _response = [
+                    TextContent(
+                        type="text",
+                        text=json.dumps(_bare, ensure_ascii=False),
+                    )
+                ]
         try:
             _log_operation_failure(
                 op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,
@@ -5522,9 +5523,10 @@ class SimpleReporter:
 
     def _log(self, level, msg, ref=None):
         if msg is not None and not isinstance(msg, str):
-            msg = repr(msg)
+            msg = _ro_safe_repr(msg)
+        ref = _ro_report_ref(ref)
         self.messages.append({"type": level, "message": msg, "ref": ref})
-        print("[{}] {}".format(level, msg))
+        _ro_safe_print("[{}] {}".format(level, msg))
 
     def Info(self, msg, ref=None):
         self._log("INFO", msg, ref)
@@ -5536,12 +5538,9 @@ class SimpleReporter:
         self._log("ERROR", msg, ref)
 
     def Result(self, data):
-        """Same wire format as handle_run_module's SimpleReporter.Result:
-        print the ===FLEXTOOLS_USER_RESULT=== sentinel, then a JSON blob.
-        This is the ONLY findings channel -- do not add a second one."""
-        payload = json.dumps(data, ensure_ascii=False)
-        print("===FLEXTOOLS_USER_RESULT===")
-        print(payload)
+        """Same wire format as handle_run_module's SimpleReporter.Result."""
+        payload = _ro_user_result_text(data, 1 * 1024 * 1024)
+        _ro_emit_user_result(payload)
 
 
 def _maybe_refresh_from_disk(project):
@@ -5557,13 +5556,6 @@ def _maybe_refresh_from_disk(project):
             refresh()
     except Exception:
         pass
-
-
-def _rd_emit_scan_result(r):
-    """The result block, as __main__ prints it (used by the close watchdog too)."""
-    print("===FLEXTOOLS_RESULT_JSON===")
-    print(json.dumps(r, indent=2, ensure_ascii=False))
-    sys.stdout.flush()
 
 
 def run_scan():
@@ -5711,7 +5703,7 @@ def run_scan():
                     _rd_note_project_change(result, project)
                 _maybe_refresh_from_disk(project)
                 if _rd_detached:
-                    _rd_close_with_watchdog(project, result, _rd_emit_scan_result)
+                    _rd_close_with_watchdog(project, result, _ro_emit_result)
                 else:
                     project.CloseProject()
             except Exception as e:
@@ -5748,14 +5740,30 @@ def run_scan():
 
 
 if __name__ == "__main__":
-    _result = run_scan()
-    print("===FLEXTOOLS_RESULT_JSON===")
-    print(json.dumps(_result, indent=2, ensure_ascii=False))
+    _ro_init_private_stdout()
+    try:
+        _result = run_scan()
+    except BaseException as _fatal:
+        _result = {
+            "success": False,
+            "error": "Runner failed: {}: {}".format(type(_fatal).__name__, _ro_safe_repr(_fatal)),
+            "error_type": type(_fatal).__name__,
+        }
+    _ro_emit_result(_result)
 '''
 
-    # Issue #302: teardown recovery helpers, embedded verbatim; #499: the detach code.
-    return (header + "\n" + TEARDOWN_HELPER_SOURCE + "\n"
-            + runner_detach.build_detach_source() + "\n" + body)
+    # Issue #302 / #498 / #499: embedded helpers; scan body is static below.
+    return (
+        header
+        + "\n"
+        + TEARDOWN_HELPER_SOURCE
+        + "\n"
+        + OUTPUT_HELPER_SOURCE
+        + "\n"
+        + runner_detach.build_detach_source()
+        + "\n"
+        + body
+    )
 
 
 async def run_scan_module(

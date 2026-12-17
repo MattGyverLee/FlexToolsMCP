@@ -28,6 +28,31 @@ from ..validators import (
 # Issue #47: max entities auto-discovered per READ-ONLY run.
 AUTO_DISCOVER_CAP = 5
 
+SYNTAX_ERROR_GUIDANCE = (
+    "Check your Python code for syntax errors (missing colons, unmatched parentheses, etc.)"
+)
+
+
+def syntax_error_message(lineno: int, msg: str) -> str:
+    """User-facing syntax_error message (run_module and preflight gate)."""
+    return f"Invalid Python syntax at line {lineno}: {msg}"
+
+
+def syntax_error_log_detail(lineno: int, msg: str) -> str:
+    """Preflight reject log detail for a syntax_error."""
+    return f"line {lineno}: {msg}"
+
+
+def syntax_error_extras(lineno: int, *, op_id: Optional[str] = None) -> Dict[str, Any]:
+    """error_response extras for syntax_error (production key order when op_id set)."""
+    extras: Dict[str, Any] = {
+        "line_number": lineno,
+        "guidance": SYNTAX_ERROR_GUIDANCE,
+    }
+    if op_id is not None:
+        extras["op_id"] = op_id
+    return extras
+
 
 def inline_entity_forms(name: str) -> Set[str]:
     """Accessor <-> ops-class spellings of one entity name (POS <-> POSOperations)."""
@@ -287,34 +312,71 @@ def has_error_severity_casting_issue(issues: List[Dict[str, Any]]) -> bool:
 
     Shared predicate for the read-only warning-tier downgrade. A
     known-pattern hit (or a genuine attribute typo merged in by
-    handle_run_module) is 'error'; an index-derived lookup with no
-    corroborating known pattern is 'warning'. handle_run_module (the real
-    gate) and _build_validate_only_checks (the dry-run preview) BOTH call
-    this -- do not reimplement the severity check at either call site, or
-    the two will drift apart again (issue #49 B-5).
+    ``compute_casting_decision``) is 'error'; an index-derived lookup with no
+    corroborating known pattern is 'warning'. Only ``compute_casting_decision``
+    sets ``has_error_severity`` on the casting check -- do not reimplement the
+    severity check at a gate or handler call site, or validate_only and
+    run_module will drift apart again (issue #49 B-5).
     """
     return any((i.get("severity") == "error") for i in issues)
 
 
-def detect_casting_needs_compat(
-    code: str,
-    casting_index: Optional[Dict[str, Any]],
-    code_tree: Optional[ast.AST],
-    api_idx: Any,
-) -> Dict[str, Any]:
-    """Issue #121: call `detect_casting_needs` with its optional `api_index`
-    param, but ONLY when there is an index to give it.
+def casting_index_from_api(api_index: Any) -> Optional[Dict[str, Any]]:
+    """Return the casting index from an API index object, or None."""
+    return getattr(api_index, "casting_index", None) if api_index else None
 
-    Several tests monkeypatch the detector with hand-written 3-positional-arg
-    stubs `(code, casting_index, tree)`. Every one of those tests also stubs
-    `get_api_index()` to None, so omitting the keyword when `api_idx` is None
-    keeps those stubs' arity satisfied while the real path still passes the
-    index. Functionally identical either way: the detector's own default for
-    that parameter is also None.
-    """
-    if api_idx is not None:
-        return detect_casting_needs(code, casting_index, code_tree, api_index=api_idx)
-    return detect_casting_needs(code, casting_index, code_tree)
+
+def casting_debug_line(tag: str, issue: Dict[str, Any]) -> str:
+    """One debug log line for a casting issue (parsed by diagnostic/render.py)."""
+    return (
+        f"  {tag}: line={issue.get('line')} property={issue.get('property')} "
+        f"pattern={issue.get('pattern', '')[:80]!r}"
+    )
+
+
+def casting_summary_rejected(issue_count: int) -> str:
+    return f"Preflight casting: issues={issue_count} (rejected)"
+
+
+def casting_summary_warning_readonly(issue_count: int) -> str:
+    return (
+        f"Preflight casting: issues={issue_count} severity=warning "
+        "(read-only run) -- proceeding without rejecting (issue #40 B-1)."
+    )
+
+
+def casting_summary_detected(issue_count: int) -> str:
+    return f"Preflight casting: issues={issue_count}"
+
+
+def casting_log_notes(
+    issues: List[Dict[str, Any]],
+    *,
+    summary: str,
+    debug_tag: str = "casting",
+    max_issues: int = 10,
+) -> Tuple[Tuple[str, str], ...]:
+    """(level, text) log lines for casting telemetry."""
+    notes: List[Tuple[str, str]] = [("info", summary)]
+    for issue in issues[:max_issues]:
+        notes.append(("debug", casting_debug_line(debug_tag, issue)))
+    return tuple(notes)
+
+
+def log_casting_issues_to_logger(
+    logger: Any,
+    issues: List[Dict[str, Any]],
+    *,
+    summary: str,
+    debug_tag: str = "casting",
+    max_issues: int = 10,
+) -> None:
+    """Emit the standard casting info/debug block to an operations logger."""
+    if not issues:
+        return
+    logger.info(summary)
+    for issue in issues[:max_issues]:
+        logger.debug(casting_debug_line(debug_tag, issue))
 
 
 def compute_casting_decision(
@@ -337,7 +399,8 @@ def compute_casting_decision(
     issues, plus one key:
       - has_error_severity: bool -- the shared predicate's verdict.
     """
-    casting_check = detect_casting_needs_compat(code, casting_index, code_tree, api_idx)
+    casting_check = detect_casting_needs(
+        code, casting_index, code_tree, api_index=api_idx)
     typo_check = detect_interface_attribute_typos(code_tree, api_idx)
     if typo_check["has_typos"]:
         # Issue #39: a pure attribute typo (e.g. ILexDb.EntriesOC) exists on

@@ -102,11 +102,31 @@ def _seed_user_index(bundled: Path, user: Path) -> None:
         pass
 
 
+def auto_refresh_on_load_enabled() -> bool:
+    """Whether ``APIIndex.load`` may invoke ``refresh.py`` to fill a missing index.
+
+    A passive server start must not rewrite tracked files in a source checkout.
+    Explicit ``python -m flextoolsmcp.refresh`` and the admin refresh tool still
+    write through :func:`get_index_dir` (in-tree for maintainers, user overlay
+    for wheels). Wheel installs enable load-time self-heal into the overlay.
+
+    ``FLEXTOOLSMCP_INDEX_DIR`` always enables load-time refresh (the caller chose
+    a dedicated writable directory).
+    """
+    if os.environ.get("FLEXTOOLSMCP_INDEX_DIR"):
+        return True
+    if _running_from_source():
+        return False
+    return True
+
+
 def get_index_dir() -> Path:
     """Resolve the working index directory (read + write).
 
     - Source checkout / editable install: use the in-tree package index so a
-      maintainer's ``refresh`` updates the committed, bundled index.
+      maintainer's ``refresh`` updates the committed, bundled index. Load-time
+      auto-refresh is disabled so merely starting the server does not mutate
+      tracked index files; see :func:`auto_refresh_on_load_enabled`.
     - Installed wheel (``pip``/``uvx``): the package index is read-only and may
       live in an ephemeral cache, so use a user-writable overlay under
       ``~/.flextoolsmcp/index``, seeded from the bundled index. Runtime

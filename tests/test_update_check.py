@@ -203,7 +203,7 @@ def test_pytest_configure_overrides_shell_opt_in(monkeypatch):
     monkeypatch.setenv(uc._ENV_OPT_OUT, "0")
     assert uc.opted_out() is False
 
-    from tests import conftest
+    import conftest
 
     class _Cfg:
         def addinivalue_line(self, *_args, **_kw):

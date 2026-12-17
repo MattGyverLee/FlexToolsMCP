@@ -1488,12 +1488,13 @@ def _diagnose_project_open_error(
         # polymorphic / attribute hint paths.
         return None
 
-    # ----- Issue #499: abandoned shared-XML project mutex at startup. -----
+    # ----- Issue #499 / #513: abandoned shared-XML project mutex at startup. -----
+    # Require the abandoned-mutex signal itself. StartupInternal and
+    # GlobalMutex.Init appear in many unrelated stack traces (for example a
+    # project simply open in FieldWorks) and must not drive this diagnosis.
     abandoned_markers = (
         "AbandonedMutexException",
         "abandoned mutex",
-        "StartupInternal",
-        "GlobalMutex.Init",
     )
     if any(marker.lower() in raw_error.lower() for marker in abandoned_markers):
         queue_on = project_queue.queue_enabled()
@@ -1514,10 +1515,10 @@ def _diagnose_project_open_error(
                 "leftover runner processes. "
             )
         hint += (
-            "If the error persists, stop leftover python.exe runner and "
-            "parse-worker processes for this project, then restart the "
-            "FlexTools MCP server. Use flextools_health with verbose=True to "
-            "see LCM mutex state for the session project."
+            "If the error persists, stop leftover FlexTools MCP runner and "
+            "parse-worker processes for this project (from this or another "
+            "session), then restart the MCP server. Use flextools_health with "
+            "verbose=True to see LCM mutex state for the session project."
         )
         return {
             "error_code": "abandoned_project_mutex",

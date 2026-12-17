@@ -104,6 +104,7 @@ def try_auto_fix_casting(
                 seen_imports.add(imp)
                 imports_needed.append(imp)
 
+    prepended_import_lines = 0
     if imports_needed:
         existing = _collect_all_imported_names(patched) or set()
         new_imports = []
@@ -115,8 +116,13 @@ def try_auto_fix_casting(
                 new_imports.append(imp_stmt)
         if new_imports:
             patched = "\n".join(new_imports) + "\n" + patched
+            prepended_import_lines = len(new_imports)
 
-    return {"patched_code": patched, "fixes": fix_records}
+    return {
+        "patched_code": patched,
+        "fixes": fix_records,
+        "prepended_import_lines": prepended_import_lines,
+    }
 
 
 def typo_fix_introduces_unprotected_write(patched_code: str, api_idx: Any) -> bool:
@@ -209,11 +215,20 @@ def try_auto_fix_typos(
     return {"patched_code": patched, "fixes": fix_records}
 
 
-def build_auto_fix_note(fix_records: List[Dict[str, Any]], source_hint: str = "<submitted code>") -> str:
+def build_auto_fix_note(
+    fix_records: List[Dict[str, Any]],
+    source_hint: str = "<submitted code>",
+    *,
+    prepended_import_lines: int = 0,
+) -> str:
     """Build an actionable note referencing each fix by kind and line number.
 
     IMPORTANT: Always warn the user to update their SOURCE FILE -- only the
     executed copy was patched in memory.
+
+    When casting auto-fix prepends import lines, line numbers in this note still
+    refer to the submitted source; the in-memory executed copy has extra lines
+    at the top (before any module docstring).
     """
     lines_out = [
         f"[AUTO-FIX] {len(fix_records)} safe rewrite(s) were applied to the "
@@ -245,6 +260,17 @@ def build_auto_fix_note(fix_records: List[Dict[str, Any]], source_hint: str = "<
         f"  Source: {source_hint}",
         "  Update your source file at the line numbers listed above or you will",
         "  see this auto-fix note every time you run this code.",
+    ])
+    if prepended_import_lines:
+        n = prepended_import_lines
+        line_word = "line" if n == 1 else "lines"
+        lines_out.extend([
+            f"  Note: {n} import {line_word} were prepended to the executed copy only.",
+            "  Line numbers above match your submitted source, not the in-memory script.",
+            "  Add the same import(s) near the top of your source file (typically above",
+            "  your code, before any module docstring if you use one).",
+        ])
+    lines_out.extend([
         "  Auto-fix applies to read-only runs only: a write_enabled=True run is rejected",
         "  until the source is edited.",
     ])

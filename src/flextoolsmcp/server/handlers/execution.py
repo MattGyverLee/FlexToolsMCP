@@ -2259,12 +2259,20 @@ def _build_preflight_request(
 _host_factory: Callable[[], HostProbe] = LiveHost
 
 
-def _preflight_env(api_idx: Any) -> PreflightEnv:
+def _preflight_env(
+    api_idx: Any, *, session_state_obj: Any | None = None,
+) -> PreflightEnv:
     """The environment of one preflight call: the session as a read-only view
-    and the host from `_host_factory` (live unless a test injected a fake)."""
+    and the host from `_host_factory` (live unless a test injected a fake).
+
+    ``session_state_obj`` defaults to the module ``session_state``; validate_only
+    and its test harness pass an explicit object so the caller controls which
+    session is wrapped.
+    """
+    state = session_state if session_state_obj is None else session_state_obj
     return PreflightEnv(
         api_index=api_idx,
-        session=ReadOnlySession(session_state),
+        session=ReadOnlySession(state),
         host=_host_factory(),
     )
 
@@ -2361,11 +2369,7 @@ def _run_validate_only_preflight(
     as a read-only view and the host comes from `_host_factory`. Returns the
     PreflightReport (checks, writeability and the cert the exclusive-access
     report reuses)."""
-    env = PreflightEnv(
-        api_index=api_idx,
-        session=ReadOnlySession(session_state_obj),
-        host=_host_factory(),
-    )
+    env = _preflight_env(api_idx, session_state_obj=session_state_obj)
     return preflight(request, env)
 
 

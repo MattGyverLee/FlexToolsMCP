@@ -25,9 +25,11 @@ Scope / simplifications (documented, not hidden):
   a read-only run is only rejected when the entity cannot be auto-resolved
   against the fake index (and the fake session records no prior auto-grant).
   Write runs still require discovery.
-- Auto-fix (issue #46) is NOT simulated. `expect.auto_fixes` is currently
-  only sanity-checked to be 0; entries exercising auto-fix should be
-  `skip: true` until this runner grows that capability.
+- Auto-fix (issue #46) is NOT simulated, including read-only runs that would
+  receive casting or typo patches in production. Corpus entries that depend
+  on auto-fix (write or read-only) must be `skip: true` with a reason until
+  this runner grows that capability; `expect.auto_fixes` is sanity-checked
+  to stay 0.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from flextoolsmcp.server.preflight import (
     StaticHost,
     preflight,
 )
+from flextoolsmcp.server.preflight.ports import ReadOnlySession
 
 
 # ---------------------------------------------------------------------------
@@ -238,10 +241,12 @@ def run_preflight_chain(entry: Dict[str, Any]) -> PreflightResult:
         return PreflightResult("preflight_reject", "project_name_required", "project_name_required")
 
     session_cfg = entry.get("session") or {}
-    session = _FakeSession(
-        validated_apis=set(session_cfg.get("validated_apis") or []),
-        discovered_apis=set(session_cfg.get("discovered_apis") or []),
-        auto_discovered_apis=set(session_cfg.get("auto_discovered_apis") or []),
+    session = ReadOnlySession(
+        _FakeSession(
+            validated_apis=set(session_cfg.get("validated_apis") or []),
+            discovered_apis=set(session_cfg.get("discovered_apis") or []),
+            auto_discovered_apis=set(session_cfg.get("auto_discovered_apis") or []),
+        )
     )
     request = PreflightRequest(
         code=entry.get("code") or "",
@@ -258,7 +263,10 @@ def run_preflight_chain(entry: Dict[str, Any]) -> PreflightResult:
         # it from the gate's own rejection instead of a hand-kept map.
         code = report.render_first_reject("eval-op", {}).error_code
         return PreflightResult(
-            "preflight_reject", code, code, str(first.check().get("issues", "")),
+            "preflight_reject",
+            code,
+            first.gate,
+            str(first.check().get("issues", "")),
         )
 
     # Non-blocking advisories, read off the passing outcomes.

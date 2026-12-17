@@ -897,6 +897,26 @@ def test_a_failed_holder_write_after_queued_still_says_released(monkeypatch):
     assert _turn_states(sink) == ["queued", "released"]
 
 
+def test_project_busy_from_the_worker_omits_queue_timeout_seconds():
+    """Parse tools have no queue_timeout_seconds; do not suggest raising it."""
+    project = _name("busyhint")
+    sink = _Sink()
+    turn = WorkerTurn(project, emit=sink, control_wait_limit=0.01)
+    worker = ParseWorker(project, backend=_StubBackend(start_closed=True), idle_timeout=600,
+                         emit=sink, turn=turn)
+    _, release = _holder_thread(project)
+    try:
+        worker.handle_message({"type": "control", "request_id": "c1", "run_id": "r1",
+                               "control": "ping"})
+        worker.handle_message({"type": "shutdown"})
+        worker.run()
+        detail = sink.answers()["c1"]["detail"]
+        joined = " ".join(detail.get("next_steps") or [])
+        assert "queue_timeout_seconds" not in joined.lower()
+    finally:
+        release()
+
+
 def test_a_request_answered_during_the_wait_is_not_answered_again_when_the_open_fails():
     """B-P2b: exactly one answer each."""
     project = _name("once")

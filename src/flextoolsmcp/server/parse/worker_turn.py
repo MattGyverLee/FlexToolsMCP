@@ -453,6 +453,7 @@ class WorkerTurn:
             ahead=int(last.get("ahead") or 0), holder=last.get("holder"),
             max_wait_seconds=limit, mutex=last.get("mutex"), mutex_state=last.get("state"),
             blockers=last.get("blockers"), project=self.project_name,
+            show_queue_timeout_hint=False,
         )
         try:
             self._emit({

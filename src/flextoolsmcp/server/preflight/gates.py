@@ -643,9 +643,12 @@ def _gate_hvo_literal_write_risk(ctx: _Ctx) -> List[GateOutcome]:
 # --- casting ----------------------------------------------------------------------------
 
 def _casting_reject(check: Dict[str, Any]) -> Callable[[str, Any], Rejection]:
-    issues = check["casting_issues"]
+    shared_issues = check["casting_issues"]
 
     def reject(op_id: str, session_summary: Any) -> Rejection:
+        # Reject payloads enrich each issue; copy so GateOutcome.check() and
+        # outcome.data stay independent of render() order (#497 / cycle-22 P2-3).
+        issues = [dict(ci) for ci in shared_issues]
         # Issue #21: each issue carries an inline rewrite + imports_needed so
         # the LLM doesn't need to call flextools_resolve_property to recover.
         # Issue #22: retarget the hint at the inlined rewrite, not the tool.

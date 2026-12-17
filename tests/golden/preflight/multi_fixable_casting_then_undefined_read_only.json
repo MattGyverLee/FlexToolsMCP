@@ -8,6 +8,7 @@
   ],
   "guidance": "All variables must be either: (1) imported from a module, (2) defined in your code, or (3) provided by FlexTools (project, report, modifyAllowed). Do not use internal MCP variable names.",
   "op_id": "op-000000000-001",
+  "auto_fix_note": "[AUTO-FIX] 1 safe rewrite(s) were applied to the in-memory copy of your code before execution:\n\n  Line 1 [CASTING]: 'result = entry.HeadWord' -> 'ILexEntry(entry).HeadWord' (cast to ILexEntry)\n\n[ACTION REQUIRED] The fixes were applied only to the executed copy.\n  Source: <submitted code>\n  Update your source file at the line numbers listed above or you will\n  see this auto-fix note every time you run this code.\n  Note: 1 import line were prepended to the executed copy only.\n  Line numbers above match your submitted source, not the in-memory script.\n  Add the same import(s) near the top of your source file (typically above\n  your code, before any module docstring if you use one).\n  Auto-fix applies to read-only runs only: a write_enabled=True run is rejected\n  until the source is edited.",
   "error": {
     "code": "undefined_variables",
     "message": "Undefined variables detected: SomeInternalOperations. Make sure all classes and modules are imported (e.g., 'from flexicon import ...'). Do not use internal MCP variables like API_MODE_IMPORTS.",
@@ -15,6 +16,7 @@
       "SomeInternalOperations"
     ],
     "guidance": "All variables must be either: (1) imported from a module, (2) defined in your code, or (3) provided by FlexTools (project, report, modifyAllowed). Do not use internal MCP variable names.",
-    "op_id": "op-000000000-001"
+    "op_id": "op-000000000-001",
+    "auto_fix_note": "[AUTO-FIX] 1 safe rewrite(s) were applied to the in-memory copy of your code before execution:\n\n  Line 1 [CASTING]: 'result = entry.HeadWord' -> 'ILexEntry(entry).HeadWord' (cast to ILexEntry)\n\n[ACTION REQUIRED] The fixes were applied only to the executed copy.\n  Source: <submitted code>\n  Update your source file at the line numbers listed above or you will\n  see this auto-fix note every time you run this code.\n  Note: 1 import line were prepended to the executed copy only.\n  Line numbers above match your submitted source, not the in-memory script.\n  Add the same import(s) near the top of your source file (typically above\n  your code, before any module docstring if you use one).\n  Auto-fix applies to read-only runs only: a write_enabled=True run is rejected\n  until the source is edited."
   }
 }

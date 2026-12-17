@@ -336,13 +336,15 @@ class TestRecheckFromTheFirstGate:
         assert rejection.extras["auto_fix_note"] == report.auto_fix_note
         assert "[AUTO-FIX]" in rejection.extras["auto_fix_note"]
 
-    def test_a_later_gate_rejection_does_not_carry_the_note(self, monkeypatch):
+    def test_a_later_gate_rejection_carries_the_auto_fix_note(self, monkeypatch):
         self._patching_casting_fix(monkeypatch, "SomeInternalOperations(project)" + _NL)
         _request, report, _session = _run(FIXABLE_CASTING)
         assert report.first_reject.gate == "undefined_variables"
-        assert "auto_fix_note" not in report.render_first_reject("op-1", {}).extras
+        rejection = report.render_first_reject("op-1", {})
+        assert rejection.extras["auto_fix_note"] == report.auto_fix_note
+        assert "[AUTO-FIX]" in rejection.extras["auto_fix_note"]
 
-    def test_a_same_gate_rejection_does_not_carry_the_note(self):
+    def test_a_same_gate_rejection_carries_the_auto_fix_note(self):
         # D1: the cast the fix inserts is rejected at casting itself.
         class _D1Index(PinIndex):
             liblcm = {"entities": {
@@ -355,7 +357,8 @@ class TestRecheckFromTheFirstGate:
         rejection = report.render_first_reject("op-1", {})
         assert [i["kind"] for i in rejection.extras["casting_issues"]] == [
             "interface_attribute_typo"]
-        assert "auto_fix_note" not in rejection.extras
+        assert rejection.extras["auto_fix_note"] == report.auto_fix_note
+        assert "[AUTO-FIX]" in rejection.extras["auto_fix_note"]
 
     def test_no_fix_no_note(self):
         _request, report, _session = _run(
@@ -408,7 +411,8 @@ def test_handler_earlier_gate_rejection_carries_the_auto_fix_note(monkeypatch, t
     assert data["op_id"]
 
 
-def test_handler_a_later_gate_rejection_has_no_note(monkeypatch, tmp_path):
+def test_handler_a_later_gate_rejection_carries_the_auto_fix_note(monkeypatch, tmp_path):
+    from flextoolsmcp.server.response_models import RejectionEnvelope
     from preflight_pin_support import install_env, parse, run_module
 
     install_env(monkeypatch, tmp_path)
@@ -417,5 +421,7 @@ def test_handler_a_later_gate_rejection_has_no_note(monkeypatch, tmp_path):
         write_enabled=False, skip_api_check=True, index=PinIndex(),
         extra={"auto_fix": True}))
     assert data["error_code"] == "undefined_variables"
-    assert "auto_fix_note" not in data
+    assert "[AUTO-FIX]" in data["auto_fix_note"]
+    assert data["error"]["auto_fix_note"] == data["auto_fix_note"]
+    RejectionEnvelope(**data)
 

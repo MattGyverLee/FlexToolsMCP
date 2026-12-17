@@ -229,18 +229,15 @@ class PreflightReport:
 
     def render_first_reject(self, op_id: str, session_summary: Any) -> Rejection:
         """run_module's rendering of the first rejection, with its op id and
-        the session summary. A rejection at a gate EARLIER than an accepted
-        auto-fix's gate carries the auto-fix note, so the caller learns the
-        patched code is what was rejected."""
+        the session summary. When auto-fix ran, every rejection carries
+        ``auto_fix_note`` so the caller knows the patched copy was evaluated
+        (including same-gate and later-gate rejects, e.g. D1 casting)."""
         first = self.first_reject
         if first is None:
             raise ValueError("preflight passed: nothing to render")
         rejection = first.render(op_id, session_summary)
         if self.auto_fix_note:
-            names = [o.gate for o in self.outcomes]
-            reject_index = names.index(first.gate)
-            if any(reject_index < names.index(g) for g in self._fix_trigger_gates if g in names):
-                rejection.extras["auto_fix_note"] = self.auto_fix_note
+            rejection.extras["auto_fix_note"] = self.auto_fix_note
         return rejection
 
     def checks(self) -> List[Dict[str, Any]]:

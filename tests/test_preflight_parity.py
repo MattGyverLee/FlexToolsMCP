@@ -563,9 +563,9 @@ def test_post_fix_recheck_is_the_full_decision__d1_updated_by_488(env):
     at casting, on the typo the cast exposed. That is the intended, stricter
     outcome: a module that ran before may now be rejected.
 
-    The rejection is at the SAME gate as the fix (casting), not an earlier one,
-    so it does not carry the auto-fix note (only an earlier-gate rejection does;
-    see tests/test_preflight_module.py)."""
+    The rejection is at the SAME gate as the fix (casting); since #497 it
+    still carries the auto-fix note, so the user learns the run evaluated
+    patched code."""
     import ast
     index = _D1Index()
     row = _multi(FIXABLE_CASTING, index=index, skip_api_check=True)
@@ -573,7 +573,7 @@ def test_post_fix_recheck_is_the_full_decision__d1_updated_by_488(env):
     assert real["status"] == "error", real
     assert real["error_code"] == "casting_issues_detected", real
     assert [i["kind"] for i in real["casting_issues"]] == ["interface_attribute_typo"]
-    assert "auto_fix_note" not in real and "auto_fixes_applied" not in real
+    assert "auto_fix_note" in real
     # Prove the fixture: the patched code passes the narrow recheck but the
     # full decision finds the typo the cast exposed.
     patched = "from SIL.LCModel import ILexEntry" + _NL + "result = ILexEntry(entry).HeadWord" + _NL

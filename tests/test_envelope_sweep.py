@@ -676,6 +676,20 @@ def _sandbox_globals(srv):
     return srv.get_tool_handler("flextools_parse_sandbox")[0].__globals__
 
 
+# Independent expected value for sandbox_checks._sandbox_resolve_project's
+# project_not_found re-emit (#483 cycle-11 QC P2: do not only equate top-level
+# and nested next_step with each other).
+_PROJECT_NOT_FOUND_NEXT_STEP = [
+    {
+        "action": "List the projects this machine has, then retry with an exact name.",
+        "tool": "flextools_list_projects",
+        "args": None,
+        "rationale": "The project named could not be resolved to one project.",
+        "est_cost": "instant",
+    }
+]
+
+
 def test_reemit_site_ensure_next_step_keeps_envelope_and_extras(srv, isolated_home, monkeypatch):
     """sandbox_checks._ensure_next_step: a project
     refusal WITHOUT next_step (as the shared _resolve_project emits it) is
@@ -717,11 +731,14 @@ def test_reemit_site_ensure_next_step_keeps_envelope_and_extras(srv, isolated_ho
     before_text, site_output = calls[0]
     assert "next_step" not in json.loads(before_text)
     assert json.loads(site_output) == json.loads(result[0].text)
-    # next_step is the added extra: it must be the same, non-empty, at the top
-    # level and in after["error"] (checked by _assert_reemit's extras loop).
-    added = json.loads(result[0].text)["next_step"]
-    assert isinstance(added, list) and added
-    after = _assert_reemit(before_text, result[0].text, dict(refusal_fields, next_step=added))
+    # next_step is the added extra: pin the rung list independently (#483).
+    after_json = json.loads(result[0].text)
+    added = after_json["next_step"]
+    assert added == _PROJECT_NOT_FOUND_NEXT_STEP
+    assert after_json["error"]["next_step"] == _PROJECT_NOT_FOUND_NEXT_STEP
+    after = _assert_reemit(
+        before_text, result[0].text, dict(refusal_fields, next_step=added)
+    )
     assert after["error_code"] == "project_not_found"
 
 

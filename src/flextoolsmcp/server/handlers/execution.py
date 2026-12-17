@@ -17,7 +17,6 @@ import contextlib
 import contextvars
 import json
 import sys
-import subprocess
 import tempfile
 import os
 import ast

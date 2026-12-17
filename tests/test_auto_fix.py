@@ -35,9 +35,18 @@ from flextoolsmcp.server.preflight.autofix import (
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _make_casting_issue(line, prop, rewrite, cast_interface, severity="error", imports_needed=None, found_at=None):
+def _make_casting_issue(
+    line,
+    prop,
+    rewrite,
+    cast_interface,
+    severity="error",
+    imports_needed=None,
+    found_at=None,
+    col_offset=None,
+):
     """Build a minimal casting issue dict."""
-    return {
+    issue = {
         "line": line,
         "property": prop,
         "found_at": found_at or prop,
@@ -46,20 +55,25 @@ def _make_casting_issue(line, prop, rewrite, cast_interface, severity="error", i
         "severity": severity,
         "imports_needed": imports_needed or [],
     }
+    if col_offset is not None:
+        issue["col_offset"] = col_offset
+    return issue
 
 
-def _make_typo_issue(lineno, typo_attr, did_you_mean, match_ratio, col_offset=0, kind="accessor"):
+def _make_typo_issue(lineno, typo_attr, did_you_mean, match_ratio, col_offset=None, kind="accessor"):
     """Build a minimal typo issue dict."""
-    return {
+    issue = {
         "kind": kind,
         "lineno": lineno,
-        "col_offset": col_offset,
         "typo_attr": typo_attr,
         "did_you_mean": did_you_mean,
         "match_ratio": match_ratio,
         "expr": f"project.{typo_attr}",
         "suggestion": f"Did you mean project.{did_you_mean[0] if did_you_mean else '?'}?",
     }
+    if col_offset is not None:
+        issue["col_offset"] = col_offset
+    return issue
 
 
 # ---------------------------------------------------------------------------
@@ -295,6 +309,46 @@ class TestReParseFailureFallback:
             "_validate_patched_code must return False for syntactically invalid code; "
             "if it returned True a bad patch would be shipped to the user."
         )
+
+    def test_casting_uses_col_offset_not_first_match(self):
+        """Issue #497 P2-2: replace the occurrence at the flagged column."""
+        code = "a = entry.HeadWord; b = sense.HeadWord\n"
+        # Second `sense.HeadWord` starts at column 24
+        issues = [
+            _make_casting_issue(
+                1,
+                "HeadWord",
+                "ILexSense(sense).HeadWord",
+                "ILexSense",
+                found_at="sense.HeadWord",
+                col_offset=24,
+            ),
+        ]
+        result = _try_auto_fix_casting(code, issues, None, None)
+        assert result is not None
+        patched = result["patched_code"]
+        assert "entry.HeadWord" in patched
+        assert "ILexSense(sense).HeadWord" in patched
+        assert patched.count("HeadWord") == 2
+
+    def test_typo_uses_col_offset_on_duplicate_attr(self):
+        code = "x = project.LexEntries; y = project.LexEntries\n"
+        # Second `LexEntries` attribute starts at column 36
+        issues = [
+            _make_typo_issue(1, "LexEntries", ["LexEntry"], 0.92, col_offset=36),
+        ]
+        result = _try_auto_fix_typos(code, issues)
+        assert result is not None
+        assert "project.LexEntries" in result["patched_code"]
+        assert "project.LexEntry" in result["patched_code"]
+
+    def test_typo_same_line_same_column_collision_rejected(self):
+        code = "x = project.LexEntries\n"
+        issues = [
+            _make_typo_issue(1, "LexEntries", ["LexEntry"], 0.92, col_offset=10),
+            _make_typo_issue(1, "LexEntries", ["LexEntry"], 0.93, col_offset=10),
+        ]
+        assert _try_auto_fix_typos(code, issues) is None
 
     def test_same_line_same_found_at_collision_rejected(self):
         """FIX 2: two issues sharing (line, found_at) must cause _try_auto_fix_casting

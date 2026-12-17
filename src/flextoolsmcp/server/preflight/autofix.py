@@ -21,6 +21,37 @@ from . import helpers
 AUTO_FIX_CAP = 5  # Maximum auto-fixes per run before falling back to rejection
 
 
+def _replace_once_in_line(
+    line: str,
+    needle: str,
+    replacement: str,
+    col_offset: Optional[int] = None,
+) -> Optional[str]:
+    """Replace one occurrence of *needle* in *line*.
+
+    When *col_offset* is set (0-based, as in AST), replace the occurrence that
+    starts at that column, or the one whose span contains *col_offset*. Without
+    a column, replace the first occurrence (legacy path for line-scoped
+    *found_at* strings from regex casting detection).
+    """
+    if not needle:
+        return None
+    if col_offset is not None:
+        if col_offset >= 0 and line[col_offset : col_offset + len(needle)] == needle:
+            return line[:col_offset] + replacement + line[col_offset + len(needle) :]
+        # AST col_offset points at the start of the enclosing expression
+        # (e.g. the receiver of ``obj.TypoAttr``), not at the needle itself,
+        # so take the first occurrence at or after that column.
+        idx = line.find(needle, col_offset)
+        if idx < 0:
+            return None
+        return line[:idx] + replacement + line[idx + len(needle) :]
+    idx = line.find(needle)
+    if idx < 0:
+        return None
+    return line[:idx] + replacement + line[idx + len(needle) :]
+
+
 def try_auto_fix_casting(
     code: str,
     issues: List[Dict[str, Any]],
@@ -81,9 +112,14 @@ def try_auto_fix_casting(
         rewrite = issue["rewrite"]
         if not found_at or found_at not in orig_line:
             return None  # Can't locate the expression -> bail
-        new_line = orig_line.replace(found_at, rewrite, 1)
-        if new_line == orig_line:
-            return None  # Replace was a no-op -> bail
+        new_line = _replace_once_in_line(
+            orig_line,
+            found_at,
+            rewrite,
+            issue.get("col_offset"),
+        )
+        if not new_line or new_line == orig_line:
+            return None  # Replace was a no-op or mismatch -> bail
         lines[line_idx] = new_line
         fix_records.append({
             "kind": "casting",
@@ -183,6 +219,13 @@ def try_auto_fix_typos(
     lines = code.splitlines(keepends=True)
     fix_records = []
 
+    _seen_typo_sites: set = set()
+    for issue in fixable_sorted:
+        site_key = (issue["lineno"], issue.get("col_offset"), issue["typo_attr"])
+        if site_key in _seen_typo_sites:
+            return None
+        _seen_typo_sites.add(site_key)
+
     for issue in fixable_sorted:
         line_idx = issue["lineno"] - 1
         if line_idx < 0 or line_idx >= len(lines):
@@ -192,8 +235,13 @@ def try_auto_fix_typos(
         correction = issue["did_you_mean"][0]
         if typo not in orig_line:
             return None
-        new_line = orig_line.replace(typo, correction, 1)
-        if new_line == orig_line:
+        new_line = _replace_once_in_line(
+            orig_line,
+            typo,
+            correction,
+            issue.get("col_offset"),
+        )
+        if not new_line or new_line == orig_line:
             return None
         lines[line_idx] = new_line
         fix_records.append({
@@ -286,12 +334,13 @@ def validate_patched_code(
     api_idx: Any,
     casting_index: Any,
 ) -> bool:
-    """Re-parse and re-run the full preflight chain on patched code.
+    """Re-parse and re-run casting + invalid-chain checks on patched code.
 
     Returns True only if the patched code:
     1. Parses cleanly (no SyntaxError).
-    2. Passes detect_casting_needs with zero NEW casting issues.
-    3. Passes detect_invalid_project_chains with no new typo issues.
+    2. Passes ``detect_casting_needs`` (via ``detect_casting_needs_compat``)
+       with zero casting issues.
+    3. Passes ``detect_invalid_project_chains`` with no invalid chain issues.
 
     Any failure returns False (caller falls back to original rejection payload).
     """

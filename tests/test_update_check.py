@@ -8,6 +8,7 @@ No network is performed -- the PyPI fetch is always injected.
 """
 
 import json
+import os
 
 import pytest
 
@@ -195,6 +196,22 @@ def test_opt_out_prevents_background_thread(monkeypatch):
                         lambda *a, **k: started.append(1))
     uc.ensure_background_refresh()
     assert started == []
+
+
+def test_pytest_configure_overrides_shell_opt_in(monkeypatch):
+    """#483: pytest must not inherit FLEXTOOLSMCP_NO_UPDATE_CHECK=0 from the shell."""
+    monkeypatch.setenv(uc._ENV_OPT_OUT, "0")
+    assert uc.opted_out() is False
+
+    import conftest
+
+    class _Cfg:
+        def addinivalue_line(self, *_args, **_kw):
+            pass
+
+    conftest.pytest_configure(_Cfg())
+    assert os.environ[uc._ENV_OPT_OUT] == "1"
+    assert uc.opted_out() is True
 
 
 # --------------------------------------------------------------------------

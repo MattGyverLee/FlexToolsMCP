@@ -366,3 +366,4 @@ def test_scan_script_embeds_helpers_and_parses():
     ast.parse(script)
     assert "clear_stale_ws_mutex()" in script
     assert "retry_dispose_after_abandoned_mutex(project)" in script
+    assert "def _ro_emit_result" in script

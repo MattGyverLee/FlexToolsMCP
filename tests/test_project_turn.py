@@ -589,17 +589,19 @@ def _mutex_busy(monkeypatch, project="X", mutex="X_Mutex", live=None):
                           mutex_state="busy", project=project)
 
 
-def test_a_project_mutex_held_by_fieldworks_says_so(monkeypatch):
+def test_a_project_mutex_does_not_blame_fieldworks_from_the_lock_file(monkeypatch):
+    """The lock file names who holds .fwdata; a busy ``*_Mutex`` is a different object."""
     exc = _mutex_busy(monkeypatch, live={"name": "FieldWorks", "pid": 1, "fieldworks": True})
-    assert exc.message.startswith("Project 'X' is open in FieldWorks. Close it there, or work on a copy.")
+    assert "open in FieldWorks" not in exc.message
+    assert "another program, such as FieldWorks or FLExTools" in exc.message
     _no_jargon(_all_text(exc))
     assert exc.detail["mutex"] == "X_Mutex"  # the technical name stays in the detail
 
 
-def test_a_project_mutex_held_by_another_named_program_names_it(monkeypatch):
+def test_a_project_mutex_with_a_named_lock_holder_still_uses_the_unnamed_story(monkeypatch):
     exc = _mutex_busy(monkeypatch, live={"name": "python", "pid": 77, "fieldworks": False})
-    assert "in use by python (process 77)" in exc.message
-    assert "wait" in exc.message.lower() or "wait" in exc.detail["next_steps"][0].lower()
+    assert "in use by python (process 77)" not in exc.message
+    assert "another program, such as FieldWorks or FLExTools" in exc.message
     _no_jargon(_all_text(exc))
 
 

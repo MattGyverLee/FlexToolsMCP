@@ -123,6 +123,20 @@ class TestUpdateRule:
         assert request.code == FIXABLE_CASTING
         assert report.code != FIXABLE_CASTING
 
+    def test_casting_reject_does_not_mutate_shared_issue_dicts(self):
+        """render() enriches casting issues; shared gate data must stay stable."""
+        _request, report, _session = _run(FIXABLE_CASTING, write_enabled=True)
+        assert report.first_reject.gate == "casting"
+        outcome = report.outcome("casting")
+        assert "correct_cast_expression" not in outcome.data["casting_issues"][0]
+        check_before = outcome.check()
+        assert "correct_cast_expression" not in check_before["issues"][0]
+        rejection = outcome.render("op-1", {})
+        assert "correct_cast_expression" in rejection.extras["casting_issues"][0]
+        assert "correct_cast_expression" not in outcome.data["casting_issues"][0]
+        check_after = outcome.check()
+        assert "correct_cast_expression" not in check_after["issues"][0]
+
 
 # ---------------------------------------------------------------------------
 # The auto-fix loop: switches

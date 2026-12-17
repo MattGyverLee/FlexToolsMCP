@@ -30,6 +30,24 @@ class TestIssue499AbandonedProjectMutexOpenDiag(unittest.TestCase):
         self.assertIn("restart", diag["hint"].lower())
         self.assertIn("flextools_health", diag["hint"])
 
+    def test_startup_internal_in_stack_without_abandoned_is_not_mutex_diag(self):
+        """Issue #513: StartupInternal alone must not imply abandoned mutex."""
+        from server.handlers.execution import _diagnose_project_open_error
+
+        exec_result = {
+            "error": (
+                "Failed to open project 'Sena 3': LcmFileLockedException: "
+                "This project is in use by another program.\\n"
+                "   at SIL.LCModel.Infrastructure.Impl.SharedXMLBackendProvider"
+                ".StartupInternal"
+            ),
+        }
+        diag = _diagnose_project_open_error(exec_result, "Sena 3")
+        self.assertIsNotNone(diag)
+        assert diag is not None
+        self.assertEqual(diag["error_code"], "project_locked")
+        self.assertNotEqual(diag.get("error_code"), "abandoned_project_mutex")
+
 
 class TestIssue499LcmMutexHealthSnapshot(unittest.TestCase):
     def test_snapshot_reports_mutex_states_without_clearing(self):

@@ -4,9 +4,13 @@
 
 import ast
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
 
 from .ports import HostProbe, SessionView
+
+# Logger method name + line run_module emits from `PreflightReport.fix_log`.
+FixLogLevel = Literal["debug", "error", "info", "warning"]
+FixLogEntry = Tuple[FixLogLevel, str]
 
 # Session update kinds (applied only by session_updates.apply_session_updates).
 OP_SIGNAL_SUCCESS = "op_signal_success"
@@ -138,6 +142,13 @@ class GateOutcome:
         return f"GateOutcome({self.gate!r}, passed={self.passed})"
 
 
+def first_reject_outcome(
+    outcomes: Sequence[GateOutcome],
+) -> Optional[GateOutcome]:
+    """First gate outcome that rejected, in production order."""
+    return next((o for o in outcomes if not o.passed), None)
+
+
 class PreflightReport:
     """Outcomes of every gate that ran, in run_module's production order.
 
@@ -161,7 +172,7 @@ class PreflightReport:
         cert: Optional[Dict[str, Any]] = None,
         auto_fixes: Optional[List[Dict[str, Any]]] = None,
         auto_fix_note: Optional[str] = None,
-        fix_log: Tuple[str, ...] = (),
+        fix_log: Tuple[FixLogEntry, ...] = (),
         fix_trigger_gates: Tuple[str, ...] = (),
         fix_signals: int = 0,
         would_fix_notes: Optional[Dict[str, str]] = None,
@@ -193,7 +204,7 @@ class PreflightReport:
 
     @property
     def first_reject(self) -> Optional[GateOutcome]:
-        return next((o for o in self.outcomes if not o.passed), None)
+        return first_reject_outcome(self.outcomes)
 
     @property
     def reached(self) -> Tuple[GateOutcome, ...]:

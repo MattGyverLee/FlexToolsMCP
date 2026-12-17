@@ -151,6 +151,11 @@ def _mutex_story(project: str, mutex: Optional[str]) -> Dict[str, Any]:
     """What to tell the user about a busy mutex: ``{"kind", "who"}`` (who for a named process)."""
     if mutex == pq.MACHINE_WS_MUTEX:
         return {"kind": "machine", "who": None}
+    # A project-scoped ``*_Mutex`` is not the same object as the .fwdata.lock
+    # holder. Naming FieldWorks from the lock file while our own worker holds the
+    # mutex misleads the user (cycle 6 QC, #513).
+    if mutex and mutex.endswith("_Mutex"):
+        return {"kind": "unnamed", "who": None}
     who = _live_lock_holder(project)
     if who is None:
         return {"kind": "unnamed", "who": None}
@@ -172,7 +177,8 @@ def _mutex_sentence(project: str, story: Dict[str, Any]) -> str:
 
 
 def _next_steps(reason: str, holder: Optional[Dict[str, Any]],
-                story: Optional[Dict[str, Any]] = None) -> List[str]:
+                story: Optional[Dict[str, Any]] = None,
+                *, show_queue_timeout_hint: bool = True) -> List[str]:
     if reason == pq.REASON_LCM_MUTEX:
         kind = (story or {}).get("kind", "unnamed")
         if kind == "machine":
@@ -189,7 +195,10 @@ def _next_steps(reason: str, holder: Optional[Dict[str, Any]],
             first = ("1. Close the project in FieldWorks or FLExTools, or wait for the other "
                      "program or AI session to finish, then try again. Nothing was run and "
                      "nothing was changed.")
-        return [first, "2. " + _PARSE_HINT, "3. " + _WAIT_LONGER]
+        steps = [first, "2. " + _PARSE_HINT]
+        if show_queue_timeout_hint:
+            steps.append("3. " + _WAIT_LONGER)
+        return steps
     if reason == "queue_error":
         return [
             "1. Nothing was run and nothing was changed. Try again.",
@@ -198,12 +207,14 @@ def _next_steps(reason: str, holder: Optional[Dict[str, Any]],
         ]
     what = _kind_words(holder)
     who = " ({})".format(what) if what else ""
-    return [
+    steps = [
         "1. Another request{} is using this project. Nothing was run and nothing was "
         "changed. Try again in a minute.".format(who),
         "2. " + _PARSE_HINT,
-        "3. " + _WAIT_LONGER,
     ]
+    if show_queue_timeout_hint:
+        steps.append("3. " + _WAIT_LONGER)
+    return steps
 
 
 class TurnReleasedError(RuntimeError):
@@ -225,7 +236,8 @@ class ProjectBusy(Exception):
                  mutex: Optional[str] = None, mutex_state: Optional[str] = None,
                  blockers: Optional[List[str]] = None,
                  warnings: Optional[List[str]] = None, project: str = "",
-                 error: Optional[str] = None):
+                 error: Optional[str] = None,
+                 show_queue_timeout_hint: bool = True):
         self.reason = reason
         story = _mutex_story(project, mutex) if reason == pq.REASON_LCM_MUTEX else None
         tail = " Waited {:.0f} s. Nothing was run and nothing was changed.".format(waited_seconds)
@@ -243,7 +255,8 @@ class ProjectBusy(Exception):
             self.message = (
                 "Project '{}' is being used by another request{}.{} Try again in a minute."
             ).format(project, " ({})".format(what) if what else "", tail)
-        steps = _next_steps(reason, holder, story)
+        steps = _next_steps(reason, holder, story,
+                            show_queue_timeout_hint=show_queue_timeout_hint)
         self.detail: Dict[str, Any] = {
             "error_code": "project_busy",
             "reason": reason,

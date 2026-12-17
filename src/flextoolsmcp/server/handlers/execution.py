@@ -1768,8 +1768,7 @@ _NO_UOW_MARKERS = (
     "not in the right state to register a change",
 )
 
-# (`_pf_helpers.RAW_UOW_PATH` below.) The supported raw-LCM path on
-# per-operation-uow builds. Not refused by the
+# The supported raw-LCM path on per-operation-uow builds. Not refused by the
 # nested_unit_of_work gate (validators.detect_nested_unit_of_work flags only
 # the raw helpers and Begin*Task calls): flexicon's _FLExUndoableOperation
 # opens an UndoableUnitOfWorkHelper when none is open and joins the enclosing

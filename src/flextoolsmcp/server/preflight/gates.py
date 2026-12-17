@@ -568,17 +568,20 @@ def _gate_raw_addcustomfield_write_risk(ctx: _Ctx) -> List[GateOutcome]:
         return Rejection(
             "raw_addcustomfield_write_risk",
             "Raw IFwMetaDataCacheManaged.AddCustomField bypasses flexicon's "
-            "schema guards. Fields created this way may never persist correctly "
-            "and can corrupt the project on the next FLEx UI open; the "
+            "schema guards. Custom-field definitions created this way can be "
+            "silently lost after the next restart with no error; the "
             "fieldWs=0 + IUndoStackManager.Save() pattern can hang until the "
             "run_module timeout (issue #70).",
             {
                 "findings": findings,
                 "next_steps": [
                     "1. Create the custom field in FLEx (Tools > Configure > "
-                    "Custom Fields) before running population scripts.",
-                    "2. Or use project.CustomFields.CreateField(...) when your "
-                    "runner transaction mode allows schema mutations.",
+                    "Custom Fields), then close FLEx or use exclusive access "
+                    "before running population scripts.",
+                    "2. Prefer project.CustomFields.CreateField(...) over raw "
+                    "LCM, but it currently raises FP_TransactionError while a "
+                    "unit of work is open; schema work still needs FLEx closed "
+                    "or exclusive access.",
                     "3. Do not call raw AddCustomField on IFwMetaDataCacheManaged "
                     "or usm.Save() to flush schema experiments.",
                     "4. Re-run flextools_run_module() with the supported path.",
@@ -604,8 +607,8 @@ def _gate_hvo_literal_write_risk(ctx: _Ctx) -> List[GateOutcome]:
             "An integer literal is being passed to an hvo-accepting "
             "parameter in a WRITE-enabled run. hvos are session-scoped "
             "handles -- liblcm renumbers them on every cache load, so a "
-            "literal copied from a prior call's output (or typed from "
-            "the FLEx UI) may now resolve to a different, real object. "
+            "literal copied from a prior call's output, a log, or another "
+            "script may now resolve to a different, real object. "
             "A write against it would silently target the wrong entry.",
             {
                 "findings": findings,

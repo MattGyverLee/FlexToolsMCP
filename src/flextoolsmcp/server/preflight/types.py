@@ -4,7 +4,11 @@
 
 import ast
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
+
+# Logger method name + line run_module emits from `PreflightReport.fix_log`.
+FixLogLevel = Literal["debug", "error", "info", "warning"]
+FixLogEntry = Tuple[FixLogLevel, str]
 
 from .ports import HostProbe, SessionView
 
@@ -161,7 +165,7 @@ class PreflightReport:
         cert: Optional[Dict[str, Any]] = None,
         auto_fixes: Optional[List[Dict[str, Any]]] = None,
         auto_fix_note: Optional[str] = None,
-        fix_log: Tuple[str, ...] = (),
+        fix_log: Tuple[FixLogEntry, ...] = (),
         fix_trigger_gates: Tuple[str, ...] = (),
         fix_signals: int = 0,
         would_fix_notes: Optional[Dict[str, str]] = None,

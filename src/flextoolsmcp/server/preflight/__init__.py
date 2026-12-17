@@ -42,6 +42,7 @@ from .ports import (
 )
 from .session_updates import apply_session_updates
 from .types import (
+    FixLogEntry,
     GateOutcome,
     PreflightEnv,
     PreflightReport,
@@ -77,7 +78,7 @@ def _first_reject(outcomes: List[GateOutcome]) -> Optional[GateOutcome]:
 
 
 def _try_casting_fix(
-    ctx: _Ctx, first: GateOutcome, log: List[Tuple[str, str]]
+    ctx: _Ctx, first: GateOutcome, log: List[FixLogEntry]
 ) -> Optional[Dict[str, Any]]:
     """One casting fix pass, accepted under today's rule: the patch must pass
     `validate_patched_code`. Returns the fix (patched code + records) or None."""
@@ -106,7 +107,7 @@ def _try_casting_fix(
 
 
 def _try_typo_fix(
-    ctx: _Ctx, outcomes: List[GateOutcome], log: List[Tuple[str, str]]
+    ctx: _Ctx, outcomes: List[GateOutcome], log: List[FixLogEntry]
 ) -> Optional[Dict[str, Any]]:
     """One typo fix pass: today's rule plus no newly introduced unprotected
     write. Works on the chain gate's raw (pre-deferral) issues."""
@@ -141,7 +142,7 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
     """
     ctx, outcomes = _evaluate(request, env)
     fixes: List[Dict[str, Any]] = []
-    log: List[Tuple[str, str]] = []
+    log: List[FixLogEntry] = []
     done: Set[str] = set()
     trigger_gates: List[str] = []
     would_fix: Dict[str, List[Dict[str, Any]]] = {}

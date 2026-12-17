@@ -30,7 +30,7 @@ import dataclasses
 import hashlib
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from . import autofix
+from . import autofix, helpers
 from .gates import GATE_ORDER, GATES, RM_WARNING_ORDER, _Ctx, writeability_payload
 from .ports import (
     HostProbe,
@@ -42,12 +42,14 @@ from .ports import (
 )
 from .session_updates import apply_session_updates
 from .types import (
+    FixLogEntry,
     GateOutcome,
     PreflightEnv,
     PreflightReport,
     PreflightRequest,
     Rejection,
     SessionUpdate,
+    first_reject_outcome,
 )
 
 #: Gates whose rejection makes the typo fix eligible: invalid_api_chain itself,
@@ -72,25 +74,22 @@ def _sha(code: str) -> str:
     return hashlib.sha256(code.encode("utf-8", errors="replace")).hexdigest()[:12]
 
 
-def _first_reject(outcomes: List[GateOutcome]) -> Optional[GateOutcome]:
-    return next((o for o in outcomes if not o.passed), None)
-
-
 def _try_casting_fix(
-    ctx: _Ctx, first: GateOutcome, log: List[Tuple[str, str]]
+    ctx: _Ctx, first: GateOutcome, log: List[FixLogEntry]
 ) -> Optional[Dict[str, Any]]:
     """One casting fix pass, accepted under today's rule: the patch must pass
     `validate_patched_code`. Returns the fix (patched code + records) or None."""
     issues = first.data["casting_issues"]
     api = ctx.api
-    casting_index = getattr(api, "casting_index", None) if api else None
+    casting_index = helpers.casting_index_from_api(api)
     # What run_module logged before attempting the fix; kept only when the fix
     # is accepted (a declined fix leaves the rejection to log these itself).
-    pre = [("info", f"Preflight casting: issues={len(issues)} (rejected)")]
-    for issue in issues[:10]:
-        pre.append(("debug",
-                    f"  casting: line={issue.get('line')} property={issue.get('property')} "
-                    f"pattern={issue.get('pattern', '')[:80]!r}"))
+    pre = list(
+        helpers.casting_log_notes(
+            issues,
+            summary=helpers.casting_summary_rejected(len(issues)),
+        )
+    )
     result = autofix.try_auto_fix_casting(ctx.code, issues, api, ctx.tree)
     if result is None:
         return None
@@ -106,7 +105,7 @@ def _try_casting_fix(
 
 
 def _try_typo_fix(
-    ctx: _Ctx, outcomes: List[GateOutcome], log: List[Tuple[str, str]]
+    ctx: _Ctx, outcomes: List[GateOutcome], log: List[FixLogEntry]
 ) -> Optional[Dict[str, Any]]:
     """One typo fix pass: today's rule plus no newly introduced unprotected
     write. Works on the chain gate's raw (pre-deferral) issues."""
@@ -118,7 +117,7 @@ def _try_typo_fix(
         return None
     patched = result["patched_code"]
     api = ctx.api
-    casting_index = getattr(api, "casting_index", None) if api else None
+    casting_index = helpers.casting_index_from_api(api)
     if (autofix.validate_patched_code(patched, api, casting_index)
             and not autofix.typo_fix_introduces_unprotected_write(patched, api)):
         log.append(("info",
@@ -141,7 +140,8 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
     """
     ctx, outcomes = _evaluate(request, env)
     fixes: List[Dict[str, Any]] = []
-    log: List[Tuple[str, str]] = []
+    log: List[FixLogEntry] = []
+    prepended_import_lines = 0
     done: Set[str] = set()
     trigger_gates: List[str] = []
     would_fix: Dict[str, List[Dict[str, Any]]] = {}
@@ -151,7 +151,7 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
     # there always describes the original code.
     if request.auto_fix and not request.write_enabled:
         while True:
-            first = _first_reject(outcomes)
+            first = first_reject_outcome(outcomes)
             if first is None:
                 break
             if first.gate == "casting" and "casting" not in done:
@@ -166,6 +166,7 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
             if result is None:
                 break  # declined: the reject stands
             fixes.extend(result["fixes"])
+            prepended_import_lines += int(result.get("prepended_import_lines") or 0)
             trigger_gates.append(trigger)
             would_fix.setdefault(trigger, []).extend(result["fixes"])
             # This re-run from gate 1 IS the write-gate guard for a fix: it
@@ -189,7 +190,9 @@ def preflight(request: PreflightRequest, env: PreflightEnv) -> PreflightReport:
         auto_fixes=fixes or None,
         auto_fix_note=(
             autofix.build_auto_fix_note(
-                fixes, guarded_mutations=guarded_mutations or None
+                fixes,
+                guarded_mutations=guarded_mutations or None,
+                prepended_import_lines=prepended_import_lines,
             )
             if fixes
             else None

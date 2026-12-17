@@ -287,11 +287,11 @@ def has_error_severity_casting_issue(issues: List[Dict[str, Any]]) -> bool:
 
     Shared predicate for the read-only warning-tier downgrade. A
     known-pattern hit (or a genuine attribute typo merged in by
-    handle_run_module) is 'error'; an index-derived lookup with no
-    corroborating known pattern is 'warning'. The casting gate (run_module
-    and validate_only, via the shared preflight module) calls this -- do not
-    reimplement the severity check at a call site, or the two will drift
-    apart again (issue #49 B-5).
+    ``compute_casting_decision``) is 'error'; an index-derived lookup with no
+    corroborating known pattern is 'warning'. Only ``compute_casting_decision``
+    sets ``has_error_severity`` on the casting check -- do not reimplement the
+    severity check at a gate or handler call site, or validate_only and
+    run_module will drift apart again (issue #49 B-5).
     """
     return any((i.get("severity") == "error") for i in issues)
 

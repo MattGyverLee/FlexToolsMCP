@@ -286,12 +286,13 @@ def validate_patched_code(
     api_idx: Any,
     casting_index: Any,
 ) -> bool:
-    """Re-parse and re-run casting + invalid_api_chain checks on patched code.
+    """Re-parse and re-run casting + invalid-chain checks on patched code.
 
     Returns True only if the patched code:
     1. Parses cleanly (no SyntaxError).
-    2. Passes detect_casting_needs with zero NEW casting issues.
-    3. Passes detect_invalid_project_chains with no new typo issues.
+    2. Passes ``detect_casting_needs`` (via ``detect_casting_needs_compat``)
+       with zero casting issues.
+    3. Passes ``detect_invalid_project_chains`` with no invalid chain issues.
 
     Any failure returns False (caller falls back to original rejection payload).
     """

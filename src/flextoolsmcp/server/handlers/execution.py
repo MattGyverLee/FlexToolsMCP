@@ -2300,7 +2300,11 @@ def _log_discovery_gate_notes(
                 "requiring this flag."
             )
         logger.warning(msg)
-    source_existing = args.get("source", "authored") == "existing"
+    # Same signal as the gates: provenance on PreflightRequest, not a second
+    # read of args["source"] (#497 standards P2-4).
+    source_existing = (
+        request.provenance_existing or request.provenance_assessment is not None
+    )
     if source_existing:
         if request.provenance_existing:
             logger.info(

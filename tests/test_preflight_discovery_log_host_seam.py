@@ -48,3 +48,31 @@ def test_host_not_stateless_still_logs_the_deferral(monkeypatch):
     skipped, records = _notes(monkeypatch, host_stateless=False)
     assert skipped is False
     assert any(_ZERO_DISCOVERY in r for r in records), records
+
+
+def test_existing_source_log_uses_request_provenance_not_args_source(monkeypatch):
+    """#497: discovery audit lines follow PreflightRequest, not args['source']."""
+    monkeypatch.delenv("FLEXTOOLS_STATELESS", raising=False)
+    records = []
+
+    class _Log:
+        def info(self, msg):
+            records.append(msg)
+
+        warning = info
+
+    monkeypatch.setattr(execution_mod, "get_operations_logger", lambda: _Log())
+    request = execution_mod.PreflightRequest(
+        code="x = 1",
+        write_enabled=False,
+        api_mode="flexicon",
+        provenance_existing=True,
+    )
+    execution_mod._log_discovery_gate_notes(
+        request,
+        {"source": "authored"},
+        SessionState(),
+        write_enabled=False,
+        stateless=False,
+    )
+    assert any("source='existing'" in r and "skipping api_discovery" in r for r in records), records

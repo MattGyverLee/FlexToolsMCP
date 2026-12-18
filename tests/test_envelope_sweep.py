@@ -204,16 +204,37 @@ ZERO_PARAM_TOOLS = frozenset({"flextools_list_categories"})
 # Fingerprint / tripwire helpers (pure; exercised by the self-tests)
 # --------------------------------------------------------------------------
 
-def fingerprint_dir(root: Path) -> dict:
-    """Map each file's posix relative path to its sha256 (content, not mtime)."""
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fingerprint_dir(root: Path, stats_cache: dict | None = None) -> dict:
+    """Map each file's posix relative path to its sha256 (content, not mtime).
+
+    When ``stats_cache`` is passed, it is updated in place as
+    ``rel_path -> (size, mtime_ns, digest)``. A later call with the same
+    cache skips hashing files whose size and mtime are unchanged (#483 P2).
+    """
     result = {}
     for path in sorted(Path(root).rglob("*")):
-        if path.is_file():
-            digest = hashlib.sha256()
-            with open(path, "rb") as fh:
-                for chunk in iter(lambda: fh.read(1 << 20), b""):
-                    digest.update(chunk)
-            result[path.relative_to(root).as_posix()] = digest.hexdigest()
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        st = path.stat()
+        meta = (st.st_size, st.st_mtime_ns)
+        if stats_cache is not None:
+            cached = stats_cache.get(rel)
+            if cached is not None and cached[:2] == meta:
+                result[rel] = cached[2]
+                continue
+        digest = _sha256_file(path)
+        result[rel] = digest
+        if stats_cache is not None:
+            stats_cache[rel] = (meta[0], meta[1], digest)
     return result
 
 
@@ -245,11 +266,16 @@ def assert_unchanged(before: dict, after: dict, label: str) -> None:
 @pytest.fixture(scope="session")
 def isolated_index(tmp_path_factory):
     """Session-scoped temp copy of the shipped index, plus the tripwire."""
-    before = fingerprint_dir(SHIPPED_INDEX)
+    shipped_stats: dict = {}
+    before = fingerprint_dir(SHIPPED_INDEX, stats_cache=shipped_stats)
     copy_dir = tmp_path_factory.mktemp("envelope_sweep") / "index"
     shutil.copytree(SHIPPED_INDEX, copy_dir)
     yield copy_dir
-    assert_unchanged(before, fingerprint_dir(SHIPPED_INDEX), "src/flextoolsmcp/index/")
+    assert_unchanged(
+        before,
+        fingerprint_dir(SHIPPED_INDEX, stats_cache=shipped_stats),
+        "src/flextoolsmcp/index/",
+    )
 
 
 def _kernel_modules() -> list:
@@ -344,6 +370,13 @@ def assert_error_envelope(parsed: dict, tool: str) -> None:
     nested = parsed.get("error")
     assert isinstance(nested, dict), (tool, "nested error object missing")
     assert nested.get("code") == parsed.get("error_code"), tool
+
+
+def assert_success_envelope(parsed: dict, tool: str) -> None:
+    assert parsed.get("_contract") == CONTRACT_VERSION, (tool, parsed.get("_contract"))
+    assert parsed.get("status") in ALLOWED_STATUS, (tool, "status", parsed.get("status"))
+    assert parsed.get("status") == "ok", (tool, parsed.get("status"), parsed.get("error_code"))
+    assert "error_code" not in parsed and "error" not in parsed, tool
 
 
 def call(srv, name, arguments):
@@ -443,6 +476,17 @@ def test_selftest_classification_detects_overlap_and_stale_names():
     ]
 
 
+def test_selftest_fingerprint_dir_reuses_unchanged_files(tmp_path):
+    root = tmp_path / "idx"
+    root.mkdir()
+    (root / "a.json").write_text("{}", encoding="utf-8")
+    cache: dict = {}
+    first = fingerprint_dir(root, stats_cache=cache)
+    second = fingerprint_dir(root, stats_cache=cache)
+    assert first == second
+    assert len(cache) == 1
+
+
 def test_selftest_tripwire_detects_change(tmp_path):
     root = tmp_path / "idx"
     (root / "sub").mkdir(parents=True)
@@ -529,9 +573,14 @@ def loaded_index(sweep_env, isolated_index):
     from flextoolsmcp.server import APIIndex
 
     assert get_index_dir() == isolated_index
-    before = fingerprint_dir(isolated_index)
+    index_stats: dict = {}
+    before = fingerprint_dir(isolated_index, stats_cache=index_stats)
     index = APIIndex.load(get_index_dir())
-    assert_unchanged(before, fingerprint_dir(isolated_index), "isolated index copy")
+    assert_unchanged(
+        before,
+        fingerprint_dir(isolated_index, stats_cache=index_stats),
+        "isolated index copy",
+    )
     index.semantic_search = SimpleNamespace(enabled=False)
     return index
 
@@ -683,10 +732,7 @@ def test_update_check_is_opted_out_under_isolated_home(isolated_home):
 @pytest.mark.parametrize("tool", sorted(SUCCESS_CHECKED))
 def test_valid_arguments_return_conforming_success_envelope(srv, success_env, tool):
     parsed = call(srv, tool, SUCCESS_ARGS[tool])
-    assert parsed.get("_contract") == CONTRACT_VERSION, (tool, parsed.get("_contract"))
-    assert parsed.get("status") in ALLOWED_STATUS, (tool, "status", parsed.get("status"))
-    assert parsed.get("status") == "ok", (tool, parsed.get("status"), parsed.get("error_code"))
-    assert "error_code" not in parsed and "error" not in parsed, tool
+    assert_success_envelope(parsed, tool)
 
 
 # -- resolve_property: all three success branches carry status (#480) -------
@@ -704,9 +750,7 @@ def test_resolve_property_every_success_branch_carries_status(
 ):
     parsed = call(srv, "flextools_resolve_property", {"property_name": property_name})
     assert parsed.get("found") is expect_found, (branch, parsed)
-    assert parsed.get("_contract") == CONTRACT_VERSION, (branch, parsed.get("_contract"))
-    assert parsed.get("status") == "ok", (branch, parsed.get("status"))
-    assert "error_code" not in parsed and "error" not in parsed, branch
+    assert_success_envelope(parsed, "flextools_resolve_property")
 
 
 # -- structured output ------------------------------------------------------

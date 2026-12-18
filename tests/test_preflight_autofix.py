@@ -30,7 +30,7 @@ from flextoolsmcp.server.preflight.types import (
     OP_SIGNAL_SUCCESS,
 )
 from flextoolsmcp.server.session import SessionState
-from preflight_pin_support import _POS_MODULE, PinIndex, _FakeIndex
+from preflight_pin_support import EntityTableIndex, PinIndex, POS_DISCOVERY_SNIPPET
 
 _NL = "\n"
 FIXABLE_CASTING = "result = entry.HeadWord" + _NL
@@ -64,7 +64,8 @@ class TestUpdateRule:
     def test_preflight_applies_nothing_it_only_returns_updates(self):
         # Read-only, one undiscovered entity that qualifies for auto-discovery.
         _request, report, session = _run(
-            _POS_MODULE, skip_api_check=False, index=_FakeIndex(("POSOperations",)))
+            POS_DISCOVERY_SNIPPET, skip_api_check=False,
+            index=EntityTableIndex(("POSOperations",)))
         assert GRANT_AUTO_DISCOVERED in _kinds(report.session_updates)
         assert session.auto_discovered_apis == set()
         apply_session_updates(
@@ -79,9 +80,9 @@ class TestUpdateRule:
         assert _kinds(report.session_updates) == [OP_SIGNAL_SUCCESS]
 
     def test_grants_survive_a_later_reject(self):
-        code = _POS_MODULE + "SomeInternalOperations(project)" + _NL
+        code = POS_DISCOVERY_SNIPPET + "SomeInternalOperations(project)" + _NL
         _request, report, _session = _run(
-            code, skip_api_check=False, index=_FakeIndex(("POSOperations",)))
+            code, skip_api_check=False, index=EntityTableIndex(("POSOperations",)))
         assert report.first_reject.gate == "undefined_variables"
         assert GRANT_AUTO_DISCOVERED in _kinds(report.session_updates)
 
@@ -98,8 +99,8 @@ class TestUpdateRule:
     def test_redirect_carries_the_inline_grant_as_data(self):
         # POSOperations cannot be auto-resolved here: a read-only redirect.
         _request, report, session = _run(
-            _POS_MODULE, skip_api_check=False,
-            index=_FakeIndex(("LexEntryOperations",)))
+            POS_DISCOVERY_SNIPPET, skip_api_check=False,
+            index=EntityTableIndex(("LexEntryOperations",)))
         assert report.first_reject.gate == "undiscovered_entity"
         assert GRANT_COVERED_BY_INLINE in _kinds(report.session_updates)
         assert session.auto_discovered_apis == set()  # nothing applied by preflight

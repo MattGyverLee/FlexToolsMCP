@@ -71,11 +71,9 @@ SHIPPED_INDEX = REPO_ROOT / "src" / "flextoolsmcp" / "index"
 ALLOWED_STATUS = frozenset({"ok", "error"})
 
 # Success path checked (#479): every cold-start-safe READ tool that needs no
-# FieldWorks project and writes/spawns/refreshes nothing. Excluded (and kept
-# error-path only): run_module, start, start_module, prepare_report (writes
-# ~/.flextoolsmcp/reports), manage_config (writes the user's config),
-# refresh_indexes (refresh + subprocess), grammar_health / try_word /
-# parse_* (need a FieldWorks project).
+# FieldWorks project and writes/spawns/refreshes nothing. All other registered
+# tools are ERROR_PATH_ONLY; see ERROR_PATH_ONLY_REASONS for why each is
+# excluded (including flextools_start, flextools_start_module, flextools_try_word).
 SUCCESS_CHECKED = frozenset({
     "flextools_get_object_api",
     "flextools_search_by_capability",
@@ -117,8 +115,9 @@ SUCCESS_ARGS = {
     "flextools_health": {},
 }
 
-# Error path only. Driven by bad arguments (see the SUCCESS_CHECKED comment
-# for why each is excluded from the success path).
+# Error path only. Driven by bad arguments in the bad-argument sweep; the
+# success-path check (#479) does not run on these tools. Reasons are spelled
+# out in ERROR_PATH_ONLY_REASONS (issue #483).
 ERROR_PATH_ONLY = frozenset({
     "flextools_start",
     "flextools_start_module",
@@ -136,6 +135,65 @@ ERROR_PATH_ONLY = frozenset({
     "flextools_parse_sandbox",
     "flextools_parse_release",
 })
+
+# Why each ERROR_PATH_ONLY tool is excluded from SUCCESS_CHECKED / the #479
+# success envelope sweep (not cold-start-safe read-only, or side effects under
+# ~/.flextoolsmcp / FieldWorks). Adding a tool to ERROR_PATH_ONLY requires a
+# matching entry here; test_error_path_only_tools_have_documented_exclusion_reasons
+# enforces that (#483).
+ERROR_PATH_ONLY_REASONS: dict[str, str] = {
+    "flextools_start": (
+        "Initializes session state (write_enabled, discovery context, project "
+        "hints); not a side-effect-free read despite cold-start eligibility."
+    ),
+    "flextools_start_module": (
+        "Module-creation wizard; mutates session scaffolding and is not a "
+        "single stable read against the loaded index."
+    ),
+    "flextools_run_module": (
+        "Executes user code against a FieldWorks project; may write, spawn a "
+        "worker, and load pythonnet."
+    ),
+    "flextools_prepare_report": (
+        "Writes diagnostic artifacts under ~/.flextoolsmcp/reports."
+    ),
+    "flextools_manage_config": (
+        "Reads and writes the user's ~/.flextoolsmcp config.json."
+    ),
+    "flextools_refresh_indexes": (
+        "Regenerates API indexes (subprocess / file writes under the index dir)."
+    ),
+    "flextools_grammar_health": (
+        "Opens the FieldWorks project read-only for grammar checks; needs a live "
+        "project, not just the API index copy."
+    ),
+    "flextools_try_word": (
+        "Opens the project in a parse worker and runs HermitCrab; needs "
+        "FieldWorks and a resolved project_name."
+    ),
+    "flextools_parse_status": (
+        "Parse batch status; requires an active parse run / worker for a project."
+    ),
+    "flextools_parse_log": (
+        "Reads parse worker logs for a project-bound run_id."
+    ),
+    "flextools_parse_diff": (
+        "Compares parse corpus output; ties to project-local parse state."
+    ),
+    "flextools_parse_text": (
+        "Starts or continues a read-only parse batch (worker + project)."
+    ),
+    "flextools_parse_cancel": (
+        "Cancels an in-flight parse run (worker / run_id lifecycle)."
+    ),
+    "flextools_parse_sandbox": (
+        "Copies projects and writes under ~/.flextoolsmcp/parse/; may spawn "
+        "external grammar tools (not index-only)."
+    ),
+    "flextools_parse_release": (
+        "Releases a shared parse worker; process lifecycle side effect."
+    ),
+}
 
 # Tools whose input model has no properties: no bad argument can fail them
 # (driven into their genuine "index not loaded" error state instead).
@@ -560,6 +618,13 @@ def test_success_checked_tools_are_all_cold_start_safe(sweep_env):
     """The success calls run on a fresh session; a tool outside
     COLD_START_SAFE_TOOLS would be gated, not exercised."""
     assert SUCCESS_CHECKED <= set(sweep_env.COLD_START_SAFE_TOOLS)
+
+
+def test_error_path_only_tools_have_documented_exclusion_reasons():
+    """#483: every ERROR_PATH_ONLY tool has an explicit success-sweep exclusion."""
+    assert set(ERROR_PATH_ONLY_REASONS) == ERROR_PATH_ONLY
+    for name, reason in ERROR_PATH_ONLY_REASONS.items():
+        assert reason.strip(), name
 
 
 def test_redirect_home_constants_skips_hostile_modules(monkeypatch, tmp_path):

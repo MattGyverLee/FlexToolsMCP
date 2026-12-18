@@ -11,7 +11,7 @@ from flextoolsmcp.server.validators import (
     merge_unprotected_mutations,
     unprotected_mutation_labels,
 )
-from tests.test_script_certification import load_api_index
+from test_script_certification import load_api_index
 
 
 def test_setgloss_reports_one_mutation_not_three():

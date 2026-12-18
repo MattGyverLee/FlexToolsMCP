@@ -411,8 +411,7 @@ def validate_patched_code(
 
     Returns True only if the patched code:
     1. Parses cleanly (no SyntaxError).
-    2. Passes ``detect_casting_needs`` (via ``detect_casting_needs_compat``)
-       with zero casting issues.
+    2. Passes ``detect_casting_needs`` with zero casting issues.
     3. Passes ``detect_invalid_project_chains`` with no invalid chain issues.
 
     Any failure returns False (caller falls back to original rejection payload).

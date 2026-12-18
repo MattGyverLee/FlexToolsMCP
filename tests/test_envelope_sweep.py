@@ -62,6 +62,19 @@ import pytest
 
 from conftest import _load_server_module
 from flextoolsmcp.response_utils import CONTRACT_VERSION
+from test_response_contract import ALL_ERROR_CODES
+
+# Every documented rejection code (TOOL-CONTRACT.md / RejectionEnvelope), plus
+# the three dispatch-layer codes (#243) that ALL_ERROR_CODES omits.
+CONTRACT_ERROR_CODES = frozenset(code for code, _ in ALL_ERROR_CODES) | frozenset({
+    "session_not_initialized",
+    "unknown_tool",
+    "invalid_input",
+    "internal_error",
+})
+
+# Tests run in this module since a tripwire snapshot started (for failure attribution).
+_TRIPWIRE_TEST_TRAIL: list[str] = []
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SHIPPED_INDEX = REPO_ROOT / "src" / "flextoolsmcp" / "index"
@@ -71,11 +84,9 @@ SHIPPED_INDEX = REPO_ROOT / "src" / "flextoolsmcp" / "index"
 ALLOWED_STATUS = frozenset({"ok", "error"})
 
 # Success path checked (#479): every cold-start-safe READ tool that needs no
-# FieldWorks project and writes/spawns/refreshes nothing. Excluded (and kept
-# error-path only): run_module, start, start_module, prepare_report (writes
-# ~/.flextoolsmcp/reports), manage_config (writes the user's config),
-# refresh_indexes (refresh + subprocess), grammar_health / try_word /
-# parse_* (need a FieldWorks project).
+# FieldWorks project and writes/spawns/refreshes nothing. All other registered
+# tools are ERROR_PATH_ONLY; see ERROR_PATH_ONLY_REASONS for why each is
+# excluded (including flextools_start, flextools_start_module, flextools_try_word).
 SUCCESS_CHECKED = frozenset({
     "flextools_get_object_api",
     "flextools_search_by_capability",
@@ -117,8 +128,9 @@ SUCCESS_ARGS = {
     "flextools_health": {},
 }
 
-# Error path only. Driven by bad arguments (see the SUCCESS_CHECKED comment
-# for why each is excluded from the success path).
+# Error path only. Driven by bad arguments in the bad-argument sweep; the
+# success-path check (#479) does not run on these tools. Reasons are spelled
+# out in ERROR_PATH_ONLY_REASONS (issue #483).
 ERROR_PATH_ONLY = frozenset({
     "flextools_start",
     "flextools_start_module",
@@ -137,6 +149,65 @@ ERROR_PATH_ONLY = frozenset({
     "flextools_parse_release",
 })
 
+# Why each ERROR_PATH_ONLY tool is excluded from SUCCESS_CHECKED / the #479
+# success envelope sweep (not cold-start-safe read-only, or side effects under
+# ~/.flextoolsmcp / FieldWorks). Adding a tool to ERROR_PATH_ONLY requires a
+# matching entry here; test_error_path_only_tools_have_documented_exclusion_reasons
+# enforces that (#483).
+ERROR_PATH_ONLY_REASONS: dict[str, str] = {
+    "flextools_start": (
+        "Initializes session state (write_enabled, discovery context, project "
+        "hints); not a side-effect-free read despite cold-start eligibility."
+    ),
+    "flextools_start_module": (
+        "Module-creation wizard; mutates session scaffolding and is not a "
+        "single stable read against the loaded index."
+    ),
+    "flextools_run_module": (
+        "Executes user code against a FieldWorks project; may write, spawn a "
+        "worker, and load pythonnet."
+    ),
+    "flextools_prepare_report": (
+        "Writes diagnostic artifacts under ~/.flextoolsmcp/reports."
+    ),
+    "flextools_manage_config": (
+        "Reads and writes the user's ~/.flextoolsmcp config.json."
+    ),
+    "flextools_refresh_indexes": (
+        "Regenerates API indexes (subprocess / file writes under the index dir)."
+    ),
+    "flextools_grammar_health": (
+        "Opens the FieldWorks project read-only for grammar checks; needs a live "
+        "project, not just the API index copy."
+    ),
+    "flextools_try_word": (
+        "Opens the project in a parse worker and runs HermitCrab; needs "
+        "FieldWorks and a resolved project_name."
+    ),
+    "flextools_parse_status": (
+        "Parse batch status; requires an active parse run / worker for a project."
+    ),
+    "flextools_parse_log": (
+        "Reads parse worker logs for a project-bound run_id."
+    ),
+    "flextools_parse_diff": (
+        "Compares parse corpus output; ties to project-local parse state."
+    ),
+    "flextools_parse_text": (
+        "Starts or continues a read-only parse batch (worker + project)."
+    ),
+    "flextools_parse_cancel": (
+        "Cancels an in-flight parse run (worker / run_id lifecycle)."
+    ),
+    "flextools_parse_sandbox": (
+        "Copies projects and writes under ~/.flextoolsmcp/parse/; may spawn "
+        "external grammar tools (not index-only)."
+    ),
+    "flextools_parse_release": (
+        "Releases a shared parse worker; process lifecycle side effect."
+    ),
+}
+
 # Tools whose input model has no properties: no bad argument can fail them
 # (driven into their genuine "index not loaded" error state instead).
 ZERO_PARAM_TOOLS = frozenset({"flextools_list_categories"})
@@ -146,16 +217,37 @@ ZERO_PARAM_TOOLS = frozenset({"flextools_list_categories"})
 # Fingerprint / tripwire helpers (pure; exercised by the self-tests)
 # --------------------------------------------------------------------------
 
-def fingerprint_dir(root: Path) -> dict:
-    """Map each file's posix relative path to its sha256 (content, not mtime)."""
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fingerprint_dir(root: Path, stats_cache: dict | None = None) -> dict:
+    """Map each file's posix relative path to its sha256 (content, not mtime).
+
+    When ``stats_cache`` is passed, it is updated in place as
+    ``rel_path -> (size, mtime_ns, digest)``. A later call with the same
+    cache skips hashing files whose size and mtime are unchanged (#483 P2).
+    """
     result = {}
     for path in sorted(Path(root).rglob("*")):
-        if path.is_file():
-            digest = hashlib.sha256()
-            with open(path, "rb") as fh:
-                for chunk in iter(lambda: fh.read(1 << 20), b""):
-                    digest.update(chunk)
-            result[path.relative_to(root).as_posix()] = digest.hexdigest()
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        st = path.stat()
+        meta = (st.st_size, st.st_mtime_ns)
+        if stats_cache is not None:
+            cached = stats_cache.get(rel)
+            if cached is not None and cached[:2] == meta:
+                result[rel] = cached[2]
+                continue
+        digest = _sha256_file(path)
+        result[rel] = digest
+        if stats_cache is not None:
+            stats_cache[rel] = (meta[0], meta[1], digest)
     return result
 
 
@@ -174,9 +266,14 @@ def assert_unchanged(before: dict, after: dict, label: str) -> None:
     """Fail naming ``label`` (the directory being guarded) if the trees differ."""
     diff = diff_fingerprints(before, after)
     if any(diff.values()):
+        trail = _TRIPWIRE_TEST_TRAIL[-15:]
         raise AssertionError(
             "%s changed during the test session: " % label
             + json.dumps({k: v[:10] for k, v in diff.items()})
+            + (
+                "; tests in this module since the guard opened (last %d): %s"
+                % (len(trail), json.dumps(trail))
+            )
         )
 
 
@@ -184,14 +281,27 @@ def assert_unchanged(before: dict, after: dict, label: str) -> None:
 # Fixtures
 # --------------------------------------------------------------------------
 
+@pytest.fixture(autouse=True)
+def _tripwire_record_test_nodeid(request):
+    """Attribute filesystem tripwire failures to tests run in this module."""
+    _TRIPWIRE_TEST_TRAIL.append(request.node.nodeid)
+    yield
+
+
 @pytest.fixture(scope="session")
 def isolated_index(tmp_path_factory):
     """Session-scoped temp copy of the shipped index, plus the tripwire."""
-    before = fingerprint_dir(SHIPPED_INDEX)
+    _TRIPWIRE_TEST_TRAIL.clear()
+    shipped_stats: dict = {}
+    before = fingerprint_dir(SHIPPED_INDEX, stats_cache=shipped_stats)
     copy_dir = tmp_path_factory.mktemp("envelope_sweep") / "index"
     shutil.copytree(SHIPPED_INDEX, copy_dir)
     yield copy_dir
-    assert_unchanged(before, fingerprint_dir(SHIPPED_INDEX), "src/flextoolsmcp/index/")
+    assert_unchanged(
+        before,
+        fingerprint_dir(SHIPPED_INDEX, stats_cache=shipped_stats),
+        "src/flextoolsmcp/index/",
+    )
 
 
 def _kernel_modules() -> list:
@@ -282,16 +392,38 @@ def assert_error_envelope(parsed: dict, tool: str) -> None:
     assert parsed.get("_contract") == CONTRACT_VERSION, (tool, parsed.get("_contract"))
     assert parsed.get("status") in ALLOWED_STATUS, (tool, parsed.get("status"))
     assert parsed.get("status") == "error", (tool, "bad args must fail", parsed.get("status"))
-    assert parsed.get("error_code"), (tool, "flat error_code missing")
+    code = parsed.get("error_code")
+    assert code, (tool, "flat error_code missing")
+    assert code in CONTRACT_ERROR_CODES, (tool, code, "undocumented error_code")
     nested = parsed.get("error")
     assert isinstance(nested, dict), (tool, "nested error object missing")
-    assert nested.get("code") == parsed.get("error_code"), tool
+    assert nested.get("code") == code, tool
+
+
+def assert_success_envelope(parsed: dict, tool: str) -> None:
+    assert parsed.get("_contract") == CONTRACT_VERSION, (tool, parsed.get("_contract"))
+    assert parsed.get("status") in ALLOWED_STATUS, (tool, "status", parsed.get("status"))
+    assert parsed.get("status") == "ok", (tool, parsed.get("status"), parsed.get("error_code"))
+    assert "error_code" not in parsed and "error" not in parsed, tool
 
 
 def call(srv, name, arguments):
     result = asyncio.run(srv.call_tool(name, arguments))
     assert result, name
     return json.loads(result[0].text)
+
+
+def _handler_module(srv, tool: str):
+    """The loaded handler function's module (script-mode or packaged)."""
+    handler_fn, _ = srv.get_tool_handler(tool)
+    return sys.modules[handler_fn.__module__]
+
+
+def _api_index_module_for_tool(srv, tool: str):
+    """Module object that owns ``get_api_index`` for ``api_index_or_error``."""
+    handler_mod = _handler_module(srv, tool)
+    resolver = handler_mod.api_index_or_error
+    return sys.modules[resolver.__module__]
 
 
 # --------------------------------------------------------------------------
@@ -311,22 +443,20 @@ def _sweep_names():
 
 
 @pytest.mark.parametrize("tool", _sweep_names())
-def test_bad_arguments_return_conforming_error_envelope(srv, tool):
+def test_bad_arguments_return_conforming_error_envelope(srv, tool, monkeypatch):
     """Session initialized, so the call reaches Pydantic input validation."""
     srv.session_state.initialized = True
     tool_def = srv.TOOL_DEFINITIONS[tool]
     if tool in ZERO_PARAM_TOOLS:
         assert not tool_def.get_schema().get("properties")
         # No argument can fail it; use its genuine "index not loaded" state.
-        # The handler resolves the index through api_index_or_error, which
-        # reads get_api_index from ITS module globals; pin that to "unloaded"
+        # Pin get_api_index on the api handler module api_index_or_error uses,
         # so a process-wide index set by an earlier test cannot change the
-        # outcome. Restored by the MonkeyPatch context.
-        route = srv.get_tool_handler(tool)
-        resolver_globals = route[0].__globals__["api_index_or_error"].__globals__
-        with pytest.MonkeyPatch.context() as mp:
-            mp.setitem(resolver_globals, "get_api_index", lambda: None)
-            parsed = call(srv, tool, {})
+        # outcome (#483: avoid chaining through handler __globals__).
+        api_mod = _api_index_module_for_tool(srv, tool)
+        monkeypatch.setattr(api_mod, "get_api_index", lambda: None)
+        parsed = call(srv, tool, {})
+        assert parsed.get("error_code") == "server_state_error", (tool, parsed.get("error_code"))
     else:
         args = bad_arguments(tool_def.get_schema())
         parsed = call(srv, tool, args)
@@ -383,6 +513,41 @@ def test_selftest_classification_detects_overlap_and_stale_names():
     assert classification_problems(registered, frozenset(), frozenset({"a", "b", "gone"})) == [
         "classified name is not registered: gone"
     ]
+
+
+def test_selftest_assert_error_envelope_rejects_unknown_error_code():
+    bad = {
+        "_contract": CONTRACT_VERSION,
+        "status": "error",
+        "error_code": "__not_a_contract_code__",
+        "message": "m",
+        "error": {"code": "__not_a_contract_code__"},
+    }
+    with pytest.raises(AssertionError, match="undocumented error_code"):
+        assert_error_envelope(bad, "flextools_dummy")
+
+
+def test_selftest_tripwire_failure_includes_recent_tests(tmp_path):
+    root = tmp_path / "idx"
+    root.mkdir()
+    (root / "a.json").write_text("{}", encoding="utf-8")
+    before = fingerprint_dir(root)
+    _TRIPWIRE_TEST_TRAIL.clear()
+    _TRIPWIRE_TEST_TRAIL.append("tests/test_envelope_sweep.py::sentinel")
+    (root / "a.json").write_text('{"x": 1}', encoding="utf-8")
+    with pytest.raises(AssertionError, match="sentinel"):
+        assert_unchanged(before, fingerprint_dir(root), "the idx tree")
+
+
+def test_selftest_fingerprint_dir_reuses_unchanged_files(tmp_path):
+    root = tmp_path / "idx"
+    root.mkdir()
+    (root / "a.json").write_text("{}", encoding="utf-8")
+    cache: dict = {}
+    first = fingerprint_dir(root, stats_cache=cache)
+    second = fingerprint_dir(root, stats_cache=cache)
+    assert first == second
+    assert len(cache) == 1
 
 
 def test_selftest_tripwire_detects_change(tmp_path):
@@ -453,6 +618,7 @@ def home_tripwire():
     in this module (first test needing isolated_home), not at session start.
     Changes made earlier in the session are therefore invisible to it.
     """
+    _TRIPWIRE_TEST_TRAIL.clear()
     before = stat_fingerprint(REAL_HOME_DATA)
     yield
     assert_unchanged(before, stat_fingerprint(REAL_HOME_DATA), "real ~/.flextoolsmcp")
@@ -471,9 +637,14 @@ def loaded_index(sweep_env, isolated_index):
     from flextoolsmcp.server import APIIndex
 
     assert get_index_dir() == isolated_index
-    before = fingerprint_dir(isolated_index)
+    index_stats: dict = {}
+    before = fingerprint_dir(isolated_index, stats_cache=index_stats)
     index = APIIndex.load(get_index_dir())
-    assert_unchanged(before, fingerprint_dir(isolated_index), "isolated index copy")
+    assert_unchanged(
+        before,
+        fingerprint_dir(isolated_index, stats_cache=index_stats),
+        "isolated index copy",
+    )
     index.semantic_search = SimpleNamespace(enabled=False)
     return index
 
@@ -575,6 +746,13 @@ def test_success_checked_tools_are_all_cold_start_safe(sweep_env):
     assert SUCCESS_CHECKED <= set(sweep_env.COLD_START_SAFE_TOOLS)
 
 
+def test_error_path_only_tools_have_documented_exclusion_reasons():
+    """#483: every ERROR_PATH_ONLY tool has an explicit success-sweep exclusion."""
+    assert set(ERROR_PATH_ONLY_REASONS) == ERROR_PATH_ONLY
+    for name, reason in ERROR_PATH_ONLY_REASONS.items():
+        assert reason.strip(), name
+
+
 def test_redirect_home_constants_skips_hostile_modules(monkeypatch, tmp_path):
     """#483 P2: a loaded module whose attrs raise must not break the sweep walk."""
     _ensure_import_time_home_modules_loaded()
@@ -658,10 +836,7 @@ def test_update_check_is_opted_out_under_isolated_home(isolated_home):
 @pytest.mark.parametrize("tool", sorted(SUCCESS_CHECKED))
 def test_valid_arguments_return_conforming_success_envelope(srv, success_env, tool):
     parsed = call(srv, tool, SUCCESS_ARGS[tool])
-    assert parsed.get("_contract") == CONTRACT_VERSION, (tool, parsed.get("_contract"))
-    assert parsed.get("status") in ALLOWED_STATUS, (tool, "status", parsed.get("status"))
-    assert parsed.get("status") == "ok", (tool, parsed.get("status"), parsed.get("error_code"))
-    assert "error_code" not in parsed and "error" not in parsed, tool
+    assert_success_envelope(parsed, tool)
 
 
 # -- resolve_property: all three success branches carry status (#480) -------
@@ -679,9 +854,7 @@ def test_resolve_property_every_success_branch_carries_status(
 ):
     parsed = call(srv, "flextools_resolve_property", {"property_name": property_name})
     assert parsed.get("found") is expect_found, (branch, parsed)
-    assert parsed.get("_contract") == CONTRACT_VERSION, (branch, parsed.get("_contract"))
-    assert parsed.get("status") == "ok", (branch, parsed.get("status"))
-    assert "error_code" not in parsed and "error" not in parsed, branch
+    assert_success_envelope(parsed, "flextools_resolve_property")
 
 
 # -- structured output ------------------------------------------------------
@@ -753,9 +926,9 @@ def _assert_reemit(before_text: str, after_text: str, extra_expected: dict):
     return after
 
 
-def _sandbox_globals(srv):
-    """The handler module's globals (the real objects the handler resolves)."""
-    return srv.get_tool_handler("flextools_parse_sandbox")[0].__globals__
+def _sandbox_handler_module(srv):
+    """The flextools_parse_sandbox handler module (script-mode or packaged)."""
+    return _handler_module(srv, "flextools_parse_sandbox")
 
 
 # Independent expected value for sandbox_checks._sandbox_resolve_project's
@@ -779,8 +952,8 @@ def test_reemit_site_ensure_next_step_keeps_envelope_and_extras(srv, isolated_ho
     handle_flextools_parse_sandbox -> _sandbox_resolve_project (step 1)."""
     from flextoolsmcp.response_utils import error_response
 
-    g = _sandbox_globals(srv)
-    common, sandbox_checks = g["common"], g["sandbox_checks"]
+    sandbox_mod = _sandbox_handler_module(srv)
+    common, sandbox_checks = sandbox_mod.common, sandbox_mod.sandbox_checks
     refusal_fields = {
         "suggestions": ["Sena 3"],
         "reason": "no_match",
@@ -829,10 +1002,8 @@ def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, mo
     re-emitted with json_path appended. Reached through call_tool ->
     handle_flextools_parse_sandbox -> _sandbox_load_corpus (step 6) with the
     earlier steps stubbed and the store raising CorpusInvalid (mock mode)."""
-    g = _sandbox_globals(srv)
-    # The handler may live under either import spelling (server.* when
-    # server.py is loaded by path); take the store module it actually uses.
-    store = g["_sandbox_store"]()
+    sandbox_mod = _sandbox_handler_module(srv)
+    store = sandbox_mod._sandbox_store()
 
     def resolve_project(plan):
         plan.project_name = "FakeProj"
@@ -840,8 +1011,8 @@ def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, mo
 
     for step in ("_sandbox_check_root", "_sandbox_resolve_source", "_sandbox_read_words",
                  "_sandbox_check_tools", "_sandbox_run_engine_check", "_sandbox_access"):
-        monkeypatch.setitem(g, step, lambda plan: None)
-    monkeypatch.setitem(g, "_sandbox_resolve_project", resolve_project)
+        monkeypatch.setattr(sandbox_mod, step, lambda plan: None)
+    monkeypatch.setattr(sandbox_mod, "_sandbox_resolve_project", resolve_project)
 
     def boom(project, name):
         raise store.CorpusInvalid(name, "C:/x/c1.json", "$.assertions[1].expected", "must be a list")
@@ -849,14 +1020,14 @@ def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, mo
     monkeypatch.setattr(store, "load_corpus", boom)
 
     calls = []
-    real = g["_with_extra"]
+    real = sandbox_mod._with_extra
 
     def spy(envelope, **extra):
         out = real(envelope, **extra)
         calls.append((envelope[0].text, out[0].text, dict(extra)))
         return out
 
-    monkeypatch.setitem(g, "_with_extra", spy)
+    monkeypatch.setattr(sandbox_mod, "_with_extra", spy)
 
     result = asyncio.run(srv.call_tool(
         "flextools_parse_sandbox",

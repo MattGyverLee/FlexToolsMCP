@@ -294,6 +294,19 @@ def call(srv, name, arguments):
     return json.loads(result[0].text)
 
 
+def _handler_module(srv, tool: str):
+    """The loaded handler function's module (script-mode or packaged)."""
+    handler_fn, _ = srv.get_tool_handler(tool)
+    return sys.modules[handler_fn.__module__]
+
+
+def _api_index_module_for_tool(srv, tool: str):
+    """Module object that owns ``get_api_index`` for ``api_index_or_error``."""
+    handler_mod = _handler_module(srv, tool)
+    resolver = handler_mod.api_index_or_error
+    return sys.modules[resolver.__module__]
+
+
 # --------------------------------------------------------------------------
 # The sweep
 # --------------------------------------------------------------------------
@@ -311,22 +324,19 @@ def _sweep_names():
 
 
 @pytest.mark.parametrize("tool", _sweep_names())
-def test_bad_arguments_return_conforming_error_envelope(srv, tool):
+def test_bad_arguments_return_conforming_error_envelope(srv, tool, monkeypatch):
     """Session initialized, so the call reaches Pydantic input validation."""
     srv.session_state.initialized = True
     tool_def = srv.TOOL_DEFINITIONS[tool]
     if tool in ZERO_PARAM_TOOLS:
         assert not tool_def.get_schema().get("properties")
         # No argument can fail it; use its genuine "index not loaded" state.
-        # The handler resolves the index through api_index_or_error, which
-        # reads get_api_index from ITS module globals; pin that to "unloaded"
+        # Pin get_api_index on the api handler module api_index_or_error uses,
         # so a process-wide index set by an earlier test cannot change the
-        # outcome. Restored by the MonkeyPatch context.
-        route = srv.get_tool_handler(tool)
-        resolver_globals = route[0].__globals__["api_index_or_error"].__globals__
-        with pytest.MonkeyPatch.context() as mp:
-            mp.setitem(resolver_globals, "get_api_index", lambda: None)
-            parsed = call(srv, tool, {})
+        # outcome (#483: avoid chaining through handler __globals__).
+        api_mod = _api_index_module_for_tool(srv, tool)
+        monkeypatch.setattr(api_mod, "get_api_index", lambda: None)
+        parsed = call(srv, tool, {})
     else:
         args = bad_arguments(tool_def.get_schema())
         parsed = call(srv, tool, args)
@@ -713,9 +723,9 @@ def _assert_reemit(before_text: str, after_text: str, extra_expected: dict):
     return after
 
 
-def _sandbox_globals(srv):
-    """The handler module's globals (the real objects the handler resolves)."""
-    return srv.get_tool_handler("flextools_parse_sandbox")[0].__globals__
+def _sandbox_handler_module(srv):
+    """The flextools_parse_sandbox handler module (script-mode or packaged)."""
+    return _handler_module(srv, "flextools_parse_sandbox")
 
 
 # Independent expected value for sandbox_checks._sandbox_resolve_project's
@@ -739,8 +749,8 @@ def test_reemit_site_ensure_next_step_keeps_envelope_and_extras(srv, isolated_ho
     handle_flextools_parse_sandbox -> _sandbox_resolve_project (step 1)."""
     from flextoolsmcp.response_utils import error_response
 
-    g = _sandbox_globals(srv)
-    common, sandbox_checks = g["common"], g["sandbox_checks"]
+    sandbox_mod = _sandbox_handler_module(srv)
+    common, sandbox_checks = sandbox_mod.common, sandbox_mod.sandbox_checks
     refusal_fields = {
         "suggestions": ["Sena 3"],
         "reason": "no_match",
@@ -789,10 +799,8 @@ def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, mo
     re-emitted with json_path appended. Reached through call_tool ->
     handle_flextools_parse_sandbox -> _sandbox_load_corpus (step 6) with the
     earlier steps stubbed and the store raising CorpusInvalid (mock mode)."""
-    g = _sandbox_globals(srv)
-    # The handler may live under either import spelling (server.* when
-    # server.py is loaded by path); take the store module it actually uses.
-    store = g["_sandbox_store"]()
+    sandbox_mod = _sandbox_handler_module(srv)
+    store = sandbox_mod._sandbox_store()
 
     def resolve_project(plan):
         plan.project_name = "FakeProj"
@@ -800,8 +808,8 @@ def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, mo
 
     for step in ("_sandbox_check_root", "_sandbox_resolve_source", "_sandbox_read_words",
                  "_sandbox_check_tools", "_sandbox_run_engine_check", "_sandbox_access"):
-        monkeypatch.setitem(g, step, lambda plan: None)
-    monkeypatch.setitem(g, "_sandbox_resolve_project", resolve_project)
+        monkeypatch.setattr(sandbox_mod, step, lambda plan: None)
+    monkeypatch.setattr(sandbox_mod, "_sandbox_resolve_project", resolve_project)
 
     def boom(project, name):
         raise store.CorpusInvalid(name, "C:/x/c1.json", "$.assertions[1].expected", "must be a list")
@@ -809,14 +817,14 @@ def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, mo
     monkeypatch.setattr(store, "load_corpus", boom)
 
     calls = []
-    real = g["_with_extra"]
+    real = sandbox_mod._with_extra
 
     def spy(envelope, **extra):
         out = real(envelope, **extra)
         calls.append((envelope[0].text, out[0].text, dict(extra)))
         return out
 
-    monkeypatch.setitem(g, "_with_extra", spy)
+    monkeypatch.setattr(sandbox_mod, "_with_extra", spy)
 
     result = asyncio.run(srv.call_tool(
         "flextools_parse_sandbox",

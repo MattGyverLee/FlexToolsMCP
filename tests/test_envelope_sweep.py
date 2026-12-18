@@ -62,6 +62,19 @@ import pytest
 
 from conftest import _load_server_module
 from flextoolsmcp.response_utils import CONTRACT_VERSION
+from test_response_contract import ALL_ERROR_CODES
+
+# Every documented rejection code (TOOL-CONTRACT.md / RejectionEnvelope), plus
+# the three dispatch-layer codes (#243) that ALL_ERROR_CODES omits.
+CONTRACT_ERROR_CODES = frozenset(code for code, _ in ALL_ERROR_CODES) | frozenset({
+    "session_not_initialized",
+    "unknown_tool",
+    "invalid_input",
+    "internal_error",
+})
+
+# Tests run in this module since a tripwire snapshot started (for failure attribution).
+_TRIPWIRE_TEST_TRAIL: list[str] = []
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SHIPPED_INDEX = REPO_ROOT / "src" / "flextoolsmcp" / "index"
@@ -253,9 +266,14 @@ def assert_unchanged(before: dict, after: dict, label: str) -> None:
     """Fail naming ``label`` (the directory being guarded) if the trees differ."""
     diff = diff_fingerprints(before, after)
     if any(diff.values()):
+        trail = _TRIPWIRE_TEST_TRAIL[-15:]
         raise AssertionError(
             "%s changed during the test session: " % label
             + json.dumps({k: v[:10] for k, v in diff.items()})
+            + (
+                "; tests in this module since the guard opened (last %d): %s"
+                % (len(trail), json.dumps(trail))
+            )
         )
 
 
@@ -263,9 +281,17 @@ def assert_unchanged(before: dict, after: dict, label: str) -> None:
 # Fixtures
 # --------------------------------------------------------------------------
 
+@pytest.fixture(autouse=True)
+def _tripwire_record_test_nodeid(request):
+    """Attribute filesystem tripwire failures to tests run in this module."""
+    _TRIPWIRE_TEST_TRAIL.append(request.node.nodeid)
+    yield
+
+
 @pytest.fixture(scope="session")
 def isolated_index(tmp_path_factory):
     """Session-scoped temp copy of the shipped index, plus the tripwire."""
+    _TRIPWIRE_TEST_TRAIL.clear()
     shipped_stats: dict = {}
     before = fingerprint_dir(SHIPPED_INDEX, stats_cache=shipped_stats)
     copy_dir = tmp_path_factory.mktemp("envelope_sweep") / "index"
@@ -366,10 +392,12 @@ def assert_error_envelope(parsed: dict, tool: str) -> None:
     assert parsed.get("_contract") == CONTRACT_VERSION, (tool, parsed.get("_contract"))
     assert parsed.get("status") in ALLOWED_STATUS, (tool, parsed.get("status"))
     assert parsed.get("status") == "error", (tool, "bad args must fail", parsed.get("status"))
-    assert parsed.get("error_code"), (tool, "flat error_code missing")
+    code = parsed.get("error_code")
+    assert code, (tool, "flat error_code missing")
+    assert code in CONTRACT_ERROR_CODES, (tool, code, "undocumented error_code")
     nested = parsed.get("error")
     assert isinstance(nested, dict), (tool, "nested error object missing")
-    assert nested.get("code") == parsed.get("error_code"), tool
+    assert nested.get("code") == code, tool
 
 
 def assert_success_envelope(parsed: dict, tool: str) -> None:
@@ -418,6 +446,7 @@ def test_bad_arguments_return_conforming_error_envelope(srv, tool):
         with pytest.MonkeyPatch.context() as mp:
             mp.setitem(resolver_globals, "get_api_index", lambda: None)
             parsed = call(srv, tool, {})
+        assert parsed.get("error_code") == "server_state_error", (tool, parsed.get("error_code"))
     else:
         args = bad_arguments(tool_def.get_schema())
         parsed = call(srv, tool, args)
@@ -474,6 +503,30 @@ def test_selftest_classification_detects_overlap_and_stale_names():
     assert classification_problems(registered, frozenset(), frozenset({"a", "b", "gone"})) == [
         "classified name is not registered: gone"
     ]
+
+
+def test_selftest_assert_error_envelope_rejects_unknown_error_code():
+    bad = {
+        "_contract": CONTRACT_VERSION,
+        "status": "error",
+        "error_code": "__not_a_contract_code__",
+        "message": "m",
+        "error": {"code": "__not_a_contract_code__"},
+    }
+    with pytest.raises(AssertionError, match="undocumented error_code"):
+        assert_error_envelope(bad, "flextools_dummy")
+
+
+def test_selftest_tripwire_failure_includes_recent_tests(tmp_path):
+    root = tmp_path / "idx"
+    root.mkdir()
+    (root / "a.json").write_text("{}", encoding="utf-8")
+    before = fingerprint_dir(root)
+    _TRIPWIRE_TEST_TRAIL.clear()
+    _TRIPWIRE_TEST_TRAIL.append("tests/test_envelope_sweep.py::sentinel")
+    (root / "a.json").write_text('{"x": 1}', encoding="utf-8")
+    with pytest.raises(AssertionError, match="sentinel"):
+        assert_unchanged(before, fingerprint_dir(root), "the idx tree")
 
 
 def test_selftest_fingerprint_dir_reuses_unchanged_files(tmp_path):
@@ -555,6 +608,7 @@ def home_tripwire():
     in this module (first test needing isolated_home), not at session start.
     Changes made earlier in the session are therefore invisible to it.
     """
+    _TRIPWIRE_TEST_TRAIL.clear()
     before = stat_fingerprint(REAL_HOME_DATA)
     yield
     assert_unchanged(before, stat_fingerprint(REAL_HOME_DATA), "real ~/.flextoolsmcp")

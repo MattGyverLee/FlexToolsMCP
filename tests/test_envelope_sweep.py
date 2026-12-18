@@ -508,6 +508,34 @@ def test_uninitialized_session_gate_envelope(srv, tool):
         assert parsed["error_code"] == "session_not_initialized"
 
 
+# Codes asserted by integration tests in this module (#483: not only
+# ``invalid_input`` from the per-tool bad-argument sweep).
+ERROR_PATH_CODES_IN_THIS_MODULE = frozenset({
+    "invalid_input",
+    "server_state_error",
+    "session_not_initialized",
+    "unknown_tool",
+    "project_not_found",
+    "parse_sandbox_refused",
+})
+
+
+def test_dispatch_unknown_tool_returns_documented_envelope(srv):
+    """#483: exercise ``unknown_tool`` through the same call_tool harness."""
+    srv.session_state.initialized = True
+    parsed = call(srv, "flextools_nonexistent_tool_xyz", {})
+    assert parsed.get("error_code") == "unknown_tool"
+    assert parsed.get("tool") == "flextools_nonexistent_tool_xyz"
+    assert_error_envelope(parsed, "flextools_nonexistent_tool_xyz")
+
+
+def test_error_path_codes_in_this_module_are_documented():
+    """#483: every rejection code this module pins must be in the contract set."""
+    undocumented = ERROR_PATH_CODES_IN_THIS_MODULE - CONTRACT_ERROR_CODES
+    assert not undocumented, undocumented
+    assert ERROR_PATH_CODES_IN_THIS_MODULE - {"invalid_input"}
+
+
 # --------------------------------------------------------------------------
 # Self-tests
 # --------------------------------------------------------------------------

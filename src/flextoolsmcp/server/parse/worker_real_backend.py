@@ -414,6 +414,8 @@ class _RealBackend(_ParseBackend):
     def __init__(self, project_name: str) -> None:
         self._project_name = project_name
         self._project = None
+        #: #512: bumped on every successful open (see _ParseBackend).
+        self._open_epoch = 0
         self._initialized = False
         self._grammar_loaded = False
         self._availability_checked = False
@@ -527,6 +529,7 @@ class _RealBackend(_ParseBackend):
                 undoable=False,
             )
         self._project = project
+        self._open_epoch += 1
         self._detached = False
         self._backend_kind = storer_type_name(project.project)
         if not detach:

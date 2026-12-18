@@ -663,6 +663,22 @@ _IMPORT_TIME_HOME_CONSTANTS = (
 )
 
 
+def _ensure_import_time_home_modules_loaded() -> None:
+    """Load every module spelling that binds ~/.flextoolsmcp at import time.
+
+    Pytest adds both ``src`` and ``src/flextoolsmcp`` to ``sys.path``, so the
+  same source file can appear as ``flextoolsmcp.config`` and ``config``. A path
+    imported only after ``redirect_home_constants`` would still bind the real
+    home (#483 cycle 10 QC P2).
+    """
+    import config  # noqa: F401
+    import file_utils  # noqa: F401
+    import flextoolsmcp.config  # noqa: F401
+    import flextoolsmcp.file_utils  # noqa: F401
+    import flextoolsmcp.server.backup  # noqa: F401
+    import server.backup  # noqa: F401
+
+
 def redirect_home_constants(mp, new_data_dir: Path) -> list:
     """Point every loaded module's import-time ~/.flextoolsmcp constants at
     ``new_data_dir``. Modules are found by VALUE (== the real path), so a
@@ -699,10 +715,7 @@ def isolated_home(srv, monkeypatch, tmp_path, home_tripwire):
     backup.BACKUP_ROOT are bound at import, so they are monkeypatched here;
     the real home is out of reach and home_tripwire is only a backstop.
     """
-    # Make sure the modules owning the constants are loaded so they can be patched.
-    import flextoolsmcp.config  # noqa: F401
-    import flextoolsmcp.file_utils  # noqa: F401
-    import flextoolsmcp.server.backup  # noqa: F401
+    _ensure_import_time_home_modules_loaded()
 
     home = tmp_path / "home"
     home.mkdir()
@@ -742,9 +755,7 @@ def test_error_path_only_tools_have_documented_exclusion_reasons():
 
 def test_redirect_home_constants_skips_hostile_modules(monkeypatch, tmp_path):
     """#483 P2: a loaded module whose attrs raise must not break the sweep walk."""
-    import flextoolsmcp.config  # noqa: F401
-    import flextoolsmcp.file_utils  # noqa: F401
-    import flextoolsmcp.server.backup  # noqa: F401
+    _ensure_import_time_home_modules_loaded()
 
     new_data = tmp_path / "flextoolsmcp"
     new_data.mkdir()
@@ -775,14 +786,43 @@ def test_redirect_home_constants_skips_hostile_modules(monkeypatch, tmp_path):
 
 
 def test_isolated_home_redirects_import_time_constants(isolated_home):
+    import config as bare_cfg
+    import file_utils as bare_fu
     import flextoolsmcp.config as cfg
     import flextoolsmcp.file_utils as fu
     import flextoolsmcp.server.backup as bk
+    import server.backup as bare_bk
 
     data = isolated_home / ".flextoolsmcp"
-    assert cfg.CONFIG_DIR == data and cfg.CONFIG_FILE == data / "config.json"
-    assert fu.USER_DATA_DIR == data
-    assert bk.BACKUP_ROOT == data / "backups"
+    for mod in (cfg, bare_cfg):
+        assert mod.CONFIG_DIR == data and mod.CONFIG_FILE == data / "config.json"
+    for mod in (fu, bare_fu):
+        assert mod.USER_DATA_DIR == data
+    for mod in (bk, bare_bk):
+        assert mod.BACKUP_ROOT == data / "backups"
+
+
+def test_redirect_home_constants_patches_both_import_spellings(monkeypatch, tmp_path):
+    """#483: bare and package spellings of the same file both redirect."""
+    _ensure_import_time_home_modules_loaded()
+    new_data = tmp_path / "flextoolsmcp"
+    new_data.mkdir()
+    redirect_home_constants(monkeypatch, new_data)
+
+    import config as bare_cfg
+    import file_utils as bare_fu
+    import flextoolsmcp.config as pkg_cfg
+    import flextoolsmcp.file_utils as pkg_fu
+    import flextoolsmcp.server.backup as pkg_bk
+    import server.backup as bare_bk
+
+    for mod in (pkg_cfg, bare_cfg):
+        assert mod.CONFIG_DIR == new_data
+        assert mod.CONFIG_FILE == new_data / "config.json"
+    for mod in (pkg_fu, bare_fu):
+        assert mod.USER_DATA_DIR == new_data
+    for mod in (pkg_bk, bare_bk):
+        assert mod.BACKUP_ROOT == new_data / "backups"
 
 
 def test_update_check_is_opted_out_under_isolated_home(isolated_home):

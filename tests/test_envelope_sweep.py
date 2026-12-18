@@ -141,6 +141,28 @@ ERROR_PATH_ONLY = frozenset({
 # (driven into their genuine "index not loaded" error state instead).
 ZERO_PARAM_TOOLS = frozenset({"flextools_list_categories"})
 
+# ``parse_sandbox`` re-emit tests call into the handler, which imports
+# ``flextoolsmcp.server.sandbox.store`` at runtime via ``_sandbox_store()``.
+_SANDBOX_STORE_MODULE = "flextoolsmcp.server.sandbox.store"
+
+
+def _sandbox_store_module_snapshot() -> tuple:
+    """Return (was_loaded, module_or_none) for ``sandbox.store``."""
+    if _SANDBOX_STORE_MODULE in sys.modules:
+        return True, sys.modules[_SANDBOX_STORE_MODULE]
+    return False, None
+
+
+def _restore_sandbox_store_module(had_module: bool, saved_module) -> None:
+    """Drop a sweep-time ``sandbox.store`` import unless it predated this module (#483)."""
+    if had_module:
+        if saved_module is not None:
+            sys.modules[_SANDBOX_STORE_MODULE] = saved_module
+        else:
+            sys.modules.pop(_SANDBOX_STORE_MODULE, None)
+    else:
+        sys.modules.pop(_SANDBOX_STORE_MODULE, None)
+
 
 # --------------------------------------------------------------------------
 # Fingerprint / tripwire helpers (pure; exercised by the self-tests)
@@ -206,6 +228,7 @@ def _kernel_modules() -> list:
 @pytest.fixture(scope="module")
 def sweep_env(isolated_index):
     """Module-scoped: index override + session-state snapshot, both restored."""
+    had_store, saved_store = _sandbox_store_module_snapshot()
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("FLEXTOOLSMCP_INDEX_DIR", str(isolated_index))
         srv = _load_server_module()
@@ -223,6 +246,7 @@ def sweep_env(isolated_index):
         finally:
             vars(state).clear()
             vars(state).update(saved)
+            _restore_sandbox_store_module(had_store, saved_store)
 
 
 @pytest.fixture()
@@ -829,6 +853,24 @@ def test_reemit_site_with_extra_keeps_envelope_and_extras(srv, isolated_home, mo
     after = _assert_reemit(before_text, result[0].text, {"json_path": "$.assertions[1].expected"})
     assert after["error_code"] == "parse_sandbox_refused"
     assert after["reason"] == "corpus_invalid"
+
+
+def test_selftest_sandbox_store_module_restore():
+    """#483: teardown drops a sweep-time import but preserves a pre-existing module."""
+    import types
+
+    had, saved = _sandbox_store_module_snapshot()
+    try:
+        fake = types.ModuleType(_SANDBOX_STORE_MODULE)
+        sys.modules[_SANDBOX_STORE_MODULE] = fake
+        _restore_sandbox_store_module(False, None)
+        assert _SANDBOX_STORE_MODULE not in sys.modules
+
+        sys.modules[_SANDBOX_STORE_MODULE] = fake
+        _restore_sandbox_store_module(True, fake)
+        assert sys.modules[_SANDBOX_STORE_MODULE] is fake
+    finally:
+        _restore_sandbox_store_module(had, saved)
 
 
 def test_selftest_reemit_check_detects_lost_key_and_dropped_extra():

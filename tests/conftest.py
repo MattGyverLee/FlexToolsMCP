@@ -225,11 +225,16 @@ def _set_kernel_api_index_on_all(index) -> None:
 
 @pytest.fixture(autouse=True)
 def _restore_kernel_api_index_after_test():
-    """#481: many fixtures call ``set_api_index()`` / ``initialize_kernel()``;
-    clear the global index on both import paths (``flextoolsmcp.server`` and
-    bare ``server``) so shuffled runs do not poison canonical_intents."""
+    """#481: restore the process-global api_index after each test.
+
+    Many fixtures call ``set_api_index()`` / ``initialize_kernel()`` during a
+    test. Save the value present at setup and put it back at teardown so a
+    test cannot leave a loaded index on the kernel for the next one (shuffle
+    safety for canonical_intents / list_recipes polluters). Do **not** force
+    ``None`` at setup: module-scoped fixtures (e.g. issue #85 / #53 workflow
+    gates) load the index once per module and every test in that module needs
+    it still present."""
     prev = _kernel_index_modules()[0].get_api_index()
-    _set_kernel_api_index_on_all(None)
     yield
     _set_kernel_api_index_on_all(prev)
 

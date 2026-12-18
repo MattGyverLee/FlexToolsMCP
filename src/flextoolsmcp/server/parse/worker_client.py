@@ -683,6 +683,8 @@ class ParseWorkerClient:
         wordform: str,
         level: str = "plain",
         restricted_to: Optional[tuple] = None,
+        restricted_open_id: Optional[int] = None,
+        restriction_morphs: Optional[list] = None,
         priority: int = 1,
         index_in_run: int = 0,
         vernacular_ws: Optional[str] = None,
@@ -719,6 +721,10 @@ class ParseWorkerClient:
             message["vernacular_ws"] = vernacular_ws
         if engine_at_submission is not None:
             message["engine_at_submission"] = engine_at_submission
+        if restricted_open_id is not None:
+            message["restricted_open_id"] = int(restricted_open_id)
+        if restriction_morphs is not None:
+            message["restriction_morphs"] = list(restriction_morphs)
 
         try:
             await self._send(message)

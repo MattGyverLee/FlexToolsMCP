@@ -27,6 +27,18 @@ class _ParseBackend:
     than a simplification that hides the parts that will actually be hard.
     """
 
+    @property
+    def project_open_id(self) -> int:
+        """Which project open is active (#512); 0 = never opened.
+
+        HVOs are renumbered on every open, so a restricted parse names the
+        open its HVOs came from and the worker re-resolves on a mismatch.
+        Backends that open a project bump `_open_epoch` on each open; this
+        is deliberately NOT the stub's `open_count`, which counts explicit
+        `open()` calls for the idle-release tests.
+        """
+        return int(getattr(self, "_open_epoch", 0) or 0)
+
     def is_open(self) -> bool:
         """Does this backend currently hold a project open (#223)?
 
@@ -233,6 +245,11 @@ class _StubBackend(_ParseBackend):
         #: `open()` for the stub branch, so it starts ready like the real
         #: backend does after its own startup `open()`.
         self._project_open = not start_closed
+        #: Explicit `open()` calls only (#223 tests assert this); the stub
+        #: starts ready without one, so this starts at 0 either way.
+        self.open_count = 0
+        #: #512 open epoch: 1 for the initial ready open, +1 per reopen.
+        self._open_epoch = 1 if self._project_open else 0
         #: #499: a worker started the way the real one now is (closed until
         #: its first request), and one whose open fails with this message.
         #: Only `worker_main` sets them, from test environment variables.
@@ -241,8 +258,10 @@ class _StubBackend(_ParseBackend):
         #: What `turn_facts()` reports: `detached`, `detached_unshared`,
         #: `attached_shared` or `attached_unshared` (a stub worker with a turn, under test only).
         self._turn_mode = turn_mode
-        self.open_count = 0
         self.release_count = 0
+        #: #512: LCM renumbers HVOs on every open; tests shift msa_hvos by epoch.
+        self._hvo_epoch = max(0, self._open_epoch - 1) * 100
+        self.restricted_last: Optional[tuple[int, ...]] = None
 
     def is_open(self) -> bool:
         return self._project_open
@@ -254,6 +273,8 @@ class _StubBackend(_ParseBackend):
             raise RuntimeError(self._open_error)
         self._project_open = True
         self.open_count += 1
+        self._open_epoch += 1
+        self._hvo_epoch = max(0, self._open_epoch - 1) * 100
 
     def turn_facts(self) -> dict[str, Any]:
         return {
@@ -278,6 +299,9 @@ class _StubBackend(_ParseBackend):
     ) -> dict[str, Any]:
         if self._parse_seconds:
             time.sleep(self._parse_seconds)
+
+        if level == "restricted":
+            self.restricted_last = restricted_to
 
         if level == "restricted" and not restricted_to:
             # The stub refuses exactly where the real backend refuses. It is
@@ -325,15 +349,19 @@ class _StubBackend(_ParseBackend):
         make `ambiguous` and `no_msa` unreachable, and a stub that can only
         produce success is the one that lets a collapse of the three
         outcomes pass unnoticed.
+
+        `_hvo_epoch` shifts MSA HVOs on each reopen (#512) so tests can show
+        renumbering without a live project.
         """
+        base = self._hvo_epoch
         return [
-            {"headword": "pukul", "entry_hvo": 101,
-             "senses": ["hit"], "msa_hvos": [5001]},
-            {"headword": "kirim", "entry_hvo": 102,
-             "senses": ["send"], "msa_hvos": [5002]},
-            {"headword": "kirim", "entry_hvo": 103,
-             "senses": ["deliver"], "msa_hvos": [5003]},
-            {"headword": "kosong", "entry_hvo": 104,
+            {"headword": "pukul", "entry_hvo": 101 + base,
+             "senses": ["hit"], "msa_hvos": [5001 + base]},
+            {"headword": "kirim", "entry_hvo": 102 + base,
+             "senses": ["send"], "msa_hvos": [5002 + base]},
+            {"headword": "kirim", "entry_hvo": 103 + base,
+             "senses": ["deliver"], "msa_hvos": [5003 + base]},
+            {"headword": "kosong", "entry_hvo": 104 + base,
              "senses": ["empty"], "msa_hvos": []},
         ]
 

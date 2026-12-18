@@ -251,7 +251,7 @@ class MorphResolutionRefused(Exception):
 
 async def _resolve_restriction(
     project_name: str, morphs: List[MorphSpec]
-) -> tuple[int, ...]:
+) -> tuple[tuple[int, ...], int]:
     """Turn a decomposition into the MSA identifiers the parser requires.
 
     RESOLUTION COMPLETES BEFORE ANY PARSE IS ENQUEUED. That ordering is the
@@ -333,7 +333,8 @@ async def _resolve_restriction(
         if hvo not in seen:
             seen.add(hvo)
             unique.append(hvo)
-    return tuple(unique)
+    open_id = int(answer.get("project_open_id") or 0)
+    return tuple(unique), open_id
 
 
 def _morph_payload(morph: MorphSpec) -> Dict[str, Any]:

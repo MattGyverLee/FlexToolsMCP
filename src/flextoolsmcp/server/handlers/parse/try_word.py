@@ -31,6 +31,7 @@ from . import common
 from .common import (
     MorphResolutionRefused,
     _grammar_scan_rung,
+    _morph_payload,
     _refusal_from_failure,
     _resolve_restriction,
     _rung,
@@ -97,6 +98,8 @@ async def handle_flextools_try_word(args: dict) -> List[TextContent]:
         return await _measurement_response(project_name, word, float(bound_seconds))
 
     restricted_to: Optional[tuple] = None
+    restricted_open_id: Optional[int] = None
+    restriction_morphs: Optional[list] = None
     if level == "restricted":
         morphs = [
             m if isinstance(m, MorphSpec) else MorphSpec(**m)
@@ -110,8 +113,11 @@ async def handle_flextools_try_word(args: dict) -> List[TextContent]:
         for index, morph in enumerate(morphs):
             if morph.position is None:
                 morph.position = index
+        restriction_morphs = [_morph_payload(m) for m in morphs]
         try:
-            restricted_to = await _resolve_restriction(project_name, morphs)
+            restricted_to, restricted_open_id = await _resolve_restriction(
+                project_name, morphs
+            )
         except MorphResolutionRefused as refused:
             # No parse has run and none will. That is the requirement
             # (FR-019) and the thing SC-005 asserts as a negative.
@@ -132,6 +138,8 @@ async def handle_flextools_try_word(args: dict) -> List[TextContent]:
             wordforms=[word],
             level=level,
             restricted_to=restricted_to,
+            restricted_open_id=restricted_open_id,
+            restriction_morphs=restriction_morphs,
             priority=Priority.TRY_A_WORD,
         )
     except WorkerError as exc:
@@ -357,14 +365,12 @@ def _inline_response(
         if level == "restricted":
             # Echoed so the caller can see exactly what was traced. It is
             # what they gave, resolved -- never widened, never reordered
-            # and never re-scored (FR-023).
-            # `list(restricted_to)`, never `restricted_to or ()`. This
-            # branch only runs for `restricted`, where the selection is
-            # guaranteed non-empty -- but an or-default here would echo an
-            # unrestricted parse as `restricted_to: []`, and in this
-            # domain's vocabulary `[]` means "admit nothing", which is the
-            # opposite. The idiom is removed rather than argued about.
-            result["restricted_to"] = list(restricted_to)
+            # and never re-scored (FR-023). After a project reopen the
+            # worker may re-resolve; prefer the HVOs actually used (#512).
+            used = entry.get("restricted_to")
+            if used is None and restricted_to is not None:
+                used = list(restricted_to)
+            result["restricted_to"] = list(used) if used is not None else []
 
     result.update(_level_guidance(level, result))
     # #500: the project changed after the worker opened it, so this answer

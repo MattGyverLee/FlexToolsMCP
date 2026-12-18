@@ -237,6 +237,7 @@ class RecordingWorker:
             "resolutions": rows,
             "index_ready": True,
             "index_entries": len(index),
+            "project_open_id": 1,
         }
 
     async def cancel_run(self, run_id):

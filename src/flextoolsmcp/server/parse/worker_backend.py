@@ -27,6 +27,18 @@ class _ParseBackend:
     than a simplification that hides the parts that will actually be hard.
     """
 
+    @property
+    def project_open_id(self) -> int:
+        """Which project open is active (#512); 0 = never opened.
+
+        HVOs are renumbered on every open, so a restricted parse names the
+        open its HVOs came from and the worker re-resolves on a mismatch.
+        Backends that open a project bump `_open_epoch` on each open; this
+        is deliberately NOT the stub's `open_count`, which counts explicit
+        `open()` calls for the idle-release tests.
+        """
+        return int(getattr(self, "_open_epoch", 0) or 0)
+
     def is_open(self) -> bool:
         """Does this backend currently hold a project open (#223)?
 
@@ -233,9 +245,11 @@ class _StubBackend(_ParseBackend):
         #: `open()` for the stub branch, so it starts ready like the real
         #: backend does after its own startup `open()`.
         self._project_open = not start_closed
-        if self._project_open:
-            #: The stub skips an explicit first `open()` when it starts ready.
-            self.open_count = 1
+        #: Explicit `open()` calls only (#223 tests assert this); the stub
+        #: starts ready without one, so this starts at 0 either way.
+        self.open_count = 0
+        #: #512 open epoch: 1 for the initial ready open, +1 per reopen.
+        self._open_epoch = 1 if self._project_open else 0
         #: #499: a worker started the way the real one now is (closed until
         #: its first request), and one whose open fails with this message.
         #: Only `worker_main` sets them, from test environment variables.
@@ -244,11 +258,9 @@ class _StubBackend(_ParseBackend):
         #: What `turn_facts()` reports: `detached`, `detached_unshared`,
         #: `attached_shared` or `attached_unshared` (a stub worker with a turn, under test only).
         self._turn_mode = turn_mode
-        if not self._project_open:
-            self.open_count = 0
         self.release_count = 0
         #: #512: LCM renumbers HVOs on every open; tests shift msa_hvos by epoch.
-        self._hvo_epoch = max(0, self.open_count - 1) * 100 if self._project_open else 0
+        self._hvo_epoch = max(0, self._open_epoch - 1) * 100
         self.restricted_last: Optional[tuple[int, ...]] = None
 
     def is_open(self) -> bool:
@@ -261,7 +273,8 @@ class _StubBackend(_ParseBackend):
             raise RuntimeError(self._open_error)
         self._project_open = True
         self.open_count += 1
-        self._hvo_epoch = max(0, self.open_count - 1) * 100
+        self._open_epoch += 1
+        self._hvo_epoch = max(0, self._open_epoch - 1) * 100
 
     def turn_facts(self) -> dict[str, Any]:
         return {

@@ -445,9 +445,9 @@ class ParseWorker:
 
     def _sync_project_open_id(self) -> None:
         """Record the id of the project open the worker just established."""
-        open_count = getattr(self._backend, "open_count", None)
-        if isinstance(open_count, int) and open_count > 0:
-            self._project_open_id = open_count
+        open_id = getattr(self._backend, "project_open_id", None)
+        if isinstance(open_id, int) and open_id > 0:
+            self._project_open_id = open_id
         else:
             self._project_open_id += 1
 

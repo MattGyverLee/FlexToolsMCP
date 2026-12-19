@@ -285,8 +285,8 @@ class TestLiveGate:
         data = _run(_base_args(DOCS_ONLY_WRITES))
         assert data["error_code"] == "partial_module_structure", data
         assert data["also_unprotected_writes"] is True
-        # The real certifier also lists the raw-LCM row of the same call.
-        assert "LexEntryOperations.SetLexemeForm()" in data["mutations_found"]
+        # Pin the certifier list (issue #497 / 491 QC P2-3): membership-only hid drift.
+        assert data["mutations_found"] == ["LexEntryOperations.SetLexemeForm()"]
         assert "if modifyAllowed:" in data["message"]
         assert "skip_module_check=True" in data["next_steps"][0]
         assert "FlexToolsModuleClass(Main, docs)" in data["suggested_scaffold"]

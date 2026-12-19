@@ -206,7 +206,8 @@ def install_fake_flexicon_surface(monkeypatch, tmp_path) -> None:
         fi.importlib.util, "find_spec",
         lambda name, *a, **k: _Spec() if name == "flexicon" else real_find_spec(name, *a, **k),
     )
-    fi._SURFACE_CACHE.clear()
+    # Replace the cache via monkeypatch only; do not clear the module global
+    # (order-dependent pollution for flexicon import tests, #497 test hygiene).
     monkeypatch.setattr(fi, "_SURFACE_CACHE", {})
 
 
@@ -323,7 +324,7 @@ def validate_only_checks(*, code, api_idx=None, session_state_obj=None,
 def stop_before_execution(monkeypatch) -> None:
     """Fake the module run (success, no messages) so a test that only cares
     about preflight does not open a project."""
-    async def _ok(path, timeout_seconds):
+    async def _ok(path, timeout_seconds=None):
         payload = {
             "success": True,
             "summary": {"info_count": 0, "warning_count": 0, "error_count": 0},

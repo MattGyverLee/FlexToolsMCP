@@ -51,6 +51,9 @@ def _parse_return_type(return_type: str) -> Optional[Tuple[str, str]]:
     rt = (return_type or "").strip()
     if not rt:
         return None
+    # Flexicon stubs occasionally emit an unparameterized ``list`` (StStyleOperations.GetAll).
+    if rt == "list":
+        return "python_list", "unknown"
     for pattern, shape in _RETURN_TYPE_PATTERNS:
         match = pattern.match(rt)
         if match:

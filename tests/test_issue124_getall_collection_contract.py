@@ -29,6 +29,12 @@ class TestInferGetallCollectionContract(unittest.TestCase):
         self.assertEqual(c["element_type"], "Any")
         self.assertFalse(c["yields_lcm_objects"])
 
+    def test_unparameterized_list(self):
+        c = infer_getall_collection_contract("list")
+        self.assertEqual(c["shape"], "python_list")
+        self.assertEqual(c["element_type"], "unknown")
+        self.assertTrue(c["behavioral"])
+
     def test_allomorph_collection_is_wrapper_not_lcm(self):
         c = infer_getall_collection_contract("AllomorphCollection[Allomorph]")
         self.assertEqual(c["shape"], "allomorph_collection")

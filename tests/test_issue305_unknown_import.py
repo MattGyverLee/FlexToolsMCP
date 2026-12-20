@@ -61,9 +61,9 @@ def fake_surface(tmp_path, monkeypatch):
         fi.importlib.util, "find_spec",
         lambda name, *a, **k: _Spec() if name == "flexicon" else real_find_spec(name, *a, **k),
     )
-    fi._SURFACE_CACHE.clear()
+    # Isolate cache per test; never clear the process-global dict (#497 hygiene).
+    monkeypatch.setattr(fi, "_SURFACE_CACHE", {})
     yield fi.load_surface()
-    fi._SURFACE_CACHE.clear()
 
 
 ACCESSORS = {
@@ -130,11 +130,11 @@ class TestUnknownNames:
         assert r["has_unknown"] is True
         assert "has no 'Nope'" in r["issues"][0]["suggestion"]
 
-    def test_star_reexport_module_is_open(self, fake_surface, tmp_path):
+    def test_star_reexport_module_is_open(self, fake_surface, tmp_path, monkeypatch):
         (tmp_path / "flexicon" / "code" / "Lexicon" / "__init__.py").write_text(
             "from .LexEntryOperations import *\n", encoding="utf-8"
         )
-        fi._SURFACE_CACHE.clear()
+        monkeypatch.setattr(fi, "_SURFACE_CACHE", {})
         surface = fi.load_surface()
         assert _check("from flexicon.code.Lexicon import Anything\n", surface)["has_unknown"] is False
 
@@ -142,14 +142,14 @@ class TestUnknownNames:
 class TestFailOpen:
     def test_no_source_and_no_index_skips(self, monkeypatch):
         monkeypatch.setattr(fi.importlib.util, "find_spec", lambda name, *a, **k: None)
-        fi._SURFACE_CACHE.clear()
+        monkeypatch.setattr(fi, "_SURFACE_CACHE", {})
         assert fi.load_surface(None) is None
         r = fi.check_imports(ast.parse("from flexicon import Whatever\n"), None)
         assert r["has_unknown"] is False
 
     def test_index_fallback_checks_root_names_only(self, monkeypatch):
         monkeypatch.setattr(fi.importlib.util, "find_spec", lambda name, *a, **k: None)
-        fi._SURFACE_CACHE.clear()
+        monkeypatch.setattr(fi, "_SURFACE_CACHE", {})
 
         class Idx:
             flexicon = {"entities": {
@@ -191,9 +191,9 @@ class TestRuntimeDiagnosis:
 
 
 @pytest.mark.skipif(importlib.util.find_spec("flexicon") is None, reason="pyflexicon not installed")
-def test_real_install_issue_examples():
+def test_real_install_issue_examples(monkeypatch):
     """The exact names from the issue, against the installed flexicon."""
-    fi._SURFACE_CACHE.clear()
+    monkeypatch.setattr(fi, "_SURFACE_CACHE", {})
     code = (
         "from flexicon import WfiWordformOperations, LexEntryOperations, FLExProject\n"
         "import flexicon.Lexicon\n"

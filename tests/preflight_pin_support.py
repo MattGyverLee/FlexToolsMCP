@@ -206,7 +206,6 @@ def install_fake_flexicon_surface(monkeypatch, tmp_path) -> None:
         fi.importlib.util, "find_spec",
         lambda name, *a, **k: _Spec() if name == "flexicon" else real_find_spec(name, *a, **k),
     )
-    fi._SURFACE_CACHE.clear()
     monkeypatch.setattr(fi, "_SURFACE_CACHE", {})
 
 

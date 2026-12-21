@@ -197,6 +197,10 @@ class PreflightReport:
 
     @property
     def failed_gates(self) -> List[str]:
+        """Names of gates that failed, in evaluation order (tests only).
+
+        Production paths use ``first_reject`` / ``render_first_reject`` instead.
+        """
         return [o.gate for o in self.outcomes if not o.passed]
 
     def outcome(self, gate: str) -> Optional[GateOutcome]:

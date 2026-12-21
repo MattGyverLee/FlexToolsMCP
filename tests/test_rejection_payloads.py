@@ -143,10 +143,10 @@ class TestIssue20InlineDiscoveryHandler(unittest.TestCase):
     """Exercise ``preflight.helpers.inline_discovery_docs`` for rejections."""
 
     def test_inline_discovery_returns_method_shapes(self):
-        from server.preflight.helpers import inline_discovery_docs as _inline_discovery_docs
+        from server.preflight.helpers import inline_discovery_docs
 
         api_idx = _FakeAPIIndex(entities={"SegmentOperations": SEG_OPS_ENTITY})
-        result = _inline_discovery_docs(["SegmentOperations"], api_idx)
+        result = inline_discovery_docs(["SegmentOperations"], api_idx)
         self.assertIn("SegmentOperations", result)
         doc = result["SegmentOperations"]
         method_names = {m["name"] for m in doc["methods"]}
@@ -154,24 +154,24 @@ class TestIssue20InlineDiscoveryHandler(unittest.TestCase):
         self.assertEqual(doc["category"], "texts")
 
     def test_inline_discovery_resolves_accessor_to_ops_class(self):
-        from server.preflight.helpers import inline_discovery_docs as _inline_discovery_docs
+        from server.preflight.helpers import inline_discovery_docs
 
         api_idx = _FakeAPIIndex(entities={"SegmentOperations": SEG_OPS_ENTITY})
         # Caller passes the accessor form; the helper should still resolve it.
-        result = _inline_discovery_docs(["Segment"], api_idx)
+        result = inline_discovery_docs(["Segment"], api_idx)
         self.assertIn("SegmentOperations", result)
 
     def test_inline_discovery_skips_unknown_entities(self):
-        from server.preflight.helpers import inline_discovery_docs as _inline_discovery_docs
+        from server.preflight.helpers import inline_discovery_docs
 
         api_idx = _FakeAPIIndex(entities={})
-        result = _inline_discovery_docs(["DoesNotExistOperations"], api_idx)
+        result = inline_discovery_docs(["DoesNotExistOperations"], api_idx)
         self.assertEqual(result, {})
 
     def test_inline_discovery_handles_none_api_index(self):
-        from server.preflight.helpers import inline_discovery_docs as _inline_discovery_docs
+        from server.preflight.helpers import inline_discovery_docs
 
-        result = _inline_discovery_docs(["SegmentOperations"], None)
+        result = inline_discovery_docs(["SegmentOperations"], None)
         self.assertEqual(result, {})
 
 

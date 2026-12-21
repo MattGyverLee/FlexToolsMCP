@@ -136,6 +136,14 @@ class TestDetect:
         assert m[0].category == "writing_system"
         assert m[0].failure_class == "crashes_holder"
 
+    def test_a_singular_writing_system_facade_alias(self):
+        """flexicon alias project.WritingSystem must match project.WritingSystems (#643)."""
+        m = detect(main('project.WritingSystem.Ensure("en", "English", False)'))
+        assert keys(m) == ["ws.ensure"]
+        assert m[0].call == "WritingSystemOperations.Ensure"
+        m2 = detect(main('project.WritingSystem.Create("qaa-x-test")'))
+        assert keys(m2) == ["ws.wrapper"]
+
     def test_b_accessor_alias(self):
         m = detect(main('ws = project.WritingSystems\nws.Ensure("en")'))
         assert keys(m) == ["ws.ensure"]
@@ -333,8 +341,9 @@ class TestDetect:
         from flextoolsmcp.server.exclusive_access import _FACADE_ATTRS
 
         entities = load_index().flexicon["entities"]
-        for cls, attr in _FACADE_ATTRS.items():
-            assert entities[cls]["access_path"] == f"project.{attr}"
+        for cls, facade_attrs in _FACADE_ATTRS.items():
+            index_attr = entities[cls]["access_path"].removeprefix("project.")
+            assert index_attr in facade_attrs
 
     def test_k_dead_code_still_matches(self):
         m = detect(main('if False:\n    project.WritingSystems.Delete("qaa")'))

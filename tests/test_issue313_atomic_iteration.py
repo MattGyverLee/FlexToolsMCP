@@ -141,7 +141,7 @@ def test_casting_decision_drops_issue_on_iterated_atomic(monkeypatch):
     """The shared casting decision, a direct unit call (not through the
     handler). The real detector already skips an iterated atomic, so the
     defense-in-depth branch is reached by feeding the decision a detector
-    result that still carries it (the helper's own module-level detector)."""
+    result that still carries it (#497 / 491 QC P2-4: intentional stub)."""
     from flextoolsmcp.server.preflight import helpers
 
     monkeypatch.setattr(

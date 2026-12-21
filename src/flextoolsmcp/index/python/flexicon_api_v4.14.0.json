@@ -69415,6 +69415,69 @@
           "usage_hint": "retrieval"
         },
         {
+          "description": "Link an existing LinkedFiles catalog file to a pronunciation.\n\nUnlike :meth:`AddMediaFile`, does not copy bytes from disk. Wraps the\ngiven catalog ``ICmFile`` in a new ``ICmMedia`` on ``MediaFilesOS``\n(issue #828), matching ``DataNotebookOperations.AddMediaFile``.\n",
+          "example": "            >>> pron = list(project.Pronunciations.GetAll(entry))[0]\n            >>> catalog = project.Media.Find(\"shared.wav\")\n            >>> owned = project.Pronunciations.LinkMediaFile(pron, catalog)\n            >>> pron2 = entry.PronunciationsOS[1]\n            >>> project.Pronunciations.LinkMediaFile(pron2, catalog)  # same ICmFile, two ICmMedia\n\n        See Also:\n            AddMediaFile, RemoveMediaFile, GetMediaFiles",
+          "is_classmethod": false,
+          "is_mutating": true,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "LinkMediaFile",
+          "output_behavior": {
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_ReadOnlyError: If the project is not opened with write enabled."
+              },
+              {
+                "exception": "FP",
+                "when": "_NullParameterError: If pronunciation_or_hvo or media_file is None."
+              },
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If the pronunciation has no media collection, the"
+              }
+            ],
+            "notes": [],
+            "success": {
+              "description": "ICmMedia: The owned media entry (existing when already linked).",
+              "type": "ICmMedia"
+            }
+          },
+          "parameters": [
+            {
+              "default": null,
+              "description": "The ILexPronunciation object or HVO.",
+              "name": "pronunciation_or_hvo",
+              "type": ""
+            },
+            {
+              "default": null,
+              "description": "Catalog ``ICmFile`` (from ``project.Media``), an ``ICmMedia`` already on this pronunciation, or an HVO for either.",
+              "name": "media_file",
+              "type": ""
+            },
+            {
+              "default": null,
+              "description": "Descriptive label stored on ``ICmMedia.Label``.",
+              "name": "label",
+              "type": "str, optional"
+            }
+          ],
+          "raises": [
+            "FP_ReadOnlyError: If the project is not opened with write enabled.",
+            "FP_NullParameterError: If pronunciation_or_hvo or media_file is None.",
+            "FP_ParameterError: If the pronunciation has no media collection, the",
+            "catalog file does not exist, or ``ICmMedia`` is not on this",
+            "pronunciation."
+          ],
+          "return_type": "ICmMedia",
+          "returns": "ICmMedia: The owned media entry (existing when already linked). ",
+          "signature": "LinkMediaFile(pronunciation_or_hvo, media_file, label=None)",
+          "summary": "Link an existing LinkedFiles catalog file to a pronunciation.",
+          "usage_hint": null
+        },
+        {
           "description": "Move a media file from one pronunciation to another pronunciation.\n\nThis is useful when reorganizing pronunciations or moving audio recordings to the\ncorrect pronunciation variant.\n",
           "example": "            >>> # Move audio from one pronunciation to another\n            >>> entry = list(project.LexiconAllEntries())[0]\n            >>> pron1 = entry.PronunciationsOS[0]  # IPA: [rʌn]\n            >>> pron2 = entry.PronunciationsOS[1]  # IPA: [ɹʌn]\n            >>>\n            >>> media_files = project.Pronunciations.GetMediaFiles(pron1)\n            >>> # Move the audio to the correct pronunciation variant\n            >>> project.Pronunciations.MoveMediaFile(media_files[0], pron1, pron2)\n            >>>\n            >>> # Verify the move\n            >>> print(f\"Pron 1 media: {project.Pronunciations.GetMediaCount(pron1)}\")\n            >>> print(f\"Pron 2 media: {project.Pronunciations.GetMediaCount(pron2)}\")\n\n            >>> # Can also move between different entries\n            >>> entry2 = list(project.LexiconAllEntries())[1]\n            >>> other_pron = entry2.PronunciationsOS[0]\n            >>> project.Pronunciations.MoveMediaFile(media_files[1], pron1, other_pron)\n",
           "is_classmethod": false,

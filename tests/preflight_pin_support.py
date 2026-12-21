@@ -259,11 +259,14 @@ _CLEAN_MODULE = (
     + "    report.Info('ok')" + _NL
 )
 
-_POS_MODULE = (
+POS_DISCOVERY_SNIPPET = (
     _HEADER
     + "def Main(project, report, modifyAllowed=False):" + _NL
     + "    project.POS.GetAll()" + _NL
 )
+
+# Back-compat for golden/parity rows that still import the private name.
+_POS_MODULE = POS_DISCOVERY_SNIPPET
 
 _MAIN_WRAPPED_SNIPPET = (
     "def Main(project, report, modifyAllowed):" + _NL
@@ -291,12 +294,14 @@ HVO_AND_ACF_MODULE = (
     + "    project.Foo.Bar(sense_or_hvo=12345)" + _NL
 )
 
-class _FakeIndex:
-    """Entity-table-only index for the undiscovered_entity rows."""
+class EntityTableIndex:
+    """Minimal flexicon entity table for undiscovered-entity gate rows."""
 
     def __init__(self, names):
         self.flexicon = {"entities": {n: {} for n in (*names, "FLExProject")}}
         self.casting_index = None
+
+_FakeIndex = EntityTableIndex
 
 # A fixable casting problem (`entry.HeadWord` -> ILexEntry(entry).HeadWord)
 # plus a LATER-gate failure (undefined_variables).

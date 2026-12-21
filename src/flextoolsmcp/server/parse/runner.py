@@ -621,6 +621,8 @@ class ParseRunner:
         wordforms: list[str],
         level: str = "plain",
         restricted_to: Optional[tuple[int, ...]] = None,
+        restricted_open_id: Optional[int] = None,
+        restriction_morphs: Optional[list] = None,
         priority: Priority = DEFAULT_SINGLE_WORD_PRIORITY,
         grace_window: Optional[float] = None,
         scope_fingerprint: Optional[dict[str, Any]] = None,
@@ -733,7 +735,15 @@ class ParseRunner:
             handle.observer.on_start(handle)
 
         handle.task = asyncio.create_task(
-            self._execute_run(handle, wordforms, level, restricted_to, filing_setup)
+            self._execute_run(
+                handle,
+                wordforms,
+                level,
+                restricted_to,
+                filing_setup,
+                restricted_open_id=restricted_open_id,
+                restriction_morphs=restriction_morphs,
+            )
         )
 
         # The grace window, in full. Note what is NOT here: no cancel, no
@@ -765,6 +775,9 @@ class ParseRunner:
         level: str,
         restricted_to: Optional[tuple[int, ...]],
         filing_setup: Optional[dict[str, Any]] = None,
+        *,
+        restricted_open_id: Optional[int] = None,
+        restriction_morphs: Optional[list] = None,
     ) -> None:
         """Drive one run to a terminal stage. Never raises.
 
@@ -839,6 +852,12 @@ class ParseRunner:
                 index, wordform = queued.index_in_run, queued.wordform
 
                 try:
+                    parse_kwargs: dict[str, Any] = dict(batch_kwargs)
+                    if queued.restricted_to is not None:
+                        if restricted_open_id is not None:
+                            parse_kwargs["restricted_open_id"] = restricted_open_id
+                        if restriction_morphs is not None:
+                            parse_kwargs["restriction_morphs"] = restriction_morphs
                     result = await worker.parse_word(
                         request_id=f"{handle.run_id}:{index}:{uuid.uuid4().hex[:8]}",
                         run_id=handle.run_id,
@@ -847,7 +866,7 @@ class ParseRunner:
                         restricted_to=queued.restricted_to,
                         priority=int(handle.priority),
                         index_in_run=index,
-                        **batch_kwargs,
+                        **parse_kwargs,
                     )
                 except WorkerError as exc:
                     if not self._is_word_error(handle, worker, exc):
@@ -877,6 +896,8 @@ class ParseRunner:
                     "wordform": wordform,
                     "parse": result.get("parse"),
                 }
+                if result.get("restricted_to") is not None:
+                    entry["restricted_to"] = result["restricted_to"]
                 if "assertion" in result:
                     # CP5 test mode: the data-model 6.5 assertion line.
                     entry["assertion"] = result["assertion"]

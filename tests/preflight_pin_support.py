@@ -19,6 +19,7 @@ import importlib.util
 import json
 import textwrap
 from typing import Any, Dict, Optional
+from unittest.mock import patch
 
 from flextoolsmcp.server import flexicon_imports as fi
 from flextoolsmcp.server import kernel, project_access, project_discovery
@@ -112,6 +113,24 @@ def parse(resp) -> dict:
     return json.loads(raw_text(resp))
 
 
+def _fake_run_script_stdout(
+    payload: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Deterministic module-run subprocess result for pin tests."""
+    body = payload if payload is not None else {"success": True, "messages": []}
+    return {
+        "stdout": "===FLEXTOOLS_RESULT_JSON===\n" + json.dumps(body),
+        "stderr": "",
+        "timeout": False,
+        "returncode": 0,
+    }
+
+
+async def _fake_run_script_async(path, timeout_seconds=None, **_kwargs):
+    """Single fake for ``execution_mod.run_script_async`` (install_env + stop_before_execution)."""
+    return _fake_run_script_stdout()
+
+
 def fresh_session(monkeypatch) -> None:
     """Reset the kernel session and point execution at it (restored by
     monkeypatch). Call before every run that must not see an earlier run's
@@ -170,14 +189,7 @@ def install_env(monkeypatch, tmp_path, *, healthy: bool = True) -> None:
     # per process: opt out so it can neither leak a host path nor depend on
     # test order.
     monkeypatch.setenv("FLEXTOOLSMCP_NO_WORKSPACE_CHECK", "1")
-
-    async def fake_run_script_async(path, timeout_seconds=None):
-        return {
-            "stdout": "===FLEXTOOLS_RESULT_JSON===\n"
-                      + json.dumps({"success": True, "messages": []}),
-            "stderr": "", "timeout": False, "returncode": 0,
-        }
-    monkeypatch.setattr(execution_mod, "run_script_async", fake_run_script_async)
+    monkeypatch.setattr(execution_mod, "run_script_async", _fake_run_script_async)
 
 
 def install_fake_flexicon_surface(monkeypatch, tmp_path) -> None:
@@ -206,6 +218,7 @@ def install_fake_flexicon_surface(monkeypatch, tmp_path) -> None:
         fi.importlib.util, "find_spec",
         lambda name, *a, **k: _Spec() if name == "flexicon" else real_find_spec(name, *a, **k),
     )
+    # Do not clear the process-global cache: monkeypatch restores it after the test.
     monkeypatch.setattr(fi, "_SURFACE_CACHE", {})
 
 
@@ -229,12 +242,8 @@ def run_module(code: str, *, write_enabled: bool = False, validate_only: bool = 
     # so a verdict never depends on the machine's saved config.
     args.setdefault("auto_fix", True)
     args.update(extra or {})
-    orig = execution_mod.get_api_index
-    execution_mod.get_api_index = lambda: index
-    try:
+    with patch.object(execution_mod, "get_api_index", lambda: index):
         return asyncio.run(execution_mod.handle_run_module(args))
-    finally:
-        execution_mod.get_api_index = orig
 
 
 # ---------------------------------------------------------------------------
@@ -250,11 +259,14 @@ _CLEAN_MODULE = (
     + "    report.Info('ok')" + _NL
 )
 
-_POS_MODULE = (
+POS_DISCOVERY_SNIPPET = (
     _HEADER
     + "def Main(project, report, modifyAllowed=False):" + _NL
     + "    project.POS.GetAll()" + _NL
 )
+
+# Back-compat for golden/parity rows that still import the private name.
+_POS_MODULE = POS_DISCOVERY_SNIPPET
 
 _MAIN_WRAPPED_SNIPPET = (
     "def Main(project, report, modifyAllowed):" + _NL
@@ -282,12 +294,14 @@ HVO_AND_ACF_MODULE = (
     + "    project.Foo.Bar(sense_or_hvo=12345)" + _NL
 )
 
-class _FakeIndex:
-    """Entity-table-only index for the undiscovered_entity rows."""
+class EntityTableIndex:
+    """Minimal flexicon entity table for undiscovered-entity gate rows."""
 
     def __init__(self, names):
         self.flexicon = {"entities": {n: {} for n in (*names, "FLExProject")}}
         self.casting_index = None
+
+_FakeIndex = EntityTableIndex
 
 # A fixable casting problem (`entry.HeadWord` -> ILexEntry(entry).HeadWord)
 # plus a LATER-gate failure (undefined_variables).
@@ -322,17 +336,14 @@ def validate_only_checks(*, code, api_idx=None, session_state_obj=None,
 def stop_before_execution(monkeypatch) -> None:
     """Fake the module run (success, no messages) so a test that only cares
     about preflight does not open a project."""
-    async def _ok(path, timeout_seconds):
-        payload = {
-            "success": True,
-            "summary": {"info_count": 0, "warning_count": 0, "error_count": 0},
-            "messages": [],
-        }
-        return {
-            "stdout": "===FLEXTOOLS_RESULT_JSON===" + json.dumps(payload),
-            "stderr": "",
-            "timeout": False,
-            "returncode": 0,
-        }
+
+    async def _ok(path, timeout_seconds=None, **_kwargs):
+        return _fake_run_script_stdout(
+            {
+                "success": True,
+                "summary": {"info_count": 0, "warning_count": 0, "error_count": 0},
+                "messages": [],
+            }
+        )
 
     monkeypatch.setattr(execution_mod, "run_script_async", _ok)

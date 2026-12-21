@@ -360,6 +360,21 @@ ALL_ERROR_CODES = [
         state_at_cancel="parsing",
         hint="This run has already ended; its partial results are readable.",
     )),
+    # parser-check CP5 codes (documented in TOOL-CONTRACT.md; #483 sweep)
+    ("parser_config_failed", dict(
+        exit_code=1,
+        stderr_tail="generator failed",
+        log_path="sandbox/generate-config.log",
+        run_id="b" * 32,
+    )),
+    ("parse_sandbox_refused", dict(
+        reason="sandbox_not_found",
+        name="missing",
+        path=None,
+        hint="Pick an existing sandbox name.",
+        needed_bytes=None,
+        free_bytes=None,
+    )),
 ]
 
 

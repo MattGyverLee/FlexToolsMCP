@@ -17899,7 +17899,7 @@
             },
             {
               "default": null,
-              "description": "The media file object (ICmFile) to attach.",
+              "description": "ICmMedia (as returned by GetMediaFiles) or ICmFile from ``project.Media`` to link on MediaFilesOS (issue #828).",
               "name": "media_file",
               "type": ""
             }
@@ -19125,7 +19125,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Get all media files attached to a notebook record.\n\nRetrieves all ICmFile objects (audio, video, images) that are attached\nto this notebook record.\n",
+          "description": "Get all media files attached to a notebook record.\n\nRetrieves all ICmMedia wrappers (audio, video, images) linked on\n``MediaFilesOS`` for this notebook record (issue #828).\n",
           "element_source_property": "MediaFilesOS",
           "element_type": "ICmMedia",
           "example": "            >>> record = project.DataNotebook.Find(\"Interview 1\")\n            >>> media_files = project.DataNotebook.GetMediaFiles(record)\n            >>> print(f\"Media files ({len(media_files)}):\")\n            >>> for media in media_files:\n            ...     path = project.Media.GetInternalPath(media)\n            ...     print(f\"  - {path}\")\n            Media files (2):\n              - audio/interview1.wav\n              - images/notes_photo.jpg\n",
@@ -19785,7 +19785,7 @@
             },
             {
               "default": null,
-              "description": "The media file object (ICmFile) to remove.",
+              "description": "ICmMedia (as returned by GetMediaFiles), its HVO, or a matching ICmFile handle (issues #828, #682).",
               "name": "media_file",
               "type": ""
             }
@@ -48507,7 +48507,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "Either an ICmFile object or its HVO",
+              "description": "An ICmFile, its HVO, or an owned ICmMedia from MediaFilesOS (issue #828; uses MediaFileRA).",
               "name": "media_or_hvo",
               "type": ""
             }
@@ -48592,7 +48592,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "Either an ICmFile object or its HVO",
+              "description": "An ICmFile, its HVO, or an owned ICmMedia from MediaFilesOS (returns the catalog ICmFile GUID; issue #828).",
               "name": "media_or_hvo",
               "type": ""
             }
@@ -48680,7 +48680,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "Either an ICmFile object or its HVO",
+              "description": "An ICmFile, its HVO, or an owned ICmMedia from MediaFilesOS (issue #828; uses MediaFileRA).",
               "name": "media_or_hvo",
               "type": ""
             }
@@ -48779,7 +48779,7 @@
           "parameters": [
             {
               "default": null,
-              "description": "Either an ICmFile object or its HVO",
+              "description": "An ICmFile, its HVO, or an owned ICmMedia from MediaFilesOS (issue #828; uses MediaFileRA).",
               "name": "media_or_hvo",
               "type": ""
             }

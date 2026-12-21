@@ -42,6 +42,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -58,16 +59,37 @@ class WatchError(RuntimeError):
     """The check could not run -- distinct from a finding."""
 
 
+_RETRY_AFTER_RE = re.compile(r"try again in ([\d.]+)s", re.I)
+_MAX_GH_ATTEMPTS = 5
+
+
 def _gh(args: List[str]) -> str:
-    try:
-        proc = subprocess.run(
-            ["gh", *args], capture_output=True, text=True, encoding="utf-8", timeout=120
-        )
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise WatchError(f"gh {' '.join(args[:3])}: {e}") from e
-    if proc.returncode != 0:
-        raise WatchError(f"gh {' '.join(args[:3])} failed: {proc.stderr.strip()}")
-    return proc.stdout
+    """Run ``gh`` with retries on secondary GitHub API rate limits (HTTP 429)."""
+    last_err = ""
+    for attempt in range(_MAX_GH_ATTEMPTS):
+        try:
+            proc = subprocess.run(
+                ["gh", *args],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=120,
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise WatchError(f"gh {' '.join(args[:3])}: {e}") from e
+        if proc.returncode == 0:
+            return proc.stdout
+        last_err = proc.stderr.strip()
+        retryable = "HTTP 429" in last_err or "rate limit" in last_err.lower()
+        if retryable and attempt + 1 < _MAX_GH_ATTEMPTS:
+            m = _RETRY_AFTER_RE.search(last_err)
+            wait_s = float(m.group(1)) if m else min(2.0 ** attempt, 60.0)
+            time.sleep(wait_s + 0.25)
+            continue
+        raise WatchError(f"gh {' '.join(args[:3])} failed: {last_err}")
+    raise WatchError(
+        f"gh {' '.join(args[:3])} failed after {_MAX_GH_ATTEMPTS} attempts: {last_err}"
+    )
 
 
 def _search(kind: str, query: str) -> List[Dict[str, Any]]:

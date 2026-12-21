@@ -285,7 +285,7 @@ class TestLiveGate:
         data = _run(_base_args(DOCS_ONLY_WRITES))
         assert data["error_code"] == "partial_module_structure", data
         assert data["also_unprotected_writes"] is True
-        # Pin the certifier list (issue #497 / 491 QC P2-3): membership-only hid drift.
+        # Pin the full list (same shape as build_partial_module_rejection above).
         assert data["mutations_found"] == ["LexEntryOperations.SetLexemeForm()"]
         assert "if modifyAllowed:" in data["message"]
         assert "skip_module_check=True" in data["next_steps"][0]

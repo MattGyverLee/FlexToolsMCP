@@ -302,6 +302,13 @@ class ParseWorkerClient:
         A worker wedged inside a grammar load will not answer a `shutdown`,
         and it is holding a `.fwdata` lock while it does not -- so the tree
         goes regardless of how politely it was asked (issue #57).
+
+        #500 / shared projects: after a successful open the worker detaches
+        (stops the idle-save timer and gives up the Master lock) before it
+        parses. The `_GRACEFUL_SHUTDOWN_SECONDS` wait and any later process-
+        tree kill therefore cannot strand another program's committed edits on
+        the shared commit log. The old failure mode was a read-only Master
+        killed before its ~10 s idle flush wrote peer edits to `.fwdata`.
         """
         if self._closed:
             return

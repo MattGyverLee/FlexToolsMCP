@@ -89,6 +89,28 @@ def test_search_failure_is_exit_2_not_a_verdict(watch, monkeypatch):
     assert watch.main([]) == 2
 
 
+def test_gh_retries_on_http_429_then_succeeds(watch, monkeypatch):
+    calls = []
+    responses = [
+        (1, "", "gh: try again in 0.01s (HTTP 429)"),
+        (0, "ok", ""),
+    ]
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        code, out, err = responses[min(len(calls) - 1, len(responses) - 1)]
+        class _P:
+            returncode = code
+            stdout = out
+            stderr = err
+        return _P()
+
+    monkeypatch.setattr(watch.subprocess, "run", fake_run)
+    monkeypatch.setattr(watch.time, "sleep", lambda _: None)
+    assert watch._gh(["api", "-X", "GET", "search/code"]) == "ok"
+    assert len(calls) == 2
+
+
 class _FakeGh:
     def __init__(self, issues, labels=("upstream-flag-watch",)):
         self.issues, self.labels, self.calls = issues, list(labels), []

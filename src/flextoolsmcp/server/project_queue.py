@@ -738,6 +738,12 @@ def _acquire_blocking(
                     ahead == 1 and free_since is not None and now - free_since >= frozen
                 ):
                     turn_native = _try_open_turn(turn_path)
+                    if turn_native is None:
+                        # Second separated reading, as in queue_status: one run of
+                        # collisions with another waiter's probe is not a holder
+                        # (cycle 2 P1.1; Windows CI under constant probing).
+                        time.sleep(random.uniform(0.05, 0.10))
+                        turn_native = _try_open_turn(turn_path)
                     busy = turn_native is None
                     busy_streak = busy_streak + 1 if busy else 0
                 else:
@@ -757,6 +763,15 @@ def _acquire_blocking(
                             free_since = now
                 if turn_native is not None:
                     break
+
+                if max_wait == 0:
+                    raise QueueTimeout({
+                        "reason": REASON_PROJECT_TURN,
+                        "holder": _read_holder(qdir) if busy else None,
+                        "waited_seconds": round(now - start, 3),
+                        "ahead": ahead,
+                        "max_wait_seconds": max_wait,
+                    })
 
                 had_to_wait = True
                 waited = now - start

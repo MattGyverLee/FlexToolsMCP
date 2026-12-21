@@ -128,6 +128,7 @@ class GateOutcome:
         self.updates = updates
 
     def check(self) -> Dict[str, Any]:
+        """Build and cache the validate_only ``checks[]`` entry for this gate."""
         if self._cached is None:
             self._cached = self._render()
         return self._cached
@@ -193,21 +194,24 @@ class PreflightReport:
 
     @property
     def passed(self) -> bool:
+        """True when every gate outcome in ``outcomes`` passed."""
         return all(o.passed for o in self.outcomes)
 
     @property
     def failed_gates(self) -> List[str]:
-        """Names of gates that failed, in evaluation order (tests only).
+        """Names of gates that did not pass, in production order (tests only).
 
         Production paths use ``first_reject`` / ``render_first_reject`` instead.
         """
         return [o.gate for o in self.outcomes if not o.passed]
 
     def outcome(self, gate: str) -> Optional[GateOutcome]:
+        """Return the outcome for ``gate``, or ``None`` if that gate did not run."""
         return next((o for o in self.outcomes if o.gate == gate), None)
 
     @property
     def first_reject(self) -> Optional[GateOutcome]:
+        """First failing gate outcome, or ``None`` when ``passed`` is True."""
         return first_reject_outcome(self.outcomes)
 
     @property

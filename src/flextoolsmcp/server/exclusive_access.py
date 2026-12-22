@@ -223,9 +223,10 @@ _GENERIC_WRAPPER_NAMES = frozenset({"Create", "Delete"})
 # in one of these (`p.WritingSystems.Delete(...)` inside a helper that takes
 # the project as `p`), or a local name bound from one, still matches the
 # generic names above: the attribute is the evidence the bare name lacks.
-_FACADE_ATTRS: Dict[str, str] = {
-    "WritingSystemOperations": "WritingSystems",
-    "CustomFieldOperations": "CustomFields",
+_FACADE_ATTRS: Dict[str, frozenset[str]] = {
+    # flexicon exposes plural index path plus singular alias (issue #84 / #643).
+    "WritingSystemOperations": frozenset({"WritingSystems", "WritingSystem"}),
+    "CustomFieldOperations": frozenset({"CustomFields"}),
 }
 
 _CERT_BUCKETS = ("mutating_calls", "protected_calls", "unknown_calls")
@@ -277,8 +278,8 @@ def _wrapper_matches(cert: dict) -> List[ExclusiveOnlyMatch]:
                 if op is not None and op.conditional:
                     # A conditional Ensure() on an unknown receiver needs
                     # receiver evidence -- a resolved WritingSystemOperations
-                    # class (handled above) or a `.WritingSystems` facade in
-                    # the source (matched by _facade_generic_matches). Matching
+                    # class (handled above) or a `.WritingSystems` / `.WritingSystem`
+                    # facade in the source (matched by _facade_generic_matches). Matching
                     # by method name alone refuses unrelated Ensure() calls
                     # (e.g. on a user-defined cache) while FieldWorks is open.
                     op = None
@@ -393,16 +394,16 @@ def _facade_generic_matches(tree: ast.AST) -> List[ExclusiveOnlyMatch]:
     for op in EXCLUSIVE_ONLY_OPERATIONS:
         if op.wrapper is None or op.wrapper[0] not in _FACADE_ATTRS:
             continue
-        attr = _FACADE_ATTRS[op.wrapper[0]]
-        for method in op.wrapper[1] & _GENERIC_WRAPPER_NAMES:
-            by_attr_method[(attr, method)] = op
+        for attr in _FACADE_ATTRS[op.wrapper[0]]:
+            for method in op.wrapper[1] & _GENERIC_WRAPPER_NAMES:
+                by_attr_method[(attr, method)] = op
         if "Ensure" in op.wrapper[1] and op.conditional:
             ensure_op = op
     if not by_attr_method and ensure_op is None:
         return []
     attrs = {attr for attr, _ in by_attr_method}
     if ensure_op is not None:
-        attrs.add(_FACADE_ATTRS[ensure_op.wrapper[0]])  # type: ignore[index]
+        attrs.update(_FACADE_ATTRS[ensure_op.wrapper[0]])  # type: ignore[index]
 
     out: List[ExclusiveOnlyMatch] = []
     module_aliases, module_calls = _sweep_facade_scope(tree, attrs, {})
@@ -418,7 +419,7 @@ def _facade_generic_matches(tree: ast.AST) -> List[ExclusiveOnlyMatch]:
             method = node.func.attr  # type: ignore[union-attr]
             op = by_attr_method.get((attr, method))
             if op is None and ensure_op is not None and method == "Ensure":
-                if attr == _FACADE_ATTRS[ensure_op.wrapper[0]]:  # type: ignore[index]
+                if attr in _FACADE_ATTRS[ensure_op.wrapper[0]]:  # type: ignore[index]
                     op = ensure_op
             if op is not None:
                 out.append(_match(

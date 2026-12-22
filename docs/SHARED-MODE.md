@@ -169,6 +169,25 @@ committed. Results in this situation carry a `shared_mode_read_back` note.
 Do not treat such a read as proof that a write was lost, and do not retry the
 write because of it. Check the FLEx UI instead.
 
+## Parse workers and forced shutdown (#500)
+
+A read-only **parse worker** is not a long-lived Master on a shared project.
+Right after it opens (sharing on), it stops LCM's idle-save timer and calls
+`ProjectLockingService.UnlockCurrentProject`, so it no longer flushes other
+programs' commit-log edits to `.fwdata` on a timer or at close.
+
+If the server ends a worker anyway -- the usual 5 s graceful shutdown after
+`shutdown`, a 60 s hung-`CloseProject` watchdog, or a parse bound that calls
+`terminate` -- that cannot lose edits another process already committed while
+FLEx or a write-enabled `run_module` was open. Before this detach step shipped
+(PR #511, issue #500), the first opener on a shared project became Master even
+when read-only, and killing it before the idle flush could drop recent peer
+edits.
+
+Parse results still carry a warning when the project changed after the worker
+opened it, so a parse answer is never silently trusted against a newer on-disk
+state.
+
 ## Seeing an MCP change in FLEx
 
 If FLEx was open when the MCP made the change, FLEx picks it up when it next

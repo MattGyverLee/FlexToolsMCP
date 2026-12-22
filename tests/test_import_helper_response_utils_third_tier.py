@@ -35,6 +35,17 @@ def test_kernel_deps_response_utils_has_server_fallback_and_chaining():
     assert "_import_with_fallback(_script, _script_server)" in block
 
 
+def test_response_utils_handler_helper_uses_nested_fallback_and_server_tier():
+    path = Path(ih_mod.__file__)
+    text = path.read_text(encoding="utf-8")
+    marker = "def safe_import_response_utils_handler"
+    start = text.index(marker)
+    block = text[start : start + 2500]
+    assert "from server.response_utils import" in block
+    assert "_import_with_fallback(_script, _script_server)" in block
+    assert "issue #645" in block or "deferred-issues" in block
+
+
 def test_triple_import_fallback_chains_when_all_fail():
     def _chain_harness(primary, middle, last):
         try:
@@ -57,3 +68,23 @@ def test_triple_import_fallback_chains_when_all_fail():
     assert "server.response_utils failed" in str(excinfo.value)
     assert excinfo.value.__cause__ is not None
     assert "bare response_utils failed" in str(excinfo.value.__cause__)
+
+
+def test_response_utils_handler_chains_when_all_three_tiers_fail(monkeypatch):
+    orig = ih_mod._import_with_fallback
+
+    def always_fail(_primary, _fallback, **_kwargs):
+        def boom_script():
+            raise ImportError("script failed")
+
+        def boom_server():
+            raise ImportError("server failed")
+
+        return orig(boom_script, boom_server)
+
+    monkeypatch.setattr(ih_mod, "_import_with_fallback", always_fail)
+    with pytest.raises(ImportError) as excinfo:
+        ih_mod.safe_import_response_utils_handler()
+    assert "server failed" in str(excinfo.value)
+    assert excinfo.value.__cause__ is not None
+    assert "script failed" in str(excinfo.value.__cause__)

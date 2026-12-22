@@ -11,7 +11,7 @@ These handlers provide navigation and discovery of API relationships:
 from collections import deque
 from mcp.types import TextContent
 
-from ._import_helper import safe_import_kernel_deps
+from ._import_helper import safe_import_kernel_deps, safe_import_response_utils_handler
 from ..response_keys import (
     KEY_MESSAGE, KEY_DESCRIPTION, KEY_TYPE, KEY_FOUND, KEY_SOURCE, KEY_STATUS,
     KEY_FROM, KEY_TO, KEY_VIA, KEY_PROPERTY, KEY_STEPS, KEY_CODE, KEY_HINT,
@@ -22,16 +22,7 @@ from ..response_keys import (
 )
 from .utils import normalize_object_name
 
-try:
-    from ...response_utils import build_response_with_context, error_response
-except (ImportError, ValueError) as first_exc:  # noqa: F841
-    try:
-        from response_utils import build_response_with_context, error_response
-    except ImportError as second_exc:
-        try:
-            from server.response_utils import build_response_with_context, error_response
-        except ImportError as third_exc:
-            raise third_exc from second_exc
+build_response_with_context, error_response = safe_import_response_utils_handler()
 
 # Import with fallback support
 json_response, session_state, _, get_api_index = safe_import_kernel_deps()

@@ -78,8 +78,14 @@ except ImportError as _dual_first_exc:
 
 try:
     from ..response_utils import CONTRACT_VERSION
-except (ImportError, ValueError):
-    from response_utils import CONTRACT_VERSION
+except (ImportError, ValueError) as first_exc:  # noqa: F841
+    try:
+        from response_utils import CONTRACT_VERSION
+    except ImportError as second_exc:
+        try:
+            from server.response_utils import CONTRACT_VERSION
+        except ImportError as third_exc:
+            raise third_exc from second_exc
 
 
 # ---------------------------------------------------------------------------

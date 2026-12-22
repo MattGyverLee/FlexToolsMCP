@@ -286,3 +286,14 @@ def test_the_hung_close_docstring_says_when_nothing_is_lost():
     doc = wrb._exit_hung_close.__doc__
     assert "Nothing can be lost: this backend only" not in doc
     assert "ONLY ONCE" in doc and "detached" in doc
+
+
+def test_aclose_docstring_documents_detach_makes_forced_shutdown_safe_on_shared():
+    """#500: the 5 s grace kill must stay tied to post-open detach, not Master."""
+    from flextoolsmcp.server.parse.worker_client import ParseWorkerClient
+
+    doc = ParseWorkerClient.aclose.__doc__ or ""
+    lowered = doc.lower()
+    assert "#500" in doc
+    assert "detach" in lowered
+    assert "master" in lowered

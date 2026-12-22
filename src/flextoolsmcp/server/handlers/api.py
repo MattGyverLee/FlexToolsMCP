@@ -58,46 +58,49 @@ try:
         NOT_CMPOSSIBILITY_NAME_COLLISION as _NOT_CMPOSSIBILITY_NAME_COLLISION,
         not_cmpossibility_warning as _not_cmpossibility_warning_impl,
     )
-except ImportError:
-    from server.kernel import get_api_index, session_state
-    from server.index_payload_safety import index_data_provenance, sanitize_index_entity_block
-    from response_utils import build_response_with_context, error_response, json_response
-    from server.response_keys import (
-        # Basic fields
-        KEY_STATUS,
-        KEY_OBJECT_TYPE, KEY_FOUND, KEY_METHODS, KEY_ENTITY, KEY_NAME, KEY_TYPE,
-        KEY_SOURCE, KEY_SIGNATURE, KEY_DESCRIPTION, KEY_CATEGORY, KEY_SCORE,
-        KEY_MATCHES, KEY_FLEXICON, KEY_LIBLCM, KEY_FLEXLIBS_STABLE, KEY_FLEXICON_MATCHES,
-        KEY_LIBLCM_MATCHES, KEY_FLEXLIBS_STABLE_MATCHES, KEY_DISAMBIGUATION, KEY_QUERY, KEY_RESULTS_COUNT,
-        KEY_EXAMPLES, KEY_MESSAGE, KEY_SUMMARY, KEY_METHODS_COUNT, KEY_EXAMPLE,
-        # Handler-specific discovery fields
-        KEY_SOURCES_SEARCHED, KEY_FALLBACK_USED, KEY_API_MODE, KEY_API_MODE_DESCRIPTION,
-        KEY_SEARCH_METHOD, KEY_SEMANTIC_AVAILABLE, KEY_IMPORT_STATEMENT, KEY_IMPORT_REQUIRED,
-        KEY_TOTAL_METHODS, KEY_RETURNED_METHODS, KEY_PROPERTIES, KEY_TOTAL_PROPERTIES, KEY_RETURNED_PROPERTIES, KEY_HAS_MORE, KEY_NEXT_OFFSET,
-        KEY_SOURCE_FILE, KEY_DETECTED, KEY_AUTO_RESOLVED,
-        KEY_SELECTED, KEY_CONFIDENCE, KEY_REASONING, KEY_ALTERNATIVES, KEY_QUESTION,
-        KEY_METHOD_NAME, KEY_OPERATION_TYPE, KEY_PYTHONIC_NAME, KEY_KIND, KEY_TARGET_TYPE,
-        KEY_IS_MULTISTRING, KEY_EMPTY_VALUE_WARNING, KEY_PROPERTY_NAME, KEY_CONTEXT_ENTITY,
-        KEY_LIMIT, KEY_OFFSET, KEY_SUMMARY_ONLY, KEY_NAMESPACE, KEY_INCLUDE_CASTING_INFO, KEY_SUFFIX_GUIDE,
-        KEY_USAGE_EXAMPLES, KEY_PYTHONNET_CASTING, KEY_REQUIRES_CAST, KEY_DEFINED_ON,
-        KEY_NOT_AVAILABLE_ON, KEY_WARNING, KEY_PATTERN, KEY_FLEXICON_HELPER,
-        KEY_AVAILABLE_ON_CONCRETE_TYPES, KEY_POLYMORPHIC_COLLECTION_WARNING,
-        KEY_BASE_TYPE, KEY_CONCRETE_TYPES, KEY_UNIQUE_PROPERTIES_BY_TYPE, KEY_CASTING_HINT,
-        KEY_PROPERTY_AVAILABILITY_IN_CONTEXT, KEY_HAS_PROPERTY_ON, KEY_MISSING_FROM, KEY_GUIDANCE,
-        KEY_CASTING_NOTES, KEY_ACCESS_PATH, KEY_NOT_CMPOSSIBILITY_WARNING,
-        KEY_INSTANCE_ATTRIBUTES,
-        KEY_COLLECTION_CONTRACT, KEY_HINT,
-        KEY_DEPRECATED, KEY_DEPRECATION, KEY_DEPRECATED_MEMBERS, KEY_DEPRECATION_REDIRECTS,
-        KEY_RECIPES, KEY_RECIPES_COUNT, KEY_RECIPES_AMBIGUOUS, KEY_RECIPES_HINT,
-        KEY_RECOMMENDED_RECIPE,
-        KEY_MCP_TOOLS, KEY_ZERO_RESULT_FALLBACK,
-        # Operation types
-        OP_CREATE, OP_READ, OP_UPDATE, OP_DELETE, OP_ITERATE, OP_SEARCH,
-    )
-    from server.constants import (
-        NOT_CMPOSSIBILITY_NAME_COLLISION as _NOT_CMPOSSIBILITY_NAME_COLLISION,
-        not_cmpossibility_warning as _not_cmpossibility_warning_impl,
-    )
+except ImportError as _api_kernel_first:
+    try:
+        from server.kernel import get_api_index, session_state
+        from server.index_payload_safety import index_data_provenance, sanitize_index_entity_block
+        from response_utils import build_response_with_context, error_response, json_response
+        from server.response_keys import (
+            # Basic fields
+            KEY_STATUS,
+            KEY_OBJECT_TYPE, KEY_FOUND, KEY_METHODS, KEY_ENTITY, KEY_NAME, KEY_TYPE,
+            KEY_SOURCE, KEY_SIGNATURE, KEY_DESCRIPTION, KEY_CATEGORY, KEY_SCORE,
+            KEY_MATCHES, KEY_FLEXICON, KEY_LIBLCM, KEY_FLEXLIBS_STABLE, KEY_FLEXICON_MATCHES,
+            KEY_LIBLCM_MATCHES, KEY_FLEXLIBS_STABLE_MATCHES, KEY_DISAMBIGUATION, KEY_QUERY, KEY_RESULTS_COUNT,
+            KEY_EXAMPLES, KEY_MESSAGE, KEY_SUMMARY, KEY_METHODS_COUNT, KEY_EXAMPLE,
+            # Handler-specific discovery fields
+            KEY_SOURCES_SEARCHED, KEY_FALLBACK_USED, KEY_API_MODE, KEY_API_MODE_DESCRIPTION,
+            KEY_SEARCH_METHOD, KEY_SEMANTIC_AVAILABLE, KEY_IMPORT_STATEMENT, KEY_IMPORT_REQUIRED,
+            KEY_TOTAL_METHODS, KEY_RETURNED_METHODS, KEY_PROPERTIES, KEY_TOTAL_PROPERTIES, KEY_RETURNED_PROPERTIES, KEY_HAS_MORE, KEY_NEXT_OFFSET,
+            KEY_SOURCE_FILE, KEY_DETECTED, KEY_AUTO_RESOLVED,
+            KEY_SELECTED, KEY_CONFIDENCE, KEY_REASONING, KEY_ALTERNATIVES, KEY_QUESTION,
+            KEY_METHOD_NAME, KEY_OPERATION_TYPE, KEY_PYTHONIC_NAME, KEY_KIND, KEY_TARGET_TYPE,
+            KEY_IS_MULTISTRING, KEY_EMPTY_VALUE_WARNING, KEY_PROPERTY_NAME, KEY_CONTEXT_ENTITY,
+            KEY_LIMIT, KEY_OFFSET, KEY_SUMMARY_ONLY, KEY_NAMESPACE, KEY_INCLUDE_CASTING_INFO, KEY_SUFFIX_GUIDE,
+            KEY_USAGE_EXAMPLES, KEY_PYTHONNET_CASTING, KEY_REQUIRES_CAST, KEY_DEFINED_ON,
+            KEY_NOT_AVAILABLE_ON, KEY_WARNING, KEY_PATTERN, KEY_FLEXICON_HELPER,
+            KEY_AVAILABLE_ON_CONCRETE_TYPES, KEY_POLYMORPHIC_COLLECTION_WARNING,
+            KEY_BASE_TYPE, KEY_CONCRETE_TYPES, KEY_UNIQUE_PROPERTIES_BY_TYPE, KEY_CASTING_HINT,
+            KEY_PROPERTY_AVAILABILITY_IN_CONTEXT, KEY_HAS_PROPERTY_ON, KEY_MISSING_FROM, KEY_GUIDANCE,
+            KEY_CASTING_NOTES, KEY_ACCESS_PATH, KEY_NOT_CMPOSSIBILITY_WARNING,
+            KEY_INSTANCE_ATTRIBUTES,
+            KEY_COLLECTION_CONTRACT, KEY_HINT,
+            KEY_DEPRECATED, KEY_DEPRECATION, KEY_DEPRECATED_MEMBERS, KEY_DEPRECATION_REDIRECTS,
+            KEY_RECIPES, KEY_RECIPES_COUNT, KEY_RECIPES_AMBIGUOUS, KEY_RECIPES_HINT,
+            KEY_RECOMMENDED_RECIPE,
+            KEY_MCP_TOOLS, KEY_ZERO_RESULT_FALLBACK,
+            # Operation types
+            OP_CREATE, OP_READ, OP_UPDATE, OP_DELETE, OP_ITERATE, OP_SEARCH,
+        )
+        from server.constants import (
+            NOT_CMPOSSIBILITY_NAME_COLLISION as _NOT_CMPOSSIBILITY_NAME_COLLISION,
+            not_cmpossibility_warning as _not_cmpossibility_warning_impl,
+        )
+    except ImportError as _api_kernel_second:
+        raise _api_kernel_second from _api_kernel_first
 
 try:
     from ...response_utils import build_response_with_context, json_response
@@ -112,14 +115,20 @@ except (ImportError, ValueError) as first_exc:  # noqa: F841
 
 try:
     from ... import curated_deprecations
-except ImportError:
-    import curated_deprecations
+except ImportError as _curated_first:
+    try:
+        import curated_deprecations
+    except ImportError as _curated_second:
+        raise _curated_second from _curated_first
 
 # Local recipe store (unified-recipes US2): surface prior-session recipes in find_examples.
 try:
     from .. import local_recipes
-except ImportError:
-    from server import local_recipes
+except ImportError as _local_recipes_first:
+    try:
+        from server import local_recipes
+    except ImportError as _local_recipes_second:
+        raise _local_recipes_second from _local_recipes_first
 
 # Type note: api_index is initialized by server.py before any handlers are called
 

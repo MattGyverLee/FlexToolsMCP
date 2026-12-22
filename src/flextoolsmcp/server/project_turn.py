@@ -284,7 +284,16 @@ def busy_response(exc: "ProjectBusy", *, op_id: Optional[str] = None,
     ``warnings`` are put in front of the detail's own. ``extra`` keys are added
     (``queue`` among them).
     """
-    from ..response_utils import error_response
+    try:
+        from ..response_utils import error_response
+    except ImportError as _bare_pkg_exc:
+        try:
+            from response_utils import error_response
+        except ImportError as _bare_exc:
+            try:
+                from server.response_utils import error_response
+            except ImportError as _server_exc:
+                raise _server_exc from _bare_exc
 
     detail = {k: v for k, v in exc.detail.items() if k != "error_code"}
     detail["warnings"] = list(warnings or []) + list(detail.get("warnings") or [])

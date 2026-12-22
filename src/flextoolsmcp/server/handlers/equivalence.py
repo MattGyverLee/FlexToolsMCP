@@ -27,7 +27,6 @@ try:
         KEY_DEPRECATED, KEY_DEPRECATION,
     )
     from ... import curated_deprecations
-    from ...response_utils import build_response_with_context, error_response, json_response
 except ImportError:
     from server.kernel import get_api_index, session_state
     from server.response_keys import (
@@ -37,7 +36,21 @@ except ImportError:
         KEY_DEPRECATED, KEY_DEPRECATION,
     )
     import curated_deprecations
-    from response_utils import build_response_with_context, error_response, json_response
+
+try:
+    from ...response_utils import build_response_with_context, error_response, json_response
+except (ImportError, ValueError) as first_exc:  # noqa: F841
+    try:
+        from response_utils import build_response_with_context, error_response, json_response
+    except ImportError as second_exc:
+        try:
+            from server.response_utils import (
+                build_response_with_context,
+                error_response,
+                json_response,
+            )
+        except ImportError as third_exc:
+            raise third_exc from second_exc
 
 
 # Library label keys used by the reverse_mapping by_liblcm_entity entries.

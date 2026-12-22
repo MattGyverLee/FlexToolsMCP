@@ -24,11 +24,14 @@ from .utils import normalize_object_name
 
 try:
     from ...response_utils import build_response_with_context, error_response
-except ImportError:
+except (ImportError, ValueError) as first_exc:  # noqa: F841
     try:
         from response_utils import build_response_with_context, error_response
-    except ImportError:
-        from server.response_utils import build_response_with_context, error_response
+    except ImportError as second_exc:
+        try:
+            from server.response_utils import build_response_with_context, error_response
+        except ImportError as third_exc:
+            raise third_exc from second_exc
 
 # Import with fallback support
 json_response, session_state, _, get_api_index = safe_import_kernel_deps()

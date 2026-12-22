@@ -15,16 +15,24 @@ from typing import Any, Callable, TypeVar
 _T = TypeVar("_T")
 
 
-def _import_with_fallback(primary: Callable[[], _T], fallback: Callable[[], _T]) -> _T:
-    """Run ``primary`` import; on ImportError only, run ``fallback``.
+def _import_with_fallback(
+    primary: Callable[[], _T],
+    fallback: Callable[[], _T],
+    *,
+    primary_exceptions: tuple[type[BaseException], ...] = (ImportError,),
+) -> _T:
+    """Run ``primary`` import; on ``primary_exceptions``, run ``fallback``.
 
     If the fallback also raises ImportError, re-raise it chained from the
     first so diagnostics show both the package-mode and script-mode failures
     (mcp2-compat QC P2, specs/mcp2-compat/deferred-issues.md §3).
+    ``primary_exceptions`` defaults to ImportError only; callers matching the
+    peer-handler ``except (ImportError, ValueError)`` package-tier pattern
+    (issue #647) pass both.
     """
     try:
         return primary()
-    except ImportError as first_exc:
+    except primary_exceptions as first_exc:
         try:
             return fallback()
         except ImportError as second_exc:
@@ -155,6 +163,8 @@ def safe_import_response_utils_handler(*, with_json: bool = False):
     ``sys.path`` -- same ladder as ``safe_import_kernel_deps()`` and
     ``execution.py``. Nested ``_import_with_fallback`` preserves the full
     exception chain when every tier fails (issue #645, deferred-issues §3).
+    The package tier also falls through on ValueError, matching the
+    peer-handler ``except (ImportError, ValueError)`` pattern (issue #647).
 
     Args:
         with_json: When True, also import ``json_response``.
@@ -200,4 +210,5 @@ def safe_import_response_utils_handler(*, with_json: bool = False):
     return _import_with_fallback(
         _package,
         lambda: _import_with_fallback(_script, _script_server),
+        primary_exceptions=(ImportError, ValueError),
     )

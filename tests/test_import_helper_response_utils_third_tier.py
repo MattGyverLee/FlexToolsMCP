@@ -73,7 +73,7 @@ def test_triple_import_fallback_chains_when_all_fail():
 def test_response_utils_handler_chains_when_all_three_tiers_fail(monkeypatch):
     orig = ih_mod._import_with_fallback
 
-    def always_fail(_primary, _fallback):
+    def always_fail(_primary, _fallback, **_kwargs):
         def boom_script():
             raise ImportError("script failed")
 

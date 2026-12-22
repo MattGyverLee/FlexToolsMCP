@@ -145,3 +145,59 @@ def safe_import_api_index() -> Any:
         return get_api_index
 
     return _import_with_fallback(_package, _script)
+
+
+def safe_import_response_utils_handler(*, with_json: bool = False):
+    """Import handler-facing response_utils symbols with three-tier fallback.
+
+    Package mode (``...response_utils``), script mode (``response_utils``), then
+    ``server.response_utils`` for launches that only expose ``server.*`` on
+    ``sys.path`` -- same ladder as ``safe_import_kernel_deps()`` and
+    ``execution.py``. Nested ``_import_with_fallback`` preserves the full
+    exception chain when every tier fails (issue #645, deferred-issues §3).
+
+    Args:
+        with_json: When True, also import ``json_response``.
+
+    Returns:
+        ``(build_response_with_context, error_response)`` or, when
+        ``with_json`` is True, ``(..., json_response)`` as a third element.
+    """
+
+    def _package():
+        if with_json:
+            from ...response_utils import (
+                build_response_with_context,
+                error_response,
+                json_response,
+            )
+            return build_response_with_context, error_response, json_response
+        from ...response_utils import build_response_with_context, error_response
+        return build_response_with_context, error_response
+
+    def _script():
+        if with_json:
+            from response_utils import (
+                build_response_with_context,
+                error_response,
+                json_response,
+            )
+            return build_response_with_context, error_response, json_response
+        from response_utils import build_response_with_context, error_response
+        return build_response_with_context, error_response
+
+    def _script_server():
+        if with_json:
+            from server.response_utils import (
+                build_response_with_context,
+                error_response,
+                json_response,
+            )
+            return build_response_with_context, error_response, json_response
+        from server.response_utils import build_response_with_context, error_response
+        return build_response_with_context, error_response
+
+    return _import_with_fallback(
+        _package,
+        lambda: _import_with_fallback(_script, _script_server),
+    )

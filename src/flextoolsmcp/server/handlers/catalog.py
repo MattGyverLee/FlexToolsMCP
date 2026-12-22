@@ -12,7 +12,7 @@ import difflib
 from collections import defaultdict
 from mcp.types import TextContent
 
-from ._import_helper import safe_import_api_index
+from ._import_helper import safe_import_api_index, safe_import_response_utils_handler
 from ..models import (
     ListCategoriesInput,
     ListSkeletonsInput,
@@ -50,13 +50,11 @@ try:
 except ImportError:
     from server.handlers.api import active_sources_for_mode, api_index_or_error, ensure_active_sources_loaded
 
-try:
-    from ...response_utils import build_response_with_context, error_response, json_response
-except ImportError:
-    try:
-        from response_utils import build_response_with_context, error_response, json_response
-    except ImportError:
-        from server.response_utils import build_response_with_context, error_response, json_response
+(
+    build_response_with_context,
+    error_response,
+    json_response,
+) = safe_import_response_utils_handler(with_json=True)
 
 # Import with fallback support
 get_api_index = safe_import_api_index()

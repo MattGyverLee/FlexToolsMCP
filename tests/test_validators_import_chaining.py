@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 """P2: validators/versioning/tool_search dual-mode imports chain ImportErrors."""
 
+from pathlib import Path
+
 import pytest
 
 from flextoolsmcp.server import tool_search, validators, versioning
@@ -32,6 +34,19 @@ def test_validators_versioning_tool_search_import():
     assert hasattr(validators, "detect_cud_operations")
     assert hasattr(versioning, "get_resolved_fieldworks_dir")
     assert callable(tool_search.find_mcp_tools)
+
+
+def test_build_writeability_payload_exclusive_access_import_chains_in_source():
+    path = Path(validators.__file__)
+    text = path.read_text(encoding="utf-8")
+    marker = "from . import exclusive_access as _exclusive_access"
+    start = text.index(marker)
+    block = text[start - 80 : start + 400]
+    assert "raise _exclusive_second_exc from _exclusive_first_exc" in block
+    assert (
+        "except ImportError:\n        import exclusive_access as _exclusive_access"
+        not in block
+    )
 
 
 def test_tool_search_tools_loader_returns_registry():

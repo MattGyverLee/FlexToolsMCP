@@ -115,7 +115,13 @@ else:
         clear_file_discovery_cache,
     )
     from server.startup_notices import record_index_refresh_failure
-    from response_utils import error_response
+    try:
+        from response_utils import error_response
+    except ImportError as _script_bare_exc:
+        try:
+            from server.response_utils import error_response
+        except ImportError as _script_server_exc:
+            raise _script_server_exc from _script_bare_exc
     import curated_deprecations
 _local_imports_done = _time_module.time()
 

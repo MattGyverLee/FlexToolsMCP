@@ -53,8 +53,11 @@ else:
 if __package__:
     try:
         from .curated_recipes import CURATED_RECIPES as _CURATED
-    except ImportError:
-        _CURATED = {}  # type: ignore
+    except ImportError as _curated_first:
+        try:
+            from curated_recipes import CURATED_RECIPES as _CURATED  # type: ignore
+        except ImportError as _curated_second:
+            raise _curated_second from _curated_first
 else:
     try:
         from curated_recipes import CURATED_RECIPES as _CURATED  # type: ignore

@@ -687,10 +687,7 @@ def _recipe_body_overlap(code: str, recipe: Dict[str, Any]) -> tuple[int, int]:
 def _iter_known_recipes() -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = list(CURATED_RECIPES.values())
     try:
-        try:
-            from . import local_recipes as _local
-        except ImportError:
-            from server import local_recipes as _local  # type: ignore
+        _local = _import_local_recipes_module()
         rows.extend(_local.load_local_recipes() or [])
     except Exception:
         pass
@@ -718,10 +715,7 @@ def _known_recipes_with_origin() -> List[tuple]:
         for rid, r in CURATED_RECIPES.items()
     ]
     try:
-        try:
-            from . import local_recipes as _local
-        except ImportError:
-            from server import local_recipes as _local  # type: ignore
+        _local = _import_local_recipes_module()
         for row in _local.load_local_recipes() or []:
             rows.append((str(row.get("id") or "local"), "local", row))
     except Exception:

@@ -783,10 +783,13 @@ def get_index_dir() -> Path:
     checkouts and a user-writable overlay (~/.flextoolsmcp/index, seeded from
     the bundled index) for installed wheels.
     """
-    if __package__:
+    try:
         from .file_utils import get_index_dir as _impl
-    else:
-        from file_utils import get_index_dir as _impl
+    except ImportError as _index_dir_first_exc:
+        try:
+            from file_utils import get_index_dir as _impl
+        except ImportError as _index_dir_second_exc:
+            raise _index_dir_second_exc from _index_dir_first_exc
     return _impl()
 
 def get_installed_liblcm_version() -> Optional[str]:

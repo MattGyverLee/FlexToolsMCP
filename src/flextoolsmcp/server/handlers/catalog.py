@@ -245,7 +245,7 @@ async def handle_list_skeletons(
         op_logger = get_operations_logger()
         if op_logger:
             op_logger.error(
-                f"handle_list_skeletons: list_all_skeletons(limit={limit}) failed: {exc}",
+                f"handle_list_skeletons: list_local_recipes(limit={limit}) failed: {exc}",
                 exc_info=True,
             )
         # Issue #243 / batch-2 contract hygiene: legacy alias still must emit

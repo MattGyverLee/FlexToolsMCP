@@ -234,7 +234,13 @@ def _log_parse_op_unguarded(
     result: List[Any],
     duration_s: Optional[float],
 ) -> None:
-    from .op_telemetry import append_jsonl_record
+    try:
+        from .op_telemetry import append_jsonl_record
+    except ImportError as _dual_first_exc:
+        try:
+            from server.handlers.op_telemetry import append_jsonl_record
+        except ImportError as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     parsed = _extract_response_dict(result) or {}
     error_code = _derive_error_code(parsed)

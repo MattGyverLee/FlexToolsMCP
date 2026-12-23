@@ -291,13 +291,22 @@ def liblcm_scannable(dll_path: str | None = None) -> bool:
 
     try:
         if __package__:
-            from .liblcm_extractor import find_dll_directory
+            try:
+                from .liblcm_extractor import find_dll_directory
+            except ImportError as _liblcm_scannable_first:
+                try:
+                    from liblcm_extractor import find_dll_directory
+                except ImportError as _liblcm_scannable_second:
+                    raise _liblcm_scannable_second from _liblcm_scannable_first
         else:
             from liblcm_extractor import find_dll_directory
-    except Exception:
+    except ImportError:
         return False
 
-    return find_dll_directory(dll_path) is not None
+    try:
+        return find_dll_directory(dll_path) is not None
+    except Exception:
+        return False
 
 
 def refresh_liblcm(dll_path: str | None = None) -> bool:

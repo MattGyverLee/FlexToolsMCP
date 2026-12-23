@@ -19,7 +19,13 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 if __package__:
-    from .file_utils import get_index_dir
+    try:
+        from .file_utils import get_index_dir
+    except ImportError as first_exc:
+        try:
+            from file_utils import get_index_dir
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 else:
     from file_utils import get_index_dir
 

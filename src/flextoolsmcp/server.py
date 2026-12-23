@@ -1093,10 +1093,13 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
             # Issue #311: never seed the session with a non-name such as
             # "``" -- normalize the same way the handlers do.
             if cold_project_name:
-                if __package__:
+                try:
                     from .server.project_discovery import normalize_project_name
-                else:
-                    from server.project_discovery import normalize_project_name
+                except ImportError as _normalize_first:
+                    try:
+                        from server.project_discovery import normalize_project_name
+                    except ImportError as _normalize_second:
+                        raise _normalize_second from _normalize_first
                 cold_project_name = normalize_project_name(cold_project_name)
             # Only ever honor write_enabled if the CALLER explicitly passed it
             # on this cold run_module call -- never default to True.

@@ -16,7 +16,7 @@ import argparse
 import re
 import shutil
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, TypeVar
 
 if __package__:
     from .file_utils import get_index_dir
@@ -27,6 +27,9 @@ else:
 # Version token in an index filename: '_v4.2.1' or '-v11.0.0'. The separator is
 # '_' (e.g. flexicon_api_v4.2.1.json) or '-' (e.g. common_patterns_flexicon-v4.1.2.json).
 _VERSION_RE = re.compile(r'[-_]v(\d+)\.(\d+)\.(\d+)')
+_VERSION_STRING_RE = re.compile(r'^(\d+)\.(\d+)\.(\d+)$')
+
+_TVersionKey = TypeVar("_TVersionKey")
 
 # Subdirectories under the index root that never hold live versioned files.
 _SKIP_DIRS = {"archive", "embeddings"}
@@ -39,6 +42,21 @@ def parse_version(filename: str) -> Tuple[int, int, int]:
         major, minor, patch = match.groups()
         return (int(major), int(minor), int(patch))
     return (0, 0, 0)
+
+
+def version_tuple_from_string(version: str) -> Tuple[int, int, int]:
+    """Parse a dotted version string (e.g. ``11.0.0``) for semantic comparison."""
+    match = _VERSION_STRING_RE.match(version.strip())
+    if match:
+        return tuple(map(int, match.groups()))
+    return (0, 0, 0)
+
+
+def max_version_string(version_map: Dict[str, _TVersionKey]) -> str:
+    """Return the dict key with the highest semantic version."""
+    if not version_map:
+        raise ValueError("version_map must not be empty")
+    return max(version_map.keys(), key=version_tuple_from_string)
 
 
 def version_group_key(filename: str) -> str:

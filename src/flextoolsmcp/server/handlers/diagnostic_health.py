@@ -801,8 +801,11 @@ def _server_version() -> str:
     try:
         try:
             from ... import __version__
-        except (ImportError, ValueError):
-            from flextoolsmcp import __version__
+        except (ImportError, ValueError) as _version_first:
+            try:
+                from flextoolsmcp import __version__
+            except ImportError as _version_second:
+                raise _version_second from _version_first
         return __version__
     except Exception:
         return "unknown"

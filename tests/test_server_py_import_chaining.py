@@ -2,9 +2,8 @@
 # -*- coding: utf-8 -*-
 """P2: server.py dual-mode import chains ImportErrors (deferred-issues section 3).
 
-Open PRs #405-#409 cover handlers, dispatch, core recipes, and the server
-package tree; this is the lone remaining site in the top-level server entry
-module (liblcm reload -> clear_inherited_members_cache).
+Guards selected entry-module import sites in the top-level server module
+(clear_inherited_members_cache reload path, cold-start project normalization).
 """
 
 import ast
@@ -15,20 +14,26 @@ import pytest
 SERVER_PY = Path(__file__).resolve().parents[1] / "src" / "flextoolsmcp" / "server.py"
 
 
-def _dual_import_block_source():
-    tree = ast.parse(SERVER_PY.read_text(encoding="utf-8"))
+def _try_block_with_marker(marker: str) -> str:
+    source = SERVER_PY.read_text(encoding="utf-8")
+    tree = ast.parse(source)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Try):
             continue
-        src = ast.get_source_segment(SERVER_PY.read_text(encoding="utf-8"), node)
-        if src and "clear_inherited_members_cache" in src:
+        src = ast.get_source_segment(source, node)
+        if src and marker in src:
             return src
-    raise AssertionError("clear_inherited_members_cache import block not found")
+    raise AssertionError(f"import block with {marker!r} not found")
 
 
 def test_server_py_chains_clear_inherited_members_cache_import():
-    block = _dual_import_block_source()
+    block = _try_block_with_marker("clear_inherited_members_cache")
     assert "raise _dual_second_exc from _dual_first_exc" in block
+
+
+def test_server_py_chains_cold_start_normalize_project_name_import():
+    block = _try_block_with_marker("normalize_project_name")
+    assert "raise _normalize_second from _normalize_first" in block
 
 
 def test_dual_import_fallback_chains_when_both_fail():

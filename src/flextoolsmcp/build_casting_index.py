@@ -21,10 +21,12 @@ if __package__:
     from .json_utils import sort_json_arrays
     from .file_utils import get_index_dir
     from .curated_deprecations import apply_to_casting_index
+    from .archive_old_versions import max_version_string
 else:
     from json_utils import sort_json_arrays
     from file_utils import get_index_dir
     from curated_deprecations import apply_to_casting_index
+    from archive_old_versions import max_version_string
 
 
 # ============================================================
@@ -267,7 +269,7 @@ def find_latest_liblcm(liblcm_dir: Path) -> Optional[Tuple[Path, str]]:
     if not versions:
         return None
 
-    latest = sorted(versions.keys())[-1]
+    latest = max_version_string(versions)
     return versions[latest], latest
 
 

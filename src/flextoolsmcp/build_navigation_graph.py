@@ -386,7 +386,12 @@ def find_latest_liblcm(liblcm_dir: Path) -> tuple[Path, str] | tuple[None, None]
     if not versions:
         return None, None
 
-    latest = sorted(versions.keys())[-1]
+    if __package__:
+        from .archive_old_versions import max_version_string
+    else:
+        from archive_old_versions import max_version_string
+
+    latest = max_version_string(versions)
     return versions[latest], latest
 
 

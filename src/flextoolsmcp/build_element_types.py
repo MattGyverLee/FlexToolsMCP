@@ -422,7 +422,12 @@ def find_latest_casting_index(index_dir: Path) -> Optional[Path]:
             versions[match.group(1)] = file
     if not versions:
         return None
-    return versions[sorted(versions.keys())[-1]]
+    if __package__:
+        from .archive_old_versions import max_version_string
+    else:
+        from archive_old_versions import max_version_string
+
+    return versions[max_version_string(versions)]
 
 
 def main():

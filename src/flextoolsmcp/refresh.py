@@ -353,8 +353,12 @@ def apply_categorization() -> bool:
             print("[WARN] No LibLCM API files found to categorize")
             return True
 
-        # Get the latest version (sorted lexicographically, which works for semantic versioning)
-        latest_version = sorted(versions.keys())[-1]
+        if __package__:
+            from .archive_old_versions import max_version_string
+        else:
+            from archive_old_versions import max_version_string
+
+        latest_version = max_version_string(versions)
         liblcm_path = versions[latest_version]
 
         print(f"[INFO] Applying categorization to {liblcm_path.name}")

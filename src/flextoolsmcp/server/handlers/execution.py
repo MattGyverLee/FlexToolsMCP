@@ -5403,6 +5403,14 @@ MODULE_CODE = {code}
                         text=json.dumps(_bare, ensure_ascii=False),
                     )
                 ]
+            try:
+                _response = _attach_assistance_if_loop(
+                    _response,
+                    error_code="subprocess_execution_error",
+                    code_size_bytes=_code_size_bytes,
+                )
+            except Exception:  # noqa: BLE001 -- assistance must not lose the body
+                pass
         try:
             _log_operation_failure(
                 op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,

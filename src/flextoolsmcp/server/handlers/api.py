@@ -121,6 +121,14 @@ try:
 except ImportError:
     from server import local_recipes
 
+try:
+    from ...flexicon_analyzer import extract_flexicon_top_level_exports_from_init
+except ImportError as _flexicon_exports_first:
+    try:
+        from flexicon_analyzer import extract_flexicon_top_level_exports_from_init
+    except ImportError as _flexicon_exports_second:
+        raise _flexicon_exports_second from _flexicon_exports_first
+
 # Type note: api_index is initialized by server.py before any handlers are called
 
 # Operation type keyword patterns
@@ -432,8 +440,6 @@ def rank_object_matches(partial_name: str, matches: list, api_mode: str) -> dict
 def _flexicon_top_level_exports() -> frozenset[str] | None:
     """Parse flexicon/__init__.py for re-exported names (no flexicon import)."""
     try:
-        from flextoolsmcp.flexicon_analyzer import extract_flexicon_top_level_exports_from_init
-
         spec = importlib.util.find_spec("flexicon")
         if spec and spec.origin:
             exports = extract_flexicon_top_level_exports_from_init(Path(spec.origin))

@@ -240,8 +240,11 @@ async def handle_list_skeletons(
         # failure and the only signal is the error JSON in the MCP response.
         try:
             from ..kernel import get_operations_logger
-        except (ImportError, ValueError):
-            from server.kernel import get_operations_logger
+        except (ImportError, ValueError) as first_exc:
+            try:
+                from server.kernel import get_operations_logger
+            except ImportError as second_exc:
+                raise second_exc from first_exc
         op_logger = get_operations_logger()
         if op_logger:
             op_logger.error(

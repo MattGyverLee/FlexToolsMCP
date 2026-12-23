@@ -37,18 +37,27 @@ except (ImportError, ValueError) as first_exc:  # noqa: F841
 
 try:
     from ..progress import get_progress_reporter, progress_heartbeat
-except (ImportError, ValueError) as first_exc:  # noqa: F841
-    from server.progress import get_progress_reporter, progress_heartbeat
+except (ImportError, ValueError) as _progress_first:
+    try:
+        from server.progress import get_progress_reporter, progress_heartbeat
+    except ImportError as _progress_second:
+        raise _progress_second from _progress_first
 
 try:
     from ...file_utils import get_bundled_templates_dir
-except (ImportError, ValueError) as first_exc:  # noqa: F841
-    from file_utils import get_bundled_templates_dir
+except (ImportError, ValueError) as _templates_first:
+    try:
+        from file_utils import get_bundled_templates_dir
+    except ImportError as _templates_second:
+        raise _templates_second from _templates_first
 
 try:
     from ...workspace_check import get_workspace_notice, warning_line as _workspace_warning_line
-except (ImportError, ValueError) as first_exc:  # noqa: F841
-    from workspace_check import get_workspace_notice, warning_line as _workspace_warning_line
+except (ImportError, ValueError) as _workspace_first:
+    try:
+        from workspace_check import get_workspace_notice, warning_line as _workspace_warning_line
+    except ImportError as _workspace_second:
+        raise _workspace_second from _workspace_first
 
 
 def _ops_logger():
@@ -73,22 +82,31 @@ try:
         project_not_found_fields,
         resolve_or_explain,
     )
-except (ImportError, ValueError) as first_exc:  # noqa: F841
-    from server.project_discovery import (
-        normalize_project_name,
-        project_not_found_fields,
-        resolve_or_explain,
-    )
+except (ImportError, ValueError) as _discovery_first:
+    try:
+        from server.project_discovery import (
+            normalize_project_name,
+            project_not_found_fields,
+            resolve_or_explain,
+        )
+    except ImportError as _discovery_second:
+        raise _discovery_second from _discovery_first
 
 try:
     from ..startup_notices import get_index_refresh_failures
-except (ImportError, ValueError) as first_exc:  # noqa: F841
-    from server.startup_notices import get_index_refresh_failures
+except (ImportError, ValueError) as _notices_first:
+    try:
+        from server.startup_notices import get_index_refresh_failures
+    except ImportError as _notices_second:
+        raise _notices_second from _notices_first
 
 try:
     from ..diagnostic import transports as _transports
-except (ImportError, ValueError) as first_exc:  # noqa: F841
-    from server.diagnostic import transports as _transports
+except (ImportError, ValueError) as _transports_first:
+    try:
+        from server.diagnostic import transports as _transports
+    except ImportError as _transports_second:
+        raise _transports_second from _transports_first
 
 try:
     from ..constants import API_MODES, API_MODES_DEFAULT, EXECUTION_API_MODE, normalize_api_mode

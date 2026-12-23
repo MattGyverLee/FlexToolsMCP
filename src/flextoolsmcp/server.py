@@ -1261,10 +1261,13 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     # wrapped in its own try/except so a bug in telemetry can never surface
     # as a tool-call failure.
     try:
-        if __package__:
+        try:
             from .server.handlers.parse_telemetry import log_parse_op
-        else:
-            from server.handlers.parse_telemetry import log_parse_op
+        except ImportError as _parse_telemetry_first:
+            try:
+                from server.handlers.parse_telemetry import log_parse_op
+            except ImportError as _parse_telemetry_second:
+                raise _parse_telemetry_second from _parse_telemetry_first
         log_parse_op(name, arguments, result, _time_module.time() - _call_start_time)
     except Exception:
         pass

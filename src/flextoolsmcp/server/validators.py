@@ -384,6 +384,28 @@ def _is_line_protected(line_num: int, protected_ranges: List[tuple]) -> bool:
     return any(start <= line_num <= end for start, end in protected_ranges)
 
 
+def _probe_casting_helpers_import() -> None:
+    """Import casting_helpers in package or script mode (deferred-issues section 3)."""
+    try:
+        from ..casting_helpers import safe_get_property  # noqa: F401
+    except ImportError as first_exc:
+        try:
+            import casting_helpers  # noqa: F401
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+
+
+def _probe_subprocess_helpers_import() -> None:
+    """Import subprocess_helpers in package or script mode (deferred-issues section 3)."""
+    try:
+        from .subprocess_helpers import child_process_env  # noqa: F401
+    except ImportError as first_exc:
+        try:
+            from server.subprocess_helpers import child_process_env  # noqa: F401
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+
+
 def validate_server_state() -> dict:
     """Validate that the server's own modules and state are properly initialized.
 
@@ -405,24 +427,19 @@ def validate_server_state() -> dict:
 
     # Check that critical server modules can be imported
     critical_modules = [
-        ("casting_helpers", "Casting helpers for polymorphic type handling"),
-        ("subprocess_helpers", "Subprocess execution wrapper"),
+        ("casting_helpers", "Casting helpers for polymorphic type handling", _probe_casting_helpers_import),
+        ("subprocess_helpers", "Subprocess execution wrapper", _probe_subprocess_helpers_import),
     ]
 
-    for module_name, description in critical_modules:
+    for module_name, description, probe in critical_modules:
         try:
-            # Try absolute import first
-            __import__(f"server.{module_name}")
+            probe()
         except ImportError:
-            try:
-                # Try relative import from current package
-                __import__(module_name)
-            except ImportError:
-                missing_modules.append(module_name)
-                issues.append((
-                    "error",
-                    f"Missing critical module: {module_name} ({description})"
-                ))
+            missing_modules.append(module_name)
+            issues.append((
+                "error",
+                f"Missing critical module: {module_name} ({description})"
+            ))
 
     # Check that kernel state is initialized
     try:

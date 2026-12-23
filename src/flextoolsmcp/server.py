@@ -1555,10 +1555,13 @@ async def main():
     _log_info(f"API indexes loaded in {_api_load_elapsed:.2f}s")
 
     # Share api_index with kernel module (used by handlers)
-    if __package__:
+    try:
         from .server.kernel import set_api_index, init_operations_logger
-    else:
-        from server.kernel import set_api_index, init_operations_logger
+    except ImportError as _kernel_wire_first_exc:
+        try:
+            from server.kernel import set_api_index, init_operations_logger
+        except ImportError as _kernel_wire_second_exc:
+            raise _kernel_wire_second_exc from _kernel_wire_first_exc
     set_api_index(api_index)
     init_operations_logger()
 

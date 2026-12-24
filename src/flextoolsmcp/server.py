@@ -1597,10 +1597,13 @@ async def main():
     # only; nothing touches a project) so a reader of the record sees how far
     # it got and how to recover, and a new filing request is not refused.
     try:
-        if __package__:
+        try:
             from .server.filing.claims import sweep_orphaned_filing_runs
-        else:
-            from server.filing.claims import sweep_orphaned_filing_runs
+        except ImportError as _filing_sweep_first_exc:
+            try:
+                from server.filing.claims import sweep_orphaned_filing_runs
+            except ImportError as _filing_sweep_second_exc:
+                raise _filing_sweep_second_exc from _filing_sweep_first_exc
         for _run_id in sweep_orphaned_filing_runs():
             _log_warning(
                 f"Filing run {_run_id} was left mid-run by a previous server "

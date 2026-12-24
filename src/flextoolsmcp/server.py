@@ -1690,10 +1690,13 @@ async def main():
             # a clean exit into a crash -- the kill path inside `aclose`
             # is itself the last resort.
             with contextlib.suppress(Exception):
-                if __package__:
+                try:
                     from .server.handlers.parse import aclose_runner
-                else:
-                    from server.handlers.parse import aclose_runner
+                except ImportError as _aclose_first_exc:
+                    try:
+                        from server.handlers.parse import aclose_runner
+                    except ImportError as _aclose_second_exc:
+                        raise _aclose_second_exc from _aclose_first_exc
                 await aclose_runner()
 
 def run() -> None:

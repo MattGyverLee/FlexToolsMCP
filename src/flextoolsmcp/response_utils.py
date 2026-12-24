@@ -146,6 +146,8 @@ def _attach_ephemeral_session_notices(data: Dict[str, Any]) -> None:
         notice = consume_project_adopted_notice(session_state)
         if notice:
             data["project_adopted_notice"] = notice
+    except ImportError:
+        raise
     except Exception:
         pass
 
@@ -185,6 +187,8 @@ def build_response_with_context(data: Dict[str, Any], include_session: bool = Tr
             notice = get_update_notice()
             if notice:
                 data["update_notice"] = notice
+        except ImportError:
+            raise
         except Exception:
             pass
 
@@ -207,6 +211,8 @@ def build_response_with_context(data: Dict[str, Any], include_session: bool = Tr
             notice = get_workspace_notice(once=True)
             if notice:
                 data["workspace_notice"] = notice
+        except ImportError:
+            raise
         except Exception:
             pass
 

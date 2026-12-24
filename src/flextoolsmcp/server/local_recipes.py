@@ -296,13 +296,13 @@ def _entities_from_code(code: str) -> List[str]:
 
 def _extract_params(code: str) -> List[Dict[str, str]]:
     try:
+        from .. import recipe_files as _rf  # type: ignore
+    except ImportError as first_exc:
         try:
-            from .. import recipe_files as _rf  # type: ignore
-        except ImportError as first_exc:
-            try:
-                import recipe_files as _rf  # type: ignore
-            except ImportError as second_exc:
-                raise second_exc from first_exc
+            import recipe_files as _rf  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+    try:
         params = _rf.parse_params(code)
         if isinstance(params, list):
             return params

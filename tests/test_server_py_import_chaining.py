@@ -15,20 +15,38 @@ import pytest
 SERVER_PY = Path(__file__).resolve().parents[1] / "src" / "flextoolsmcp" / "server.py"
 
 
-def _dual_import_block_source():
-    tree = ast.parse(SERVER_PY.read_text(encoding="utf-8"))
+def _dual_import_block_source(marker: str) -> str:
+    src_text = SERVER_PY.read_text(encoding="utf-8")
+    tree = ast.parse(src_text)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Try):
             continue
-        src = ast.get_source_segment(SERVER_PY.read_text(encoding="utf-8"), node)
-        if src and "clear_inherited_members_cache" in src:
+        src = ast.get_source_segment(src_text, node)
+        if src and marker in src:
             return src
-    raise AssertionError("clear_inherited_members_cache import block not found")
+    raise AssertionError(f"{marker} import block not found")
+
+
+def _server_py_section_after(marker: str, length: int = 900) -> str:
+    text = SERVER_PY.read_text(encoding="utf-8")
+    start = text.index(marker)
+    return text[start : start + length]
 
 
 def test_server_py_chains_clear_inherited_members_cache_import():
-    block = _dual_import_block_source()
+    block = _dual_import_block_source("clear_inherited_members_cache")
     assert "raise _dual_second_exc from _dual_first_exc" in block
+
+
+def test_server_py_main_chains_env_startup_imports():
+    block = _server_py_section_after(
+        "Issue #141: load repo-root .env on server startup",
+        length=1200,
+    )
+    assert "raise _env_cfg_second_exc from _env_cfg_first_exc" in block
+    assert "raise _proj_root_second_exc from _proj_root_first_exc" in block
+    before_load = block.split("load_project_env(get_project_root())")[0]
+    assert "if __package__:" not in before_load
 
 
 def test_dual_import_fallback_chains_when_both_fail():

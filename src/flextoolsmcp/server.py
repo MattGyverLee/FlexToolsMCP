@@ -1533,12 +1533,20 @@ async def main():
     # did this for CLI refresh, but MCP entry points did not) and warn on
     # obsolete keys such as FLEXLIBS2_PATH that look active but are ignored.
     try:
-        if __package__:
+        try:
             from .env_config import emit_obsolete_env_warnings, load_project_env
+        except ImportError as _env_cfg_first_exc:
+            try:
+                from env_config import emit_obsolete_env_warnings, load_project_env
+            except ImportError as _env_cfg_second_exc:
+                raise _env_cfg_second_exc from _env_cfg_first_exc
+        try:
             from .file_utils import get_project_root
-        else:
-            from env_config import emit_obsolete_env_warnings, load_project_env
-            from file_utils import get_project_root
+        except ImportError as _proj_root_first_exc:
+            try:
+                from file_utils import get_project_root
+            except ImportError as _proj_root_second_exc:
+                raise _proj_root_second_exc from _proj_root_first_exc
         _env_file = load_project_env(get_project_root())
         if _env_file is not None:
             _log_info(f"Loaded configuration from {_env_file}")

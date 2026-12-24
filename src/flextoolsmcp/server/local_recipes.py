@@ -135,14 +135,20 @@ def _ops_log_candidates() -> List[Path]:
     cands.append(Path.home() / _DEFAULT_SUBDIR / "logs" / "operations.jsonl.1")
     # Also try kernel log dir if importable.
     try:
-        from . import kernel as _k  # type: ignore
+        try:
+            from . import kernel as _k  # type: ignore
+        except ImportError as first_exc:
+            try:
+                import kernel as _k  # type: ignore
+            except ImportError as second_exc:
+                raise second_exc from first_exc
         try:
             ld = _k.get_log_dir()
             if ld:
                 cands.append(Path(str(ld)) / "operations.jsonl")
         except Exception:
             pass
-    except Exception:
+    except ImportError:
         pass
     seen = set()
     out: List[Path] = []

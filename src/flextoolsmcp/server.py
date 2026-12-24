@@ -1563,10 +1563,13 @@ async def main():
     init_operations_logger()
 
     # Issue #57 (C): detect stale .fwdata.lock files at startup (log-only, no deletion).
-    if __package__:
+    try:
         from .server.project_discovery import sweep_stale_locks
-    else:
-        from server.project_discovery import sweep_stale_locks
+    except ImportError as _sweep_first_exc:
+        try:
+            from server.project_discovery import sweep_stale_locks
+        except ImportError as _sweep_second_exc:
+            raise _sweep_second_exc from _sweep_first_exc
     sweep_stale_locks()
     # Issue #145: no longer stored on api_index -- flextools_health now calls
     # sweep_stale_locks() itself on every invocation so it always reflects

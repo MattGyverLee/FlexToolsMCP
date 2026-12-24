@@ -31,6 +31,15 @@ def test_server_py_chains_clear_inherited_members_cache_import():
     assert "raise _dual_second_exc from _dual_first_exc" in block
 
 
+def test_server_py_main_chains_sweep_stale_locks_import():
+    text = SERVER_PY.read_text(encoding="utf-8")
+    marker = "Issue #57 (C): detect stale .fwdata.lock files at startup"
+    start = text.index(marker)
+    block = text[start : start + 600]
+    assert "raise _sweep_second_exc from _sweep_first_exc" in block
+    assert "if __package__:" not in block.split("sweep_stale_locks()")[0]
+
+
 def test_dual_import_fallback_chains_when_both_fail():
     def _chain(primary, fallback):
         try:

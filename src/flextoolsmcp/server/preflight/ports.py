@@ -127,14 +127,26 @@ class LiveHost:
     """
 
     def server_health(self) -> Dict[str, Any]:
-        from .. import validators
+        try:
+            from .. import validators
+        except (ImportError, ValueError) as first_exc:
+            try:
+                from server import validators
+            except ImportError as second_exc:
+                raise second_exc from first_exc
         return validators.validate_server_state()
 
     def per_operation_uow(self) -> bool:
         return probe_undoable_capability()
 
     def stateless_mode(self) -> bool:
-        from .. import kernel
+        try:
+            from .. import kernel
+        except (ImportError, ValueError) as first_exc:
+            try:
+                from server import kernel
+            except ImportError as second_exc:
+                raise second_exc from first_exc
         return kernel.is_stateless_client_mode()
 
 

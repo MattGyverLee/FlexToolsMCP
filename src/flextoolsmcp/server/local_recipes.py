@@ -313,12 +313,18 @@ def _extract_params(code: str) -> List[Dict[str, str]]:
 
 def _scrub_for_storage(code: str, project: Optional[str] = None) -> str:
     """Apply shipped scrub patterns before persisting (S-P1-4, #369 Phase 5)."""
-    try:
+    if __package__:
         try:
             from .. import recipe_files as _rf  # type: ignore
-        except ImportError:
-            import recipe_files as _rf  # type: ignore
-        projects = [project] if project else None
+        except ImportError as first_exc:
+            try:
+                import recipe_files as _rf  # type: ignore
+            except ImportError as second_exc:
+                raise second_exc from first_exc
+    else:
+        import recipe_files as _rf  # type: ignore
+    projects = [project] if project else None
+    try:
         return _rf.scrub_recipe_code(code, projects)
     except Exception:
         return code

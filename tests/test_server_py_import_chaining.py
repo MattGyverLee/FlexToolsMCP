@@ -15,20 +15,30 @@ import pytest
 SERVER_PY = Path(__file__).resolve().parents[1] / "src" / "flextoolsmcp" / "server.py"
 
 
-def _dual_import_block_source():
-    tree = ast.parse(SERVER_PY.read_text(encoding="utf-8"))
+def _dual_import_block_source(marker: str) -> str:
+    src_text = SERVER_PY.read_text(encoding="utf-8")
+    tree = ast.parse(src_text)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Try):
             continue
-        src = ast.get_source_segment(SERVER_PY.read_text(encoding="utf-8"), node)
-        if src and "clear_inherited_members_cache" in src:
+        src = ast.get_source_segment(src_text, node)
+        if src and marker in src:
             return src
-    raise AssertionError("clear_inherited_members_cache import block not found")
+    raise AssertionError(f"{marker} import block not found")
 
 
 def test_server_py_chains_clear_inherited_members_cache_import():
-    block = _dual_import_block_source()
+    block = _dual_import_block_source("clear_inherited_members_cache")
     assert "raise _dual_second_exc from _dual_first_exc" in block
+
+
+def test_server_py_main_chains_sweep_orphaned_filing_runs_import():
+    text = SERVER_PY.read_text(encoding="utf-8")
+    marker = "Parser-check CP4 (FR-028, R-11)"
+    start = text.index(marker)
+    block = text[start : start + 800]
+    assert "raise _filing_sweep_second_exc from _filing_sweep_first_exc" in block
+    assert "if __package__:" not in block.split("sweep_orphaned_filing_runs()")[0]
 
 
 def test_dual_import_fallback_chains_when_both_fail():

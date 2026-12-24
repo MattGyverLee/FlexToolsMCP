@@ -79,24 +79,31 @@ def default_out_dir() -> Path:
     return Path.home() / ".flextoolsmcp" / "recipe-drafts"
 
 
+def _load_recipe_library():
+    if __package__:
+        try:
+            from .recipe_files import load_recipe_library
+        except ImportError as _recipe_lib_first:
+            try:
+                from recipe_files import load_recipe_library  # type: ignore
+            except ImportError as _recipe_lib_second:
+                raise _recipe_lib_second from _recipe_lib_first
+    else:
+        from recipe_files import load_recipe_library  # type: ignore
+    return load_recipe_library
+
+
 def _shipped_ids() -> set:
     ids = set()
     try:
         ids.update(dict(_CURATED or {}).keys())
     except Exception:
         pass
-    if __package__:
-        try:
-            from .recipe_files import load_recipe_library
-        except Exception:
-            return ids
-    else:
-        try:
-            from recipe_files import load_recipe_library  # type: ignore
-        except Exception:
-            return ids
     try:
-        file_recipes, _ = load_recipe_library()
+        file_recipes, _ = _load_recipe_library()()
+    except Exception:
+        return ids
+    try:
         ids.update(file_recipes.keys())
     except Exception:
         pass

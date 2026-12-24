@@ -1581,10 +1581,13 @@ async def main():
     # Issue #218: prune the backup store once at startup (size/age caps),
     # beside the stale-lock sweep. Best-effort; never blocks startup.
     try:
-        if __package__:
+        try:
             from .server.backup import prune_backup_store
-        else:
-            from server.backup import prune_backup_store
+        except ImportError as _prune_first_exc:
+            try:
+                from server.backup import prune_backup_store
+            except ImportError as _prune_second_exc:
+                raise _prune_second_exc from _prune_first_exc
         _startup_prune = prune_backup_store()
         for _removed in _startup_prune.get("removed", []):
             _log_info(f"Backup store startup prune removed {_removed}")

@@ -797,11 +797,10 @@ async def handle_manage_config(args: dict) -> list[TextContent]:
     - list: List entire configuration
     """
     try:
-        from ..config import config_get, config_set, config_delete, config_list
+        from ...config import config_get, config_set, config_delete, config_list
     except ImportError as first_exc:
         try:
             from config import config_get, config_set, config_delete, config_list
-
         except ImportError as second_exc:
             raise second_exc from first_exc
     action = args.get(KEY_ACTION, "list")

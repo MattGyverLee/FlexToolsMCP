@@ -245,8 +245,20 @@ def sweep_orphaned_filing_runs(record_dir: Optional[Path] = None) -> List[str]:
     Returns the swept run ids. Never raises: a sweep that failed must not stop
     the server from starting.
     """
-    from ..parse.record import RunRecord, list_run_ids
-    from ..parse.stages import RunStage, is_terminal
+    try:
+        from ..parse.record import RunRecord, list_run_ids
+    except ImportError as first_exc:
+        try:
+            from server.parse.record import RunRecord, list_run_ids  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+    try:
+        from ..parse.stages import RunStage, is_terminal
+    except ImportError as first_exc:
+        try:
+            from server.parse.stages import RunStage, is_terminal  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 
     swept: List[str] = []
     try:

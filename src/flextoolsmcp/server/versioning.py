@@ -15,7 +15,7 @@ from typing import Optional, Tuple, Dict
 
 try:
     from .kernel import operations_logger
-except ImportError as _dual_first_exc:
+except (ImportError, ValueError) as _dual_first_exc:
     try:
         from server.kernel import operations_logger
     except ImportError as _dual_second_exc:

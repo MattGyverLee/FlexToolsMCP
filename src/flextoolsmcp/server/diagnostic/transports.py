@@ -41,7 +41,7 @@ from urllib.parse import quote
 # leaked into the prefilled GitHub-URL and mailto: bodies.
 try:
     from . import normalize
-except ImportError as _dual_first_exc:
+except (ImportError, ValueError) as _dual_first_exc:
     try:
         from server.diagnostic import normalize
     except ImportError as _dual_second_exc:

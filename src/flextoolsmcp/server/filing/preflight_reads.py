@@ -55,7 +55,13 @@ def agent_facts(flex_project: Any, active_engine: Optional[str]) -> Dict[str, An
     `KeyNotFoundException` into `state: "absent"` with the
     `parser_agent_missing` fields. It is the probe's first production caller.
     """
-    from ..parser_probe import probe_hc_agent
+    try:
+        from ..parser_probe import probe_hc_agent
+    except ImportError as first_exc:
+        try:
+            from server.parser_probe import probe_hc_agent  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 
     return asdict(probe_hc_agent(flex_project.project, active_engine))
 

@@ -56,7 +56,7 @@ except ImportError as first_exc:
 # detach code embedded in read runners.
 try:
     from .. import project_queue, project_turn, runner_detach
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import project_queue, project_turn, runner_detach
 

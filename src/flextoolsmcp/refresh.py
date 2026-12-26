@@ -42,7 +42,7 @@ if __package__:
     try:
         from .json_utils import sort_json_arrays
         from .file_utils import get_project_root, get_index_dir
-    except ImportError as _refresh_utils_first:
+    except (ImportError, ValueError) as _refresh_utils_first:
         try:
             from json_utils import sort_json_arrays
             from file_utils import get_project_root, get_index_dir
@@ -63,7 +63,7 @@ def load_env():
     if __package__:
         try:
             from .env_config import emit_obsolete_env_warnings, load_project_env
-        except ImportError as _env_config_first:
+        except (ImportError, ValueError) as _env_config_first:
             try:
                 from env_config import emit_obsolete_env_warnings, load_project_env
             except ImportError as _env_config_second:

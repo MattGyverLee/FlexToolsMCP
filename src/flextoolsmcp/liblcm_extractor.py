@@ -59,7 +59,7 @@ if __package__:
             ENTITY_CATEGORY_INFRASTRUCTURE,
             ENTITY_PREFIX_TO_CATEGORY,
         )
-    except ImportError as _liblcm_extractor_first:
+    except (ImportError, ValueError) as _liblcm_extractor_first:
         try:
             from json_utils import sort_json_arrays
             from curated_deprecations import apply_to_api_index as apply_curated_deprecations

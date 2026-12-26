@@ -108,7 +108,7 @@ except ImportError as first_exc:
 # Local recipe store (unified-recipes US2): persist whole successful snippets.
 try:
     from .. import local_recipes
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import local_recipes
 

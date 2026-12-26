@@ -53,14 +53,14 @@ _T = TypeVar("_T")
 
 
 def _dual_import_fallback(primary: Callable[[], _T], fallback: Callable[[], _T]) -> _T:
-    """Run package-mode imports; on ImportError only, run script-mode imports.
+    """Run package-mode imports; on ImportError/ValueError, run script-mode imports.
 
     If both fail, re-raise the second chained from the first so diagnostics
     show both attempts (mcp2-compat deferred-issues section 3).
     """
     try:
         return primary()
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             return fallback()
         except ImportError as second_exc:

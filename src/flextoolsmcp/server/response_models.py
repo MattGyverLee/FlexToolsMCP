@@ -56,7 +56,7 @@ try:
         KEY_RECIPES_AMBIGUOUS, KEY_RECIPES_HINT, KEY_RECOMMENDED_RECIPE,
         KEY_MCP_TOOLS, KEY_ZERO_RESULT_FALLBACK, KEY_DEPRECATION_REDIRECTS,
     )
-except ImportError as _dual_first_exc:
+except (ImportError, ValueError) as _dual_first_exc:
     try:
         from server.response_keys import (
             KEY_STATUS, KEY_CONTRACT, KEY_OP_ID, KEY_ERROR_CODE, KEY_MESSAGE, KEY_HINT,

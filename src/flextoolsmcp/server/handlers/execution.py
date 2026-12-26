@@ -116,7 +116,7 @@ except ImportError as first_exc:
         raise second_exc from first_exc
 try:
     from ..constants import EXECUTION_API_MODE
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.constants import EXECUTION_API_MODE
 

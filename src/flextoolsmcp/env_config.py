@@ -36,7 +36,7 @@ def load_project_env(project_root: Optional[Path] = None) -> Optional[Path]:
         if __package__:
             try:
                 from .file_utils import get_project_root
-            except ImportError as _file_utils_first:
+            except (ImportError, ValueError) as _file_utils_first:
                 try:
                     from file_utils import get_project_root
                 except ImportError as _file_utils_second:

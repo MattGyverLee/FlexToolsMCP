@@ -95,7 +95,7 @@ try:
         get_project_write_lock,
         should_skip_discovery_gates,
     )
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.kernel import (
             get_pattern_tracker,

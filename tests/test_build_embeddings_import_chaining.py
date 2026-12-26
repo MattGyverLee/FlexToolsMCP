@@ -2,9 +2,13 @@
 # -*- coding: utf-8 -*-
 """P2: build_embeddings dual-mode imports chain ImportErrors (deferred-issues section 3)."""
 
+from pathlib import Path
+
 import pytest
 
+import flextoolsmcp
 from flextoolsmcp import build_embeddings, recipe_cli
+from flextoolsmcp.server.handlers import _import_helper as ih_mod
 
 
 def _chain_harness(primary, fallback):
@@ -31,6 +35,35 @@ def test_dual_import_fallback_chains_when_both_fail():
 def test_build_embeddings_module_imports():
     assert callable(build_embeddings.get_index_dir)
     assert callable(build_embeddings.sort_json_arrays)
+
+
+def _build_embeddings_text() -> str:
+    return (Path(flextoolsmcp.__file__).parent / "build_embeddings.py").read_text(encoding="utf-8")
+
+
+def test_module_level_ladder_catches_valueerror_on_package_tier():
+    text = _build_embeddings_text()
+    block = text.split("if __package__:")[1].split("else:")[0]
+    assert "except (ImportError, ValueError) as _build_embeddings_first:" in block
+
+
+def test_get_index_dir_ladder_catches_valueerror_on_package_tier():
+    text = _build_embeddings_text()
+    fn_block = text.split("def get_index_dir()")[1].split("\ndef ")[0]
+    inner = fn_block.split("if __package__:")[1].split("else:")[0]
+    assert "except (ImportError, ValueError) as _file_utils_first:" in inner
+
+
+def test_valueerror_on_package_tier_falls_through():
+    def _package():
+        raise ValueError("relative import with no known parent package")
+
+    result = ih_mod._import_with_fallback(
+        _package,
+        lambda: "script-mode",
+        primary_exceptions=(ImportError, ValueError),
+    )
+    assert result == "script-mode"
 
 
 def test_recipe_cli_module_imports():

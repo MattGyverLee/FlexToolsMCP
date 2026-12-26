@@ -36,7 +36,7 @@ from ._import_helper import (
 # Import async subprocess helper with fallback
 try:
     from ..subprocess_helpers import run_script_async
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.subprocess_helpers import run_script_async
 

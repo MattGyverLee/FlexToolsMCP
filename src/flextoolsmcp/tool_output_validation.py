@@ -34,7 +34,7 @@ if __package__:
             SearchByCapabilitySuccess,
         )
         from .server.tool_definitions import TOOLS
-    except ImportError as _dual_first_exc:
+    except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.response_models import (
                 GetObjectApiSuccess,
@@ -131,7 +131,7 @@ async def _capture_payloads_async() -> Dict[str, Dict[str, Any]]:
                 handle_get_object_api,
                 handle_search_by_capability,
             )
-        except ImportError as _dual_first_exc:
+        except (ImportError, ValueError) as _dual_first_exc:
             try:
                 from server import kernel
                 from server.handlers.api import (

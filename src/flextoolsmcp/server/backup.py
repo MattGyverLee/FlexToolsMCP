@@ -34,7 +34,7 @@ from typing import Any, Collection, Dict, List, NamedTuple, Optional, Set, Tuple
 
 try:
     from .project_discovery import get_project_fwdata_path
-except ImportError as _dual_first_exc:
+except (ImportError, ValueError) as _dual_first_exc:
     try:
         from project_discovery import get_project_fwdata_path
     except ImportError as _dual_second_exc:

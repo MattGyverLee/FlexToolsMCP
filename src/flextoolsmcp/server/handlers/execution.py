@@ -3266,7 +3266,7 @@ async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list
     if resolved:
         try:
             from ...project_adoption import adopt_resolved_project
-        except ImportError as first_exc:
+        except (ImportError, ValueError) as first_exc:
             try:
                 from project_adoption import adopt_resolved_project
             except ImportError as second_exc:

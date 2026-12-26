@@ -48,6 +48,34 @@ def test_lazy_import_markers_chain_in_source(marker: str):
     assert found >= 1
 
 
+def test_adopt_resolved_project_lazy_import_catches_valueerror_on_package_tier():
+    marker = "from ...project_adoption import adopt_resolved_project"
+    text = Path(execution_mod.__file__).read_text(encoding="utf-8")
+    idx = text.find(marker)
+    assert idx != -1
+    block = text[idx : idx + 320]
+    assert "except (ImportError, ValueError)" in block
+
+
+def test_adopt_resolved_project_valueerror_falls_through_to_script_tier():
+    def _package():
+        raise ValueError("relative import with no known parent package")
+
+    def _script():
+        return "adopt_fn"
+
+    def _resolve():
+        try:
+            return _package()
+        except (ImportError, ValueError) as first_exc:
+            try:
+                return _script()
+            except ImportError as second_exc:
+                raise second_exc from first_exc
+
+    assert _resolve() == "adopt_fn"
+
+
 def test_dual_import_fallback_chains_when_both_fail():
     def _chain_harness(primary, fallback):
         try:

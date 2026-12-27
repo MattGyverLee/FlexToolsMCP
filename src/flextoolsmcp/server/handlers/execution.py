@@ -415,7 +415,7 @@ def _available_projects_payload() -> Dict[str, Any]:
     """
     try:
         from ..project_discovery import available_projects_payload
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.project_discovery import available_projects_payload
         except ImportError as second_exc:

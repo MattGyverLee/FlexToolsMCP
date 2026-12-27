@@ -89,7 +89,7 @@ def _import_local_recipes_module():
     try:
         from . import local_recipes as _lr  # type: ignore
         return _lr
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server import local_recipes as _lr  # type: ignore
             return _lr

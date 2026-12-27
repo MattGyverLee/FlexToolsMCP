@@ -494,7 +494,7 @@ def _emit_session_header(session_id: str) -> None:
             detect_installed_library_version,
             detect_liblcm_version_from_disk,
         )
-    except ImportError as _dual_first_exc:
+    except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.versioning import (  # type: ignore
                 detect_installed_library_version,

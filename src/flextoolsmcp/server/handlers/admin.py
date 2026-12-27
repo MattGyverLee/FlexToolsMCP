@@ -69,7 +69,7 @@ def _ops_logger():
     """
     try:
         from ..kernel import get_operations_logger
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.kernel import get_operations_logger
         except ImportError as second_exc:
@@ -623,7 +623,7 @@ async def handle_start(args: dict) -> list[TextContent]:
         if resolved and resolved != project_name:
             try:
                 from ..kernel import get_operations_logger
-            except ImportError as first_exc:
+            except (ImportError, ValueError) as first_exc:
                 try:
                     from server.kernel import get_operations_logger
                 except ImportError as second_exc:
@@ -682,7 +682,7 @@ async def handle_start(args: dict) -> list[TextContent]:
     # the next "Session not initialized" log line can be compared against this.
     try:
         from ..kernel import get_operations_logger, is_stateless_client_mode
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.kernel import get_operations_logger, is_stateless_client_mode
         except ImportError as second_exc:

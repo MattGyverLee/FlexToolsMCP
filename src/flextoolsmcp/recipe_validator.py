@@ -73,6 +73,7 @@ if __package__:
             detect_deprecated_members,
             detect_print_calls,
             detect_raw_lcm_access,
+            unprotected_mutation_labels,
         )
     except ImportError as _validators_first:
         try:
@@ -86,6 +87,7 @@ if __package__:
                 detect_deprecated_members,
                 detect_print_calls,
                 detect_raw_lcm_access,
+                unprotected_mutation_labels,
             )
         except ImportError as _validators_second:
             raise _validators_second from _validators_first
@@ -100,6 +102,7 @@ else:
         detect_deprecated_members,
         detect_print_calls,
         detect_raw_lcm_access,
+        unprotected_mutation_labels,
     )
 
 
@@ -186,8 +189,6 @@ def validate_recipe(
 
     cert = certify_script_readonly(code, api_index, tree)
     if not cert["is_certified_readonly"]:
-        from flextoolsmcp.server.validators import unprotected_mutation_labels
-
         labels = unprotected_mutation_labels(cert)
         issues.append(f"unprotected mutation(s): {labels}")
 

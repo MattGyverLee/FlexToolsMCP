@@ -68,3 +68,20 @@ def test_dual_import_fallback_chains_when_both_fail():
     assert "script-mode failed" in str(excinfo.value)
     assert excinfo.value.__cause__ is not None
     assert "package-mode failed" in str(excinfo.value.__cause__)
+
+
+def _dual_import_block_source(marker: str) -> str:
+    source = SERVER_PY.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Try):
+            continue
+        src = ast.get_source_segment(source, node)
+        if src and marker in src:
+            return src
+    raise AssertionError(f"import block with {marker!r} not found")
+
+
+def test_server_py_chains_cold_start_normalize_project_name_import():
+    block = _dual_import_block_source("normalize_project_name")
+    assert "raise _normalize_second from _normalize_first" in block

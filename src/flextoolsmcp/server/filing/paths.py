@@ -71,7 +71,13 @@ class ArtifactInsideProject(RuntimeError):
 
 def projects_directory() -> Optional[Path]:
     """The FieldWorks projects directory, by the server's own discovery."""
-    from .. import project_discovery
+    try:
+        from .. import project_discovery
+    except ImportError as first_exc:
+        try:
+            from server import project_discovery  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 
     found = project_discovery.get_projects_directory()
     return Path(found[0]) if found else None

@@ -95,20 +95,19 @@ def _legacy_candidates() -> List[Path]:
         cands.append(Path(skel_env) / _LEGACY_FILENAME)
     # skeleton_storage default location (best-effort, read-only).
     try:
-        from . import skeleton_storage as _skel  # type: ignore
+        try:
+            from . import skeleton_storage as _skel  # type: ignore
+        except ImportError as first_exc:
+            try:
+                import skeleton_storage as _skel  # type: ignore
+            except ImportError as second_exc:
+                raise second_exc from first_exc
         try:
             cands.append(Path(str(_skel.get_skeleton_path())))
         except Exception:
             pass
-    except Exception:
-        try:
-            import skeleton_storage as _skel2  # type: ignore
-            try:
-                cands.append(Path(str(_skel2.get_skeleton_path())))
-            except Exception:
-                pass
-        except Exception:
-            pass
+    except ImportError:
+        pass
     # Dedupe, preserve order.
     seen = set()
     out: List[Path] = []
@@ -135,14 +134,20 @@ def _ops_log_candidates() -> List[Path]:
     cands.append(Path.home() / _DEFAULT_SUBDIR / "logs" / "operations.jsonl.1")
     # Also try kernel log dir if importable.
     try:
-        from . import kernel as _k  # type: ignore
+        try:
+            from . import kernel as _k  # type: ignore
+        except ImportError as first_exc:
+            try:
+                import kernel as _k  # type: ignore
+            except ImportError as second_exc:
+                raise second_exc from first_exc
         try:
             ld = _k.get_log_dir()
             if ld:
                 cands.append(Path(str(ld)) / "operations.jsonl")
         except Exception:
             pass
-    except Exception:
+    except ImportError:
         pass
     seen = set()
     out: List[Path] = []
@@ -235,34 +240,28 @@ _INTERFACE_RE = re.compile(r"^I[A-Z]\w+$")
 
 def _accessor_map() -> Dict[str, str]:
     try:
+        from . import validators as _v  # type: ignore
+    except ImportError as first_exc:
         try:
-            from . import validators as _v  # type: ignore
-        except ImportError as first_exc:
-            try:
-                import validators as _v  # type: ignore
-            except ImportError as second_exc:
-                raise second_exc from first_exc
+            import validators as _v  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+    try:
+        from . import kernel as _k  # type: ignore
+    except ImportError as first_exc:
+        try:
+            import kernel as _k  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+    api_index = None
+    try:
+        api_index = _k.get_api_index()
+    except Exception:
         api_index = None
-        try:
-            try:
-                from . import kernel as _k  # type: ignore
-            except ImportError as first_exc:
-                try:
-                    import kernel as _k  # type: ignore
-                except ImportError as second_exc:
-                    raise second_exc from first_exc
-            try:
-                api_index = _k.get_api_index()
-            except Exception:
-                api_index = None
-        except Exception:
-            api_index = None
-        try:
-            m = _v._accessor_to_ops_map(api_index)
-            if isinstance(m, dict) and m:
-                return m
-        except Exception:
-            pass
+    try:
+        m = _v._accessor_to_ops_map(api_index)
+        if isinstance(m, dict) and m:
+            return m
     except Exception:
         pass
     return {}
@@ -313,12 +312,18 @@ def _extract_params(code: str) -> List[Dict[str, str]]:
 
 def _scrub_for_storage(code: str, project: Optional[str] = None) -> str:
     """Apply shipped scrub patterns before persisting (S-P1-4, #369 Phase 5)."""
-    try:
+    if __package__:
         try:
             from .. import recipe_files as _rf  # type: ignore
-        except ImportError:
-            import recipe_files as _rf  # type: ignore
-        projects = [project] if project else None
+        except ImportError as first_exc:
+            try:
+                import recipe_files as _rf  # type: ignore
+            except ImportError as second_exc:
+                raise second_exc from first_exc
+    else:
+        import recipe_files as _rf  # type: ignore
+    projects = [project] if project else None
+    try:
         return _rf.scrub_recipe_code(code, projects)
     except Exception:
         return code
@@ -582,15 +587,12 @@ def _code_is_write_shaped(code: str) -> bool:
     if _mutator_names_in(tree):
         return True
     try:
+        from . import validators as _v  # type: ignore
+    except ImportError as first_exc:
         try:
-            from . import validators as _v  # type: ignore
-        except ImportError as first_exc:
-            try:
-                import validators as _v  # type: ignore
-            except ImportError as second_exc:
-                raise second_exc from first_exc
-    except Exception:
-        return False
+            import validators as _v  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
     cud: Dict[str, Any] = {}
     try:
         cud = _v.detect_cud_operations(code) or {}
@@ -598,15 +600,15 @@ def _code_is_write_shaped(code: str) -> bool:
             return True
     except Exception:
         cud = {}
+    try:
+        from . import kernel as _k  # type: ignore
+    except ImportError as first_exc:
+        try:
+            import kernel as _k  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
     idx = None
     try:
-        try:
-            from . import kernel as _k  # type: ignore
-        except ImportError as first_exc:
-            try:
-                import kernel as _k  # type: ignore
-            except ImportError as second_exc:
-                raise second_exc from first_exc
         idx = _k.get_api_index()
     except Exception:
         idx = None

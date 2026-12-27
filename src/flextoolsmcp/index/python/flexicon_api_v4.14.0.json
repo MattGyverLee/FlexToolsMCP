@@ -83259,6 +83259,13 @@
           "usage_hint": "deletion"
         },
         {
+          "collection_contract": {
+            "behavioral": true,
+            "element_type": "IVirtualOrdering",
+            "return_type": "EnumerableWrapper[IVirtualOrdering]",
+            "shape": "enumerable_wrapper",
+            "yields_lcm_objects": true
+          },
           "description": "Enumerate every VirtualOrdering in the project.\n",
           "example": "",
           "is_classmethod": false,

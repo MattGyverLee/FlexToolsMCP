@@ -469,7 +469,13 @@ def iter_deprecated_uses(tree: Optional[ast.AST]) -> Iterator[Dict[str, Any]]:
 
 def _dump(data: Dict[str, Any], path: Path) -> None:
     if __package__:
-        from .json_utils import sort_json_arrays
+        try:
+            from .json_utils import sort_json_arrays
+        except ImportError as _json_utils_first:
+            try:
+                from json_utils import sort_json_arrays
+            except ImportError as _json_utils_second:
+                raise _json_utils_second from _json_utils_first
     else:
         from json_utils import sort_json_arrays
     data = sort_json_arrays(data)

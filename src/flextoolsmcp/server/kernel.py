@@ -808,10 +808,13 @@ def get_index_dir() -> Path:
     checkouts and a user-writable overlay (~/.flextoolsmcp/index, seeded from
     the bundled index) for installed wheels.
     """
-    if __package__ and __package__.startswith("flextoolsmcp"):
+    try:
         from ..file_utils import get_index_dir as _impl
-    else:
-        from file_utils import get_index_dir as _impl
+    except ImportError as _index_dir_first_exc:
+        try:
+            from file_utils import get_index_dir as _impl
+        except ImportError as _index_dir_second_exc:
+            raise _index_dir_second_exc from _index_dir_first_exc
     return _impl()
 
 
@@ -850,10 +853,13 @@ def initialize_kernel() -> Tuple[bool, Optional[str]]:
         # import would be circular). Dual-path like get_index_dir(): packaged
         # runs go through flextoolsmcp.server (lazy __getattr__ re-export),
         # script-mode runs use the top-level `server` name.
-        if __package__ and __package__.startswith("flextoolsmcp"):
+        try:
             from flextoolsmcp.server import APIIndex
-        else:
-            from server import APIIndex  # type: ignore[no-redef]
+        except ImportError as _api_index_first_exc:
+            try:
+                from server import APIIndex  # type: ignore[no-redef]
+            except ImportError as _api_index_second_exc:
+                raise _api_index_second_exc from _api_index_first_exc
         api_index = APIIndex.load(get_index_dir())
         operations_logger.info("API indexes loaded successfully")
     except Exception as e:

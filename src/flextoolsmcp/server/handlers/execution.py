@@ -46,7 +46,7 @@ except ImportError as first_exc:
 # waits (no-op unless the request supplied a progressToken).
 try:
     from ..progress import progress_heartbeat
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.progress import progress_heartbeat
 

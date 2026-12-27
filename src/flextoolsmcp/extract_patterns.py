@@ -324,7 +324,7 @@ def mine_operations_log(log_dir: Path) -> Dict[str, Any]:
     if __package__:
         try:
             from .server.handlers.op_telemetry import _load_jsonl_records
-        except ImportError as _op_telemetry_first:
+        except (ImportError, ValueError) as _op_telemetry_first:
             try:
                 from server.handlers.op_telemetry import _load_jsonl_records
             except ImportError as _op_telemetry_second:
@@ -432,7 +432,7 @@ def main():
         if __package__:
             try:
                 from .server.kernel import get_log_dir
-            except ImportError as _log_dir_first:
+            except (ImportError, ValueError) as _log_dir_first:
                 try:
                     from server.kernel import get_log_dir
                 except ImportError as _log_dir_second:

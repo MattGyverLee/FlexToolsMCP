@@ -45,6 +45,11 @@ def test_server_py_chains_call_tool_parse_telemetry_import():
     assert "if __package__" not in block
 
 
+def test_server_py_chains_main_set_api_index_import():
+    block = _dual_import_block_source("set_api_index, init_operations_logger")
+    assert "raise _kernel_wire_second_exc from _kernel_wire_first_exc" in block
+
+
 def test_server_py_chains_try_refresh_once_auto_refresh_enabled_import():
     block = _dual_import_block_source("auto_refresh_on_load_enabled")
     assert "raise _refresh_enabled_second from _refresh_enabled_first" in block

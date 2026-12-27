@@ -53,7 +53,7 @@ from typing import Any, Dict, List
 if __package__:
     try:
         from .recipe_files import PARAMS_END, PARAMS_START, find_scrub_lines, parse_params
-    except ImportError as _recipe_files_first:
+    except (ImportError, ValueError) as _recipe_files_first:
         try:
             from recipe_files import PARAMS_END, PARAMS_START, find_scrub_lines, parse_params
         except ImportError as _recipe_files_second:
@@ -75,7 +75,7 @@ if __package__:
             detect_raw_lcm_access,
             unprotected_mutation_labels,
         )
-    except ImportError as _validators_first:
+    except (ImportError, ValueError) as _validators_first:
         try:
             from server.validators import (
                 detect_cud_operations,

@@ -354,7 +354,7 @@ def _ladder_backup_before_write(args: dict) -> bool:
 # Issue #50: structured JSONL telemetry (one line per op, alongside prose .log)
 try:
     from .op_telemetry import _stash_op_start, _write_jsonl_line, compute_jsonl_statistics, stash_merge
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers.op_telemetry import _stash_op_start, _write_jsonl_line, compute_jsonl_statistics, stash_merge
 

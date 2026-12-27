@@ -293,8 +293,15 @@ def current_key(
 def project_current_key(project_name: str) -> Optional[str]:
     """`current_key` for the project's live .fwdata and the discovered
     GenerateHCConfig; None when either cannot be located or stat'ed."""
-    from .. import parser_probe
-    from ..filing import paths as filing_paths
+    try:
+        from .. import parser_probe
+        from ..filing import paths as filing_paths
+    except ImportError as first_exc:
+        try:
+            from server import parser_probe  # type: ignore[no-redef]
+            from server.filing import paths as filing_paths  # type: ignore[no-redef]
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 
     try:
         project_dir = filing_paths.project_dir_for(project_name)
@@ -511,8 +518,15 @@ def _check_seedable(project_name: str, record) -> Any:
     is NOT "not found" -- the handler answers it as a transient, retryable
     `server_state_error`. RunNotFound means the record really is absent.
     """
-    from ..parse.record import SPINE_SANDBOX
-    from ..parse.stages import RunStage
+    try:
+        from ..parse.record import SPINE_SANDBOX
+        from ..parse.stages import RunStage
+    except ImportError as first_exc:
+        try:
+            from server.parse.record import SPINE_SANDBOX  # type: ignore[no-redef]
+            from server.parse.stages import RunStage  # type: ignore[no-redef]
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 
     meta = record.read_meta_strict() if record.exists() else None
     if meta is None:

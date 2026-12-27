@@ -366,7 +366,7 @@ except (ImportError, ValueError) as first_exc:
 # reaches into (one-way: execution.py -> diagnostic, never the reverse).
 try:
     from ..diagnostic.triggers import compute_casting_signature
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.diagnostic.triggers import compute_casting_signature
 

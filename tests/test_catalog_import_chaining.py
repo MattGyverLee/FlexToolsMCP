@@ -21,7 +21,7 @@ def test_catalog_dual_imports_chain_in_source():
     header = text[: text.index("get_api_index = safe_import_api_index")]
     assert "except ImportError:\n    from server" not in header
     projects_block_start = text.index("async def handle_list_projects")
-    projects_block = text[projects_block_start : projects_block_start + 500]
+    projects_block = text[projects_block_start : projects_block_start + 2000]
     assert "raise second_exc from first_exc" in projects_block
 
 

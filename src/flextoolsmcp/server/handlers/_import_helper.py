@@ -14,6 +14,10 @@ from typing import Any, Callable, TypeVar
 
 _T = TypeVar("_T")
 
+# Package-mode relative imports can fail as ValueError (issue #647); fall through
+# to script/server tiers instead of aborting handler import.
+_PACKAGE_IMPORT_EXCEPTIONS = (ImportError, ValueError)
+
 
 def _import_with_fallback(
     primary: Callable[[], _T],
@@ -55,6 +59,7 @@ def safe_import(package_import_path: str, fallback_import_path: str) -> Any:
     return _import_with_fallback(
         lambda: __import__(package_import_path, fromlist=[""]),
         lambda: __import__(fallback_import_path, fromlist=[""]),
+        primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS,
     )
 
 
@@ -97,7 +102,13 @@ def safe_import_kernel_deps() -> tuple[Any, Any, Any, Any]:
         return json_response, session_state, get_log_dir, get_api_index
 
     return _import_with_fallback(
-        _package, lambda: _import_with_fallback(_script, _script_server)
+        _package,
+        lambda: _import_with_fallback(
+            _script,
+            _script_server,
+            primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS,
+        ),
+        primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS,
     )
 
 
@@ -116,7 +127,11 @@ def safe_import_logging_helpers() -> tuple[Any, Any]:
         from server.kernel import rotate_logging_to_session, get_operations_logger
         return rotate_logging_to_session, get_operations_logger
 
-    return _import_with_fallback(_package, _script)
+    return _import_with_fallback(
+        _package,
+        _script,
+        primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS,
+    )
 
 
 def safe_import_session_state() -> Any:
@@ -134,7 +149,11 @@ def safe_import_session_state() -> Any:
         from server.session import SessionState
         return SessionState
 
-    return _import_with_fallback(_package, _script)
+    return _import_with_fallback(
+        _package,
+        _script,
+        primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS,
+    )
 
 
 def safe_import_api_index() -> Any:
@@ -152,7 +171,11 @@ def safe_import_api_index() -> Any:
         from server.kernel import get_api_index
         return get_api_index
 
-    return _import_with_fallback(_package, _script)
+    return _import_with_fallback(
+        _package,
+        _script,
+        primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS,
+    )
 
 
 def safe_import_response_utils_handler(*, with_json: bool = False):
@@ -209,6 +232,10 @@ def safe_import_response_utils_handler(*, with_json: bool = False):
 
     return _import_with_fallback(
         _package,
-        lambda: _import_with_fallback(_script, _script_server),
-        primary_exceptions=(ImportError, ValueError),
+        lambda: _import_with_fallback(
+            _script,
+            _script_server,
+            primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS,
+        ),
+        primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS,
     )

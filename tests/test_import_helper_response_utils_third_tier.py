@@ -32,7 +32,8 @@ def test_kernel_deps_response_utils_has_server_fallback_and_chaining():
     block = text[start : start + 2000]
     assert "from server.response_utils import json_response" in block
     assert "def _script_server():" in block
-    assert "_import_with_fallback(_script, _script_server)" in block
+    assert "_script_server" in block
+    assert "primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS" in block
 
 
 def test_response_utils_handler_helper_uses_nested_fallback_and_server_tier():
@@ -42,7 +43,8 @@ def test_response_utils_handler_helper_uses_nested_fallback_and_server_tier():
     start = text.index(marker)
     block = text[start : start + 2500]
     assert "from server.response_utils import" in block
-    assert "_import_with_fallback(_script, _script_server)" in block
+    assert "_script_server" in block
+    assert "primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS" in block
     assert "issue #645" in block or "deferred-issues" in block
 
 

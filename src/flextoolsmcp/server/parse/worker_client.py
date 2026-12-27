@@ -109,8 +109,11 @@ def _child_env() -> dict:
     """Environment for a parse worker child (UTF-8 + parent import path)."""
     try:
         from ..subprocess_helpers import child_process_env
-    except ImportError:
-        from server.subprocess_helpers import child_process_env
+    except ImportError as first_exc:
+        try:
+            from server.subprocess_helpers import child_process_env
+        except ImportError as second_exc:
+            raise second_exc from first_exc
     return child_process_env()
 
 

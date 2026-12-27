@@ -36,7 +36,7 @@ def test_dual_import_fallback_chains_when_both_fail():
 def test_flexicon_analyzer_package_import_block_chains_in_source():
     text = FLEXICON_ANALYZER.read_text(encoding="utf-8")
     assert "raise _flexicon_analyzer_second from _flexicon_analyzer_first" in text
-    assert "except ImportError as _flexicon_analyzer_first:" in text
+    assert "except (ImportError, ValueError) as _flexicon_analyzer_first:" in text
 
 
 def test_flexicon_analyzer_still_imports():

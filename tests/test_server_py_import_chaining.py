@@ -38,6 +38,11 @@ def test_server_py_chains_clear_inherited_members_cache_import():
     assert "raise _dual_second_exc from _dual_first_exc" in block
 
 
+def test_server_py_chains_get_index_dir_import():
+    block = _dual_import_block_source("get_index_dir as _impl")
+    assert "raise _index_dir_second_exc from _index_dir_first_exc" in block
+
+
 def test_server_py_chains_call_tool_parse_telemetry_import():
     block = _call_tool_parse_telemetry_block_source()
     assert "from server.handlers.parse_telemetry import log_parse_op" in block

@@ -86,6 +86,28 @@ class SurfaceProbe:
         }
 
 
+def _import_parser_probe_core():
+    try:
+        from ..parser_probe import WRITE_REQUIRED_MEMBERS, probe_parser_core
+    except ImportError as first_exc:
+        try:
+            from server.parser_probe import (  # type: ignore
+                WRITE_REQUIRED_MEMBERS,
+                probe_parser_core,
+            )
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+    return WRITE_REQUIRED_MEMBERS, probe_parser_core
+
+
+def _probe_load_error(exc: BaseException) -> str:
+    msg = str(exc)
+    cause = exc.__cause__
+    if cause is not None:
+        msg = f"{msg} (caused by: {cause})"
+    return msg
+
+
 def probe_filing_surface() -> SurfaceProbe:
     """The preview's surface check (contracts row 6), in the server process.
 
@@ -94,11 +116,12 @@ def probe_filing_surface() -> SurfaceProbe:
     than a second reflection over the same DLL. Never raises.
     """
     try:
-        from ..parser_probe import WRITE_REQUIRED_MEMBERS, probe_parser_core
-
-        result = probe_parser_core(WRITE_REQUIRED_MEMBERS)
+        write_members, probe_parser_core = _import_parser_probe_core()
+        result = probe_parser_core(write_members)
     except Exception as exc:  # noqa: BLE001 -- a probe that dies tells nobody anything
-        return SurfaceProbe(ok=False, signal="load_failed", load_error=str(exc))
+        return SurfaceProbe(
+            ok=False, signal="load_failed", load_error=_probe_load_error(exc)
+        )
     return SurfaceProbe(
         ok=bool(result.ok),
         signal=result.signal,

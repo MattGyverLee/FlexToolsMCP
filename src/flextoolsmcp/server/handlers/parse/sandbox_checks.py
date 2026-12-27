@@ -385,7 +385,13 @@ def _sandbox_resolve_source(plan: _SandboxPlan) -> Optional[List[TextContent]]:
 
 def _sandbox_store():
     """`sandbox.store`, imported at call time (tests stand a fake in)."""
-    from ...sandbox import store as sandbox_store
+    try:
+        from ...sandbox import store as sandbox_store
+    except ImportError as first_exc:
+        try:
+            from server.sandbox import store as sandbox_store
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 
     return sandbox_store
 

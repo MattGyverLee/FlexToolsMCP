@@ -210,19 +210,16 @@ def _recipes_with_params() -> Dict[str, Any]:
     them without re-parsing code. Dict recipes predate the PARAMS block;
     derive their params from the code (usually ``[]``) when missing.
     """
-    try:
-        if __package__:
+    if __package__:
+        try:
+            from .recipe_files import parse_params
+        except ImportError as _parse_params_first:
             try:
-                from .recipe_files import parse_params
-            except ImportError as _parse_params_first:
-                try:
-                    from recipe_files import parse_params  # type: ignore
-                except ImportError as _parse_params_second:
-                    raise _parse_params_second from _parse_params_first
-        else:
-            from recipe_files import parse_params  # type: ignore
-    except Exception:
-        parse_params = None  # type: ignore
+                from recipe_files import parse_params  # type: ignore
+            except ImportError as _parse_params_second:
+                raise _parse_params_second from _parse_params_first
+    else:
+        from recipe_files import parse_params  # type: ignore
     out: Dict[str, Any] = {}
     for recipe_id, recipe in CURATED_RECIPES.items():
         entry = dict(recipe)

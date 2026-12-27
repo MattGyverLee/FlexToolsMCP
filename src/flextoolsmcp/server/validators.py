@@ -5049,7 +5049,7 @@ def detect_unknown_flexicon_imports(
     try:
         try:
             from .flexicon_imports import check_imports
-        except ImportError as _dual_first_exc:
+        except (ImportError, ValueError) as _dual_first_exc:
             try:
                 from server.flexicon_imports import check_imports
             except ImportError as _dual_second_exc:
@@ -5064,7 +5064,7 @@ def detect_unknown_import_error(error_msg: str, api_index: Optional[Any] = None)
     try:
         try:
             from .flexicon_imports import diagnose_import_error
-        except ImportError as _dual_first_exc:
+        except (ImportError, ValueError) as _dual_first_exc:
             try:
                 from server.flexicon_imports import diagnose_import_error
             except ImportError as _dual_second_exc:

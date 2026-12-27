@@ -4,7 +4,6 @@
 
 from pathlib import Path
 
-import pytest
 
 from flextoolsmcp.server.handlers import execution as execution_mod
 

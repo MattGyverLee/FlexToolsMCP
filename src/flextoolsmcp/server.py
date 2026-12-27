@@ -404,7 +404,13 @@ def _try_refresh_once(library_key: str, api_prefix: str, lib_dir: Path) -> bool:
     visible to the subsequent lookup (the cache stores negative results too).
     """
     if __package__:
-        from .file_utils import auto_refresh_on_load_enabled
+        try:
+            from .file_utils import auto_refresh_on_load_enabled
+        except ImportError as _refresh_enabled_first:
+            try:
+                from file_utils import auto_refresh_on_load_enabled
+            except ImportError as _refresh_enabled_second:
+                raise _refresh_enabled_second from _refresh_enabled_first
     else:
         from file_utils import auto_refresh_on_load_enabled
     if not auto_refresh_on_load_enabled():

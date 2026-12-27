@@ -20,7 +20,7 @@ def test_child_env_import_chains_in_source():
     marker = "def _child_env() -> dict:"
     start = text.index(marker)
     block = text[start : start + 450]
-    assert "except ImportError as first_exc:" in block
+    assert "except (ImportError, ValueError) as first_exc:" in block
     assert "raise second_exc from first_exc" in block
 
 

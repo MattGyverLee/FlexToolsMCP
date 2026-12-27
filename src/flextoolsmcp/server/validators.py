@@ -31,7 +31,7 @@ try:
         not_cmpossibility_type_for_receiver_name,
         not_cmpossibility_warning,
     )
-except ImportError as _dual_first_exc:
+except (ImportError, ValueError) as _dual_first_exc:
     try:
         from server.constants import (
             KNOWN_OPERATIONS,

@@ -4,7 +4,6 @@
 
 from pathlib import Path
 
-import pytest
 
 from flextoolsmcp.server.handlers.parse import common as common_mod
 

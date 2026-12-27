@@ -18,9 +18,17 @@ from typing import Optional, Tuple
 from collections import defaultdict
 
 if __package__:
-    from .json_utils import sort_json_arrays
-    from .file_utils import get_index_dir
-    from .curated_deprecations import apply_to_casting_index
+    try:
+        from .json_utils import sort_json_arrays
+        from .file_utils import get_index_dir
+        from .curated_deprecations import apply_to_casting_index
+    except ImportError as first_exc:
+        try:
+            from json_utils import sort_json_arrays
+            from file_utils import get_index_dir
+            from curated_deprecations import apply_to_casting_index
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 else:
     from json_utils import sort_json_arrays
     from file_utils import get_index_dir

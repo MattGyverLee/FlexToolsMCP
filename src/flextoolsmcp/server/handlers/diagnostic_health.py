@@ -49,13 +49,19 @@ json_response, session_state, get_log_dir, get_api_index = safe_import_kernel_de
 
 try:
     from ...file_utils import get_index_dir
-except (ImportError, ValueError):
-    from file_utils import get_index_dir
+except (ImportError, ValueError) as _file_utils_first:
+    try:
+        from file_utils import get_index_dir
+    except ImportError as _file_utils_second:
+        raise _file_utils_second from _file_utils_first
 
 try:
     from ...workspace_check import get_workspace_notice, warning_line as workspace_warning_line
-except (ImportError, ValueError):
-    from workspace_check import get_workspace_notice, warning_line as workspace_warning_line
+except (ImportError, ValueError) as _workspace_first:
+    try:
+        from workspace_check import get_workspace_notice, warning_line as workspace_warning_line
+    except ImportError as _workspace_second:
+        raise _workspace_second from _workspace_first
 
 try:
     from ..versioning import (
@@ -81,13 +87,19 @@ except ImportError as first_exc:
         raise second_exc from first_exc
 try:
     from ..project_access import probe_project_access
-except (ImportError, ValueError):
-    from server.project_access import probe_project_access
+except (ImportError, ValueError) as _project_access_first:
+    try:
+        from server.project_access import probe_project_access
+    except ImportError as _project_access_second:
+        raise _project_access_second from _project_access_first
 
 try:
     from ..project_queue import lcm_mutex_health_snapshot
-except (ImportError, ValueError):
-    from server.project_queue import lcm_mutex_health_snapshot
+except (ImportError, ValueError) as _project_queue_first:
+    try:
+        from server.project_queue import lcm_mutex_health_snapshot
+    except ImportError as _project_queue_second:
+        raise _project_queue_second from _project_queue_first
 
 try:
     from ..parser_probe import (
@@ -96,18 +108,24 @@ try:
         ParserDetector,
     )
     from ..project_discovery import sweep_stale_locks
-except (ImportError, ValueError):
-    from server.parser_probe import (
-        COMPONENT_FIELDWORKS_HERMITCRAB,
-        FIELDWORKS_REPAIR_HINT,
-        ParserDetector,
-    )
-    from server.project_discovery import sweep_stale_locks
+except (ImportError, ValueError) as _parser_first:
+    try:
+        from server.parser_probe import (
+            COMPONENT_FIELDWORKS_HERMITCRAB,
+            FIELDWORKS_REPAIR_HINT,
+            ParserDetector,
+        )
+        from server.project_discovery import sweep_stale_locks
+    except ImportError as _parser_second:
+        raise _parser_second from _parser_first
 
 try:
     from ..backup import backup_store_summary
-except (ImportError, ValueError):
-    from server.backup import backup_store_summary
+except (ImportError, ValueError) as _backup_first:
+    try:
+        from server.backup import backup_store_summary
+    except ImportError as _backup_second:
+        raise _backup_second from _backup_first
 
 try:
     from . import op_telemetry

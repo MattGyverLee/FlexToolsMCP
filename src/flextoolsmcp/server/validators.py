@@ -8358,8 +8358,11 @@ def build_writeability_payload(
 
     try:
         from . import exclusive_access as _exclusive_access
-    except ImportError:
-        import exclusive_access as _exclusive_access  # type: ignore
+    except ImportError as _exclusive_first_exc:
+        try:
+            import exclusive_access as _exclusive_access  # type: ignore
+        except ImportError as _exclusive_second_exc:
+            raise _exclusive_second_exc from _exclusive_first_exc
 
     if tree is None:
         try:

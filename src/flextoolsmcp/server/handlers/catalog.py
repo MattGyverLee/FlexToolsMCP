@@ -20,8 +20,11 @@ from ..models import (
 
 try:
     from .. import local_recipes
-except ImportError:
-    from server import local_recipes
+except ImportError as first_exc:
+    try:
+        from server import local_recipes
+    except ImportError as second_exc:
+        raise second_exc from first_exc
 
 try:
     from ..response_keys import (
@@ -31,24 +34,33 @@ try:
         KEY_CATEGORIES, KEY_ENTITIES, KEY_COUNTS, KEY_TOTAL_CATEGORIES,
         KEY_API_MODE, KEY_STATUS,
     )
-except ImportError:
-    from server.response_keys import (
-        KEY_NAME, KEY_TYPE, KEY_DESCRIPTION, KEY_SUMMARY, KEY_CATEGORY,
-        KEY_FLEXICON_COUNT, KEY_LIBLCM_COUNT, KEY_FLEXLIBS_STABLE_COUNT,
-        KEY_METHODS_COUNT,
-        KEY_CATEGORIES, KEY_ENTITIES, KEY_COUNTS, KEY_TOTAL_CATEGORIES,
-        KEY_API_MODE, KEY_STATUS,
-    )
+except ImportError as first_exc:
+    try:
+        from server.response_keys import (
+            KEY_NAME, KEY_TYPE, KEY_DESCRIPTION, KEY_SUMMARY, KEY_CATEGORY,
+            KEY_FLEXICON_COUNT, KEY_LIBLCM_COUNT, KEY_FLEXLIBS_STABLE_COUNT,
+            KEY_METHODS_COUNT,
+            KEY_CATEGORIES, KEY_ENTITIES, KEY_COUNTS, KEY_TOTAL_CATEGORIES,
+            KEY_API_MODE, KEY_STATUS,
+        )
+    except ImportError as second_exc:
+        raise second_exc from first_exc
 
 try:
     from ..kernel import session_state
-except ImportError:
-    from server.kernel import session_state
+except ImportError as first_exc:
+    try:
+        from server.kernel import session_state
+    except ImportError as second_exc:
+        raise second_exc from first_exc
 
 try:
     from .api import active_sources_for_mode, api_index_or_error, ensure_active_sources_loaded
-except ImportError:
-    from server.handlers.api import active_sources_for_mode, api_index_or_error, ensure_active_sources_loaded
+except ImportError as first_exc:
+    try:
+        from server.handlers.api import active_sources_for_mode, api_index_or_error, ensure_active_sources_loaded
+    except ImportError as second_exc:
+        raise second_exc from first_exc
 
 (
     build_response_with_context,
@@ -187,8 +199,11 @@ async def handle_list_projects(args: dict) -> list[TextContent]:
     """
     try:
         from ..project_discovery import list_projects, get_last_directory
-    except ImportError:
-        from server.project_discovery import list_projects, get_last_directory
+    except ImportError as first_exc:
+        try:
+            from server.project_discovery import list_projects, get_last_directory
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 
     # Dispatch may pass a Pydantic model or a dict — handle both.
     raw_filter = args.get("name_contains") if isinstance(args, dict) else getattr(args, "name_contains", None)

@@ -27,12 +27,25 @@ else:
     from json_utils import sort_json_arrays
     from server.versioning import find_latest_versioned_api_file
 
+_ML_DEPS_INSTALL_HINT = (
+    "Required packages not installed. Run: pip install sentence-transformers faiss-cpu"
+)
+
 try:
     from sentence_transformers import SentenceTransformer
     import faiss
 except ImportError:
-    print("[ERROR] Required packages not installed. Run: pip install sentence-transformers faiss-cpu")
-    sys.exit(1)
+    _EMBEDDINGS_DEPS_AVAILABLE = False
+    SentenceTransformer = None  # type: ignore[misc, assignment]
+    faiss = None  # type: ignore[misc, assignment]
+else:
+    _EMBEDDINGS_DEPS_AVAILABLE = True
+
+
+def _require_embedding_deps() -> None:
+    """Raise ImportError when the optional ML stack is not installed."""
+    if not _EMBEDDINGS_DEPS_AVAILABLE:
+        raise ImportError(_ML_DEPS_INSTALL_HINT)
 
 
 # Default model - small and fast, good for semantic search
@@ -251,6 +264,7 @@ def extract_searchable_items(flexlibs_stable: Dict, flexicon: Dict, liblcm: Dict
 
 def build_embeddings(items: List[Dict], model_name: str = DEFAULT_MODEL) -> Tuple[np.ndarray, List[Dict]]:
     """Generate embeddings for all items."""
+    _require_embedding_deps()
     print(f"[INFO] Loading model: {model_name}")
     model = SentenceTransformer(model_name)
 
@@ -263,8 +277,9 @@ def build_embeddings(items: List[Dict], model_name: str = DEFAULT_MODEL) -> Tupl
     return embeddings, items
 
 
-def build_faiss_index(embeddings: np.ndarray) -> faiss.IndexFlatIP:
+def build_faiss_index(embeddings: np.ndarray):
     """Build a FAISS index for fast similarity search."""
+    _require_embedding_deps()
     # Normalize embeddings for cosine similarity
     faiss.normalize_L2(embeddings)
 
@@ -278,6 +293,7 @@ def build_faiss_index(embeddings: np.ndarray) -> faiss.IndexFlatIP:
 
 def save_embeddings(embeddings: np.ndarray, items: List[Dict], index_dir: Path):
     """Save embeddings and metadata."""
+    _require_embedding_deps()
     embeddings_dir = index_dir / "embeddings"
     embeddings_dir.mkdir(exist_ok=True)
 
@@ -324,6 +340,10 @@ def main():
     parser.add_argument("--output-dir", default=None, help="Output directory (default: index/)")
 
     args = parser.parse_args()
+
+    if not _EMBEDDINGS_DEPS_AVAILABLE:
+        print(f"[ERROR] {_ML_DEPS_INSTALL_HINT}")
+        sys.exit(1)
 
     print("=" * 60)
     print("Building Semantic Search Embeddings")

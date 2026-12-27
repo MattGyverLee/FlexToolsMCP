@@ -52,18 +52,21 @@ try:
         BACKUP_MAX_AGE_DAYS_KEY,
         BACKUP_MAX_AGE_DAYS_DEFAULT,
     )
-except (ImportError, ValueError):
-    from config import (
-        config_get,
-        BACKUP_BEFORE_WRITE_KEY,
-        BACKUP_BEFORE_WRITE_DEFAULT,
-        BACKUP_RETENTION_KEY,
-        BACKUP_RETENTION_DEFAULT,
-        BACKUP_MAX_TOTAL_MB_KEY,
-        BACKUP_MAX_TOTAL_MB_DEFAULT,
-        BACKUP_MAX_AGE_DAYS_KEY,
-        BACKUP_MAX_AGE_DAYS_DEFAULT,
-    )
+except (ImportError, ValueError) as _config_first_exc:
+    try:
+        from config import (
+            config_get,
+            BACKUP_BEFORE_WRITE_KEY,
+            BACKUP_BEFORE_WRITE_DEFAULT,
+            BACKUP_RETENTION_KEY,
+            BACKUP_RETENTION_DEFAULT,
+            BACKUP_MAX_TOTAL_MB_KEY,
+            BACKUP_MAX_TOTAL_MB_DEFAULT,
+            BACKUP_MAX_AGE_DAYS_KEY,
+            BACKUP_MAX_AGE_DAYS_DEFAULT,
+        )
+    except ImportError as _config_second_exc:
+        raise _config_second_exc from _config_first_exc
 
 logger = logging.getLogger(__name__)
 

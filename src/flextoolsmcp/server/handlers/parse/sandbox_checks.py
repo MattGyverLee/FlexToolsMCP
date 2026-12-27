@@ -170,7 +170,13 @@ class _SandboxPlan:
 def _sandbox_role() -> str:
     """`sandbox.client.SANDBOX_ROLE`, or its value while the client is unbuilt."""
     try:
-        from ...sandbox import client as sandbox_client
+        try:
+            from ...sandbox import client as sandbox_client
+        except ImportError as first_exc:
+            try:
+                from server.sandbox import client as sandbox_client
+            except ImportError as second_exc:
+                raise second_exc from first_exc
     except ImportError:
         return "sandbox"
     return getattr(sandbox_client, "SANDBOX_ROLE", "sandbox")

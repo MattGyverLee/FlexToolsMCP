@@ -1099,10 +1099,13 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
             # Issue #311: never seed the session with a non-name such as
             # "``" -- normalize the same way the handlers do.
             if cold_project_name:
-                if __package__:
+                try:
                     from .server.project_discovery import normalize_project_name
-                else:
-                    from server.project_discovery import normalize_project_name
+                except ImportError as _normalize_first:
+                    try:
+                        from server.project_discovery import normalize_project_name
+                    except ImportError as _normalize_second:
+                        raise _normalize_second from _normalize_first
                 cold_project_name = normalize_project_name(cold_project_name)
             # Only ever honor write_enabled if the CALLER explicitly passed it
             # on this cold run_module call -- never default to True.
@@ -1267,10 +1270,13 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     # wrapped in its own try/except so a bug in telemetry can never surface
     # as a tool-call failure.
     try:
-        if __package__:
+        try:
             from .server.handlers.parse_telemetry import log_parse_op
-        else:
-            from server.handlers.parse_telemetry import log_parse_op
+        except ImportError as _parse_telemetry_first:
+            try:
+                from server.handlers.parse_telemetry import log_parse_op
+            except ImportError as _parse_telemetry_second:
+                raise _parse_telemetry_second from _parse_telemetry_first
         log_parse_op(name, arguments, result, _time_module.time() - _call_start_time)
     except Exception:
         pass

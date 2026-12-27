@@ -15,20 +15,34 @@ SERVER_PY = Path(__file__).resolve().parents[1] / "src" / "flextoolsmcp" / "serv
 
 
 def _dual_import_block_source(marker: str) -> str:
-    src_text = SERVER_PY.read_text(encoding="utf-8")
-    tree = ast.parse(src_text)
+    text = SERVER_PY.read_text(encoding="utf-8")
+    tree = ast.parse(text)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Try):
             continue
-        src = ast.get_source_segment(src_text, node)
+        src = ast.get_source_segment(text, node)
         if src and marker in src:
             return src
-    raise AssertionError(f"{marker} import block not found")
+    raise AssertionError(f"{marker!r} import block not found")
+
+
+def _call_tool_parse_telemetry_block_source() -> str:
+    text = SERVER_PY.read_text(encoding="utf-8")
+    marker = "from .server.handlers.parse_telemetry import log_parse_op"
+    start = text.index(marker)
+    return text[start : start + 600]
 
 
 def test_server_py_chains_clear_inherited_members_cache_import():
     block = _dual_import_block_source("clear_inherited_members_cache")
     assert "raise _dual_second_exc from _dual_first_exc" in block
+
+
+def test_server_py_chains_call_tool_parse_telemetry_import():
+    block = _call_tool_parse_telemetry_block_source()
+    assert "from server.handlers.parse_telemetry import log_parse_op" in block
+    assert "raise _parse_telemetry_second from _parse_telemetry_first" in block
+    assert "if __package__" not in block
 
 
 def test_server_py_chains_try_refresh_once_auto_refresh_enabled_import():
@@ -54,3 +68,20 @@ def test_dual_import_fallback_chains_when_both_fail():
     assert "script-mode failed" in str(excinfo.value)
     assert excinfo.value.__cause__ is not None
     assert "package-mode failed" in str(excinfo.value.__cause__)
+
+
+def _dual_import_block_source(marker: str) -> str:
+    source = SERVER_PY.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Try):
+            continue
+        src = ast.get_source_segment(source, node)
+        if src and marker in src:
+            return src
+    raise AssertionError(f"import block with {marker!r} not found")
+
+
+def test_server_py_chains_cold_start_normalize_project_name_import():
+    block = _dual_import_block_source("normalize_project_name")
+    assert "raise _normalize_second from _normalize_first" in block

@@ -741,7 +741,13 @@ class SandboxClient:
                 facts={"failure": "crashed", "log_path": str(self._sandbox_dir)},
             )
         if launch.check_engine:
-            from .. import parser_probe
+            try:
+                from .. import parser_probe
+            except (ImportError, ValueError) as first_exc:
+                try:
+                    from server import parser_probe  # type: ignore[no-redef]
+                except ImportError as second_exc:
+                    raise second_exc from first_exc
 
             try:
                 engine.check_engine(launch.fwdata_path)
@@ -896,7 +902,13 @@ class SandboxClient:
 
     def _file_versions(self) -> Dict[str, Any]:
         """FieldWorks' HermitCrab and GenerateHCConfig versions (FR-005)."""
-        from .. import parser_probe
+        try:
+            from .. import parser_probe
+        except (ImportError, ValueError) as first_exc:
+            try:
+                from server import parser_probe  # type: ignore[no-redef]
+            except ImportError as second_exc:
+                raise second_exc from first_exc
 
         generator = self._launch.generate_hc_config_path
         out: Dict[str, Any] = {}
@@ -985,7 +997,13 @@ class SandboxClient:
         unreadable skips THIS update, logged, rather than merging into `{}`
         and writing back a section that would erase the recorded one.
         """
-        from ..parse.record import MetaUnreadable
+        try:
+            from ..parse.record import MetaUnreadable
+        except (ImportError, ValueError) as first_exc:
+            try:
+                from server.parse.record import MetaUnreadable  # type: ignore[no-redef]
+            except ImportError as second_exc:
+                raise second_exc from first_exc
 
         try:
             meta = self._record.read_meta_strict()

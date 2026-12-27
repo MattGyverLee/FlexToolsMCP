@@ -32,7 +32,7 @@ from typing import Any, Dict
 if __package__:
     try:
         from .curated_deprecations import CURATED_DEPRECATIONS
-    except ImportError as _curated_dep_first:
+    except (ImportError, ValueError) as _curated_dep_first:
         try:
             from curated_deprecations import CURATED_DEPRECATIONS
         except ImportError as _curated_dep_second:
@@ -650,7 +650,7 @@ CURATED_RECIPES: Dict[str, Dict[str, Any]] = {
 if __package__:
     try:
         from .recipe_files import load_recipe_library, merge_recipes
-    except ImportError as _recipe_files_first:
+    except (ImportError, ValueError) as _recipe_files_first:
         try:
             from recipe_files import load_recipe_library, merge_recipes
         except ImportError as _recipe_files_second:

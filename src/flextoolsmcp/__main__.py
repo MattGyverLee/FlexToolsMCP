@@ -3,7 +3,7 @@
 if __package__:
     try:
         from .server import run
-    except ImportError as _first_exc:
+    except (ImportError, ValueError) as _first_exc:
         try:
             from server import run
         except ImportError as _second_exc:

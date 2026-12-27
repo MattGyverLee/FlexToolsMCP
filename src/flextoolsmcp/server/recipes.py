@@ -26,7 +26,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 try:
     from ..curated_recipes import CURATED_RECIPES
-except ImportError as _curated_first:  # pragma: no cover - script-mode fallback
+except (ImportError, ValueError) as _curated_first:  # pragma: no cover - script-mode fallback
     try:
         from curated_recipes import CURATED_RECIPES
     except ImportError as _curated_second:
@@ -34,7 +34,7 @@ except ImportError as _curated_first:  # pragma: no cover - script-mode fallback
 
 try:
     from ..recipe_files import extract_code_terms as _extract_code_terms
-except ImportError as _recipe_files_first:  # pragma: no cover - script-mode fallback
+except (ImportError, ValueError) as _recipe_files_first:  # pragma: no cover - script-mode fallback
     try:
         from recipe_files import extract_code_terms as _extract_code_terms
     except ImportError as _recipe_files_second:

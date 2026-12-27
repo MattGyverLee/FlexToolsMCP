@@ -1845,7 +1845,7 @@ def detect_deprecated_members(
     empty = {"has_deprecated": False, "findings": [], "deprecations": {}, "suggestion": "", "example": ""}
     try:
         from ..curated_deprecations import iter_deprecated_uses, deprecation_record
-    except ImportError as _dual_first_exc:
+    except (ImportError, ValueError) as _dual_first_exc:
         try:
             from curated_deprecations import iter_deprecated_uses, deprecation_record
         except ImportError as _dual_second_exc:
@@ -2256,7 +2256,7 @@ def build_deprecated_member_rejection(check: dict) -> dict:
     """
     try:
         from ..curated_deprecations import fix_steps
-    except ImportError as _dual_first_exc:
+    except (ImportError, ValueError) as _dual_first_exc:
         try:
             from curated_deprecations import fix_steps
         except ImportError as _dual_second_exc:
@@ -2941,7 +2941,7 @@ def _misplaced_member_issue(
     misplaced member on a statically typed receiver, or None."""
     try:
         from ..curated_deprecations import misplaced_member
-    except ImportError as _dual_first_exc:
+    except (ImportError, ValueError) as _dual_first_exc:
         try:
             from curated_deprecations import misplaced_member
         except ImportError as _dual_second_exc:

@@ -23,12 +23,25 @@ def test_api_module_still_imports():
 def test_response_utils_block_has_server_fallback_and_chaining():
     path = Path(api_mod.__file__)
     text = path.read_text(encoding="utf-8")
-    marker = "from ...response_utils import build_response_with_context, json_response"
-    start = text.index(marker)
-    block = text[start : start + 750]
-    assert "from server.response_utils import build_response_with_context, json_response" in block
+    marker = "except (ImportError, ValueError) as first_exc:"
+    start = text.index(marker) - 120
+    block = text[start : start + 650]
+    assert (
+        "from server.response_utils import build_response_with_context, error_response, json_response"
+        in block
+    )
     assert "except (ImportError, ValueError) as first_exc:" in block
     assert "raise third_exc from second_exc" in block
+
+
+def test_script_mode_fallback_block_has_no_bare_response_utils_import():
+    path = Path(api_mod.__file__)
+    text = path.read_text(encoding="utf-8")
+    marker = "from server.kernel import get_api_index, session_state"
+    start = text.index(marker)
+    end = text.index("try:\n    from ...response_utils import build_response_with_context, error_response")
+    script_fallback = text[start:end]
+    assert "from response_utils import" not in script_fallback
 
 
 def test_triple_import_fallback_chains_when_all_fail():

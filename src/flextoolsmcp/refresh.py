@@ -42,7 +42,7 @@ if __package__:
     try:
         from .json_utils import sort_json_arrays
         from .file_utils import get_project_root, get_index_dir
-    except ImportError as _refresh_utils_first:
+    except (ImportError, ValueError) as _refresh_utils_first:
         try:
             from json_utils import sort_json_arrays
             from file_utils import get_project_root, get_index_dir
@@ -63,7 +63,7 @@ def load_env():
     if __package__:
         try:
             from .env_config import emit_obsolete_env_warnings, load_project_env
-        except ImportError as _env_config_first:
+        except (ImportError, ValueError) as _env_config_first:
             try:
                 from env_config import emit_obsolete_env_warnings, load_project_env
             except ImportError as _env_config_second:
@@ -291,13 +291,22 @@ def liblcm_scannable(dll_path: str | None = None) -> bool:
 
     try:
         if __package__:
-            from .liblcm_extractor import find_dll_directory
+            try:
+                from .liblcm_extractor import find_dll_directory
+            except ImportError as _liblcm_scannable_first:
+                try:
+                    from liblcm_extractor import find_dll_directory
+                except ImportError as _liblcm_scannable_second:
+                    raise _liblcm_scannable_second from _liblcm_scannable_first
         else:
             from liblcm_extractor import find_dll_directory
-    except Exception:
+    except ImportError:
         return False
 
-    return find_dll_directory(dll_path) is not None
+    try:
+        return find_dll_directory(dll_path) is not None
+    except Exception:
+        return False
 
 
 def refresh_liblcm(dll_path: str | None = None) -> bool:

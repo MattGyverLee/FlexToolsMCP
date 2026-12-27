@@ -1162,6 +1162,34 @@ class TestCycle3BodySalvage:
         assert p["writes_committed"] is True
         assert any("WERE saved" in s for s in p.get("next_steps", []))
 
+    def test_degraded_subprocess_launch_error_attaches_retry_assistance(
+            self, monkeypatch, tmp_path):
+        """Issue #729: minimal subprocess-error bodies still get _assistance."""
+        _stub_env(monkeypatch, tmp_path)
+        monkeypatch.setattr(
+            execution_mod, "get_project_write_lock", lambda name: _FakeLock(),
+        )
+        monkeypatch.setattr(execution_mod, "_finalize_run_module_response", _boom)
+
+        async def _launch_boom(path, timeout_seconds=None):
+            raise RuntimeError("launch failed")
+
+        monkeypatch.setattr(execution_mod, "run_script_async", _launch_boom)
+        args = {
+            "code": "report.Info('x')\n",
+            "project_name": "TestProj_rmo",
+            "write_enabled": False,
+            "skip_api_check": True,
+            "skip_module_check": True,
+        }
+        payload = None
+        for _ in range(5):
+            content = asyncio.run(execution_mod.handle_run_module(args))
+            payload = json.loads(content[0].text)
+        assert payload["success"] is False
+        assert payload["_assistance"]["pattern_detected"] == "same_error_retry_loop"
+        assert payload["_assistance"]["error_code"] == "subprocess_execution_error"
+
     def test_failed_script_keeps_its_own_error_as_raw_error(self, monkeypatch, tmp_path):
         monkeypatch.setattr(execution_mod, "_cap_info_messages", _boom)
         run = _drive(monkeypatch, tmp_path, WRITE + "raise ValueError('script boom')\n")

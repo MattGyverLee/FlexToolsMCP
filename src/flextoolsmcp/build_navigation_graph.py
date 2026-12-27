@@ -18,7 +18,13 @@ from pathlib import Path
 from typing import Dict, List, Any, Optional
 
 if __package__:
-    from .file_utils import get_project_root, get_index_dir, load_json, save_json
+    try:
+        from .file_utils import get_project_root, get_index_dir, load_json, save_json
+    except ImportError as first_exc:
+        try:
+            from file_utils import get_project_root, get_index_dir, load_json, save_json
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 else:
     from file_utils import get_project_root, get_index_dir, load_json, save_json
 

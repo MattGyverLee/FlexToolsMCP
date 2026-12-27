@@ -94,9 +94,17 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Set
 
 if __package__:
-    from .file_utils import get_index_dir, load_json, save_json
-    from .server.versioning import find_latest_versioned_api_file
-    from .build_casting_index import KEY_HIERARCHY
+    try:
+        from .file_utils import get_index_dir, load_json, save_json
+        from .server.versioning import find_latest_versioned_api_file
+        from .build_casting_index import KEY_HIERARCHY
+    except ImportError as first_exc:
+        try:
+            from file_utils import get_index_dir, load_json, save_json
+            from server.versioning import find_latest_versioned_api_file
+            from build_casting_index import KEY_HIERARCHY
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 else:
     from file_utils import get_index_dir, load_json, save_json
     from server.versioning import find_latest_versioned_api_file

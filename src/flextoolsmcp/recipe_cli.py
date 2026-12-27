@@ -42,8 +42,11 @@ else:
 if __package__:
     try:
         from .server import local_recipes as _local_recipes
-    except ImportError:
-        _local_recipes = None  # type: ignore
+    except ImportError as _local_first:
+        try:
+            from server import local_recipes as _local_recipes  # type: ignore
+        except ImportError as _local_second:
+            raise _local_second from _local_first
 else:
     try:
         from server import local_recipes as _local_recipes  # type: ignore

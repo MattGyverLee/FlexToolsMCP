@@ -156,7 +156,7 @@ except (ImportError, ValueError) as first_exc:
 try:
     from .. import write_ladder
     from ..write_ladder import PEER_BACKUP_CAVEAT as _PEER_BACKUP_CAVEAT
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import write_ladder
         from server.write_ladder import PEER_BACKUP_CAVEAT as _PEER_BACKUP_CAVEAT

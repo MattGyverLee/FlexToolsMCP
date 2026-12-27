@@ -85,3 +85,14 @@ def _dual_import_block_source(marker: str) -> str:
 def test_server_py_chains_cold_start_normalize_project_name_import():
     block = _dual_import_block_source("normalize_project_name")
     assert "raise _normalize_second from _normalize_first" in block
+
+
+def test_server_py_main_chains_sweep_orphaned_filing_runs_import():
+    text = SERVER_PY.read_text(encoding="utf-8")
+    marker = "Parser-check CP4 (FR-028, R-11)"
+    start = text.index(marker)
+    block = text[start : start + 800]
+    assert "raise _filing_sweep_second_exc from _filing_sweep_first_exc" in block
+    assert "if __package__:" not in block.split("sweep_orphaned_filing_runs()")[0]
+
+

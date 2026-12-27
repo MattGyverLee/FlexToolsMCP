@@ -71,7 +71,7 @@ from mcp.server import Server  # noqa: F401 -- re-exported via the server packag
 _mcp_import_done = _time_module.time()
 
 _local_imports_begin = _time_module.time()
-if __package__:
+try:
     from .server.kernel import (
         get_operations_logger,
         session_state,
@@ -94,35 +94,38 @@ if __package__:
     from .server.startup_notices import record_index_refresh_failure
     from .response_utils import error_response
     from . import curated_deprecations
-else:
-    from server.kernel import (
-        get_operations_logger,
-        session_state,
-    )
-    from server.progress import (
-        build_progress_reporter,
-        get_progress_reporter,
-        reset_progress_reporter,
-        set_progress_reporter,
-    )
-    from server.tool_definitions import TOOLS as TOOL_DEFINITIONS
-    from server.tool_definitions import COLD_START_SAFE_TOOLS, SERVER_INSTRUCTIONS
-    from server.dispatch import get_tool_handler
-    from server.versioning import (
-        detect_installed_library_version,
-        find_versioned_api_file,
-        find_latest_versioned_api_file,
-        clear_file_discovery_cache,
-    )
-    from server.startup_notices import record_index_refresh_failure
+except ImportError as _local_imports_first_exc:
     try:
-        from response_utils import error_response
-    except ImportError as _script_bare_exc:
+        from server.kernel import (
+            get_operations_logger,
+            session_state,
+        )
+        from server.progress import (
+            build_progress_reporter,
+            get_progress_reporter,
+            reset_progress_reporter,
+            set_progress_reporter,
+        )
+        from server.tool_definitions import TOOLS as TOOL_DEFINITIONS
+        from server.tool_definitions import COLD_START_SAFE_TOOLS, SERVER_INSTRUCTIONS
+        from server.dispatch import get_tool_handler
+        from server.versioning import (
+            detect_installed_library_version,
+            find_versioned_api_file,
+            find_latest_versioned_api_file,
+            clear_file_discovery_cache,
+        )
+        from server.startup_notices import record_index_refresh_failure
         try:
-            from server.response_utils import error_response
-        except ImportError as _script_server_exc:
-            raise _script_server_exc from _script_bare_exc
-    import curated_deprecations
+            from response_utils import error_response
+        except ImportError as _script_bare_exc:
+            try:
+                from server.response_utils import error_response
+            except ImportError as _script_server_exc:
+                raise _script_server_exc from _script_bare_exc
+        import curated_deprecations
+    except ImportError as _local_imports_second_exc:
+        raise _local_imports_second_exc from _local_imports_first_exc
 _local_imports_done = _time_module.time()
 
 # Safe logging helper that works even before initialization

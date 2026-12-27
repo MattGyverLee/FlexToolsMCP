@@ -16,7 +16,7 @@ from typing import Dict, Any
 if __package__:
     try:
         from .json_utils import sort_json_arrays
-    except ImportError as _json_utils_first:
+    except (ImportError, ValueError) as _json_utils_first:
         try:
             from json_utils import sort_json_arrays
         except ImportError as _json_utils_second:

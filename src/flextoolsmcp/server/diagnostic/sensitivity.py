@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 try:
     from .render import _extract_code_block
-except ImportError as _dual_first_exc:
+except (ImportError, ValueError) as _dual_first_exc:
     try:
         from server.diagnostic.render import _extract_code_block
     except ImportError as _dual_second_exc:

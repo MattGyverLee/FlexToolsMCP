@@ -431,7 +431,7 @@ def _resolve_project(project_name: Optional[str]):
     if resolved:
         try:
             from ....project_adoption import adopt_resolved_project
-        except ImportError as _dual_first_exc:
+        except (ImportError, ValueError) as _dual_first_exc:
             try:
                 from project_adoption import adopt_resolved_project
             except ImportError as _dual_second_exc:

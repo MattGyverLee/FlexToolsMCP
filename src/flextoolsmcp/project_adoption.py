@@ -10,6 +10,24 @@ from typing import Any, Dict, Optional
 logger = logging.getLogger(__name__)
 
 
+def _import_get_operations_logger():
+    """Load ``get_operations_logger`` with chained dual-mode fallbacks (deferred-issues §3)."""
+    try:
+        if __package__:
+            from .server.kernel import get_operations_logger
+        else:
+            from server.kernel import get_operations_logger
+    except ImportError as _kernel_first:
+        try:
+            if __package__:
+                from server.kernel import get_operations_logger
+            else:
+                from flextoolsmcp.server.kernel import get_operations_logger
+        except ImportError as _kernel_second:
+            raise _kernel_second from _kernel_first
+    return get_operations_logger
+
+
 def adopt_resolved_project(
     session_state: Any,
     resolved: str,
@@ -27,17 +45,7 @@ def adopt_resolved_project(
     """
     prev = getattr(session_state, "project_name", "") or ""
     if prev and resolved != prev:
-        if __package__:
-            try:
-                from .server.kernel import get_operations_logger
-            except ImportError as _kernel_first:
-                try:
-                    from server.kernel import get_operations_logger
-                except ImportError as _kernel_second:
-                    raise _kernel_second from _kernel_first
-        else:
-            from server.kernel import get_operations_logger
-        adopt_logger = get_operations_logger()
+        adopt_logger = _import_get_operations_logger()()
         if adopt_logger:
             adopt_logger.info(
                 f"[PROJECT-ADOPTED] {log_context}: session project "

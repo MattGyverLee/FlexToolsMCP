@@ -27,15 +27,18 @@ try:
         KEY_DEPRECATED, KEY_DEPRECATION,
     )
     from ... import curated_deprecations
-except ImportError:
-    from server.kernel import get_api_index, session_state
-    from server.response_keys import (
-        KEY_FOUND, KEY_MESSAGE, KEY_HINT, KEY_SUMMARY, KEY_STATUS,
-        KEY_LIBRARY, KEY_METHOD, KEY_LCM_INTERNALS, KEY_ADVISORY,
-        KEY_LCM_NAME, KEY_COVERAGE, KEY_GAPS, KEY_KIND,
-        KEY_DEPRECATED, KEY_DEPRECATION,
-    )
-    import curated_deprecations
+except ImportError as _kernel_first_exc:
+    try:
+        from server.kernel import get_api_index, session_state
+        from server.response_keys import (
+            KEY_FOUND, KEY_MESSAGE, KEY_HINT, KEY_SUMMARY, KEY_STATUS,
+            KEY_LIBRARY, KEY_METHOD, KEY_LCM_INTERNALS, KEY_ADVISORY,
+            KEY_LCM_NAME, KEY_COVERAGE, KEY_GAPS, KEY_KIND,
+            KEY_DEPRECATED, KEY_DEPRECATION,
+        )
+        import curated_deprecations
+    except ImportError as _kernel_second_exc:
+        raise _kernel_second_exc from _kernel_first_exc
 
 try:
     from ...response_utils import build_response_with_context, error_response, json_response

@@ -36,7 +36,7 @@ from ._import_helper import (
 # Import async subprocess helper with fallback
 try:
     from ..subprocess_helpers import run_script_async
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.subprocess_helpers import run_script_async
 
@@ -46,7 +46,7 @@ except ImportError as first_exc:
 # waits (no-op unless the request supplied a progressToken).
 try:
     from ..progress import progress_heartbeat
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.progress import progress_heartbeat
 
@@ -56,7 +56,7 @@ except ImportError as first_exc:
 # detach code embedded in read runners.
 try:
     from .. import project_queue, project_turn, runner_detach
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import project_queue, project_turn, runner_detach
 
@@ -95,7 +95,7 @@ try:
         get_project_write_lock,
         should_skip_discovery_gates,
     )
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.kernel import (
             get_pattern_tracker,
@@ -108,7 +108,7 @@ except ImportError as first_exc:
 # Local recipe store (unified-recipes US2): persist whole successful snippets.
 try:
     from .. import local_recipes
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import local_recipes
 
@@ -116,7 +116,7 @@ except ImportError as first_exc:
         raise second_exc from first_exc
 try:
     from ..constants import EXECUTION_API_MODE
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.constants import EXECUTION_API_MODE
 
@@ -134,7 +134,7 @@ try:
         build_writeability_payload, build_write_certification_payload,
         compute_is_mutating_script,
     )
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.validators import (
             detect_polymorphic_error, detect_flexicon_internal_attribute_error,
@@ -167,17 +167,16 @@ except (ImportError, ValueError) as first_exc:
 # project (specs/_archive/exclusive-access-gate).
 try:
     from .. import exclusive_access
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import exclusive_access
-
 
     except ImportError as second_exc:
         raise second_exc from first_exc
 # Issue #55 (Rung 2): automatic pre-write backup.
 try:
     from ..backup import perform_pre_write_backup
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.backup import perform_pre_write_backup
 
@@ -354,7 +353,7 @@ def _ladder_backup_before_write(args: dict) -> bool:
 # Issue #50: structured JSONL telemetry (one line per op, alongside prose .log)
 try:
     from .op_telemetry import _stash_op_start, _write_jsonl_line, compute_jsonl_statistics, stash_merge
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers.op_telemetry import _stash_op_start, _write_jsonl_line, compute_jsonl_statistics, stash_merge
 
@@ -366,7 +365,7 @@ except ImportError as first_exc:
 # reaches into (one-way: execution.py -> diagnostic, never the reverse).
 try:
     from ..diagnostic.triggers import compute_casting_signature
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.diagnostic.triggers import compute_casting_signature
 
@@ -415,7 +414,7 @@ def _available_projects_payload() -> Dict[str, Any]:
     """
     try:
         from ..project_discovery import available_projects_payload
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.project_discovery import available_projects_payload
         except ImportError as second_exc:
@@ -3266,7 +3265,7 @@ async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list
     if resolved:
         try:
             from ...project_adoption import adopt_resolved_project
-        except ImportError as first_exc:
+        except (ImportError, ValueError) as first_exc:
             try:
                 from project_adoption import adopt_resolved_project
             except ImportError as second_exc:
@@ -5403,6 +5402,14 @@ MODULE_CODE = {code}
                         text=json.dumps(_bare, ensure_ascii=False),
                     )
                 ]
+            try:
+                _response = _attach_assistance_if_loop(
+                    _response,
+                    error_code="subprocess_execution_error",
+                    code_size_bytes=_code_size_bytes,
+                )
+            except Exception:  # noqa: BLE001 -- assistance must not lose the body
+                pass
         try:
             _log_operation_failure(
                 op_id=op_id, seq=seq, duration_s=time.monotonic() - t_start,

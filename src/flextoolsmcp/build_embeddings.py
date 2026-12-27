@@ -17,7 +17,7 @@ if __package__:
     try:
         from .json_utils import sort_json_arrays
         from .server.versioning import find_latest_versioned_api_file
-    except ImportError as _build_embeddings_first:
+    except (ImportError, ValueError) as _build_embeddings_first:
         try:
             from json_utils import sort_json_arrays
             from server.versioning import find_latest_versioned_api_file
@@ -54,7 +54,7 @@ def get_index_dir() -> Path:
     if __package__:
         try:
             from .file_utils import get_index_dir as _impl
-        except ImportError as _file_utils_first:
+        except (ImportError, ValueError) as _file_utils_first:
             try:
                 from file_utils import get_index_dir as _impl
             except ImportError as _file_utils_second:

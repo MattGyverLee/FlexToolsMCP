@@ -42,8 +42,11 @@ else:
 if __package__:
     try:
         from .server import local_recipes as _local_recipes
-    except ImportError:
-        _local_recipes = None  # type: ignore
+    except ImportError as _local_first:
+        try:
+            from server import local_recipes as _local_recipes  # type: ignore
+        except ImportError as _local_second:
+            raise _local_second from _local_first
 else:
     try:
         from server import local_recipes as _local_recipes  # type: ignore
@@ -53,8 +56,11 @@ else:
 if __package__:
     try:
         from .curated_recipes import CURATED_RECIPES as _CURATED
-    except ImportError:
-        _CURATED = {}  # type: ignore
+    except ImportError as _curated_first:
+        try:
+            from curated_recipes import CURATED_RECIPES as _CURATED  # type: ignore
+        except ImportError as _curated_second:
+            raise _curated_second from _curated_first
 else:
     try:
         from curated_recipes import CURATED_RECIPES as _CURATED  # type: ignore
@@ -79,24 +85,31 @@ def default_out_dir() -> Path:
     return Path.home() / ".flextoolsmcp" / "recipe-drafts"
 
 
+def _load_recipe_library():
+    if __package__:
+        try:
+            from .recipe_files import load_recipe_library
+        except ImportError as _recipe_lib_first:
+            try:
+                from recipe_files import load_recipe_library  # type: ignore
+            except ImportError as _recipe_lib_second:
+                raise _recipe_lib_second from _recipe_lib_first
+    else:
+        from recipe_files import load_recipe_library  # type: ignore
+    return load_recipe_library
+
+
 def _shipped_ids() -> set:
     ids = set()
     try:
         ids.update(dict(_CURATED or {}).keys())
     except Exception:
         pass
-    if __package__:
-        try:
-            from .recipe_files import load_recipe_library
-        except Exception:
-            return ids
-    else:
-        try:
-            from recipe_files import load_recipe_library  # type: ignore
-        except Exception:
-            return ids
     try:
-        file_recipes, _ = load_recipe_library()
+        file_recipes, _ = _load_recipe_library()()
+    except Exception:
+        return ids
+    try:
         ids.update(file_recipes.keys())
     except Exception:
         pass

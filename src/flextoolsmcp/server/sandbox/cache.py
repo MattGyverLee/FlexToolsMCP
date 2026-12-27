@@ -546,7 +546,13 @@ def prune(project: str, keep: int = DEFAULT_KEEP) -> List[str]:
 
 async def run_script_subprocess(argv: List[str], *, timeout: Optional[float] = None) -> Optional[int]:
     """Run the script's argv (stdin closed); its exit code, or None if killed."""
-    from ..subprocess_helpers import _kill_process_tree
+    try:
+        from ..subprocess_helpers import _kill_process_tree
+    except ImportError as _subproc_first:
+        try:
+            from server.subprocess_helpers import _kill_process_tree
+        except ImportError as _subproc_second:
+            raise _subproc_second from _subproc_first
 
     extra: Dict[str, Any] = {}
     if sys.platform != "win32":
@@ -639,7 +645,13 @@ async def build_entry(
     before and after the read (`lcm_ids.py`, THE SOURCE); an explicit
     byte-identical copy is read as-is.
     """
-    from ..response_models import ParserConfigFailedDetail
+    try:
+        from ..response_models import ParserConfigFailedDetail
+    except ImportError as _models_first:
+        try:
+            from server.response_models import ParserConfigFailedDetail
+        except ImportError as _models_second:
+            raise _models_second from _models_first
 
     _check_write_targets(work_dir, log_dir)
     key = compute_key(inputs)

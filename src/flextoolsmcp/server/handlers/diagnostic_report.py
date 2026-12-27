@@ -65,13 +65,16 @@ try:
         REPORT_REPO_KEY, REPORT_REPO_DEFAULT,
         REPORT_EMAIL_KEY, REPORT_EMAIL_DEFAULT,
     )
-except (ImportError, ValueError):
-    from config import (
-        config_get,
-        REPORT_OFFERS_ENABLED_KEY, REPORT_OFFERS_ENABLED_DEFAULT,
-        REPORT_REPO_KEY, REPORT_REPO_DEFAULT,
-        REPORT_EMAIL_KEY, REPORT_EMAIL_DEFAULT,
-    )
+except (ImportError, ValueError) as first_exc:
+    try:
+        from config import (
+            config_get,
+            REPORT_OFFERS_ENABLED_KEY, REPORT_OFFERS_ENABLED_DEFAULT,
+            REPORT_REPO_KEY, REPORT_REPO_DEFAULT,
+            REPORT_EMAIL_KEY, REPORT_EMAIL_DEFAULT,
+        )
+    except ImportError as second_exc:
+        raise second_exc from first_exc
 
 try:
     from .op_telemetry import _load_jsonl_records, group_records_by_intent, is_run_module_record

@@ -33,6 +33,15 @@ def _call_tool_parse_telemetry_block_source() -> str:
     return text[start : start + 600]
 
 
+def test_server_py_main_chains_aclose_runner_import():
+    text = SERVER_PY.read_text(encoding="utf-8")
+    marker = "Imported here rather than at module scope"
+    start = text.index(marker)
+    block = text[start : start + 900]
+    assert "raise _aclose_second_exc from _aclose_first_exc" in block
+    assert "if __package__:" not in block.split("await aclose_runner()")[0]
+
+
 def test_server_py_chains_clear_inherited_members_cache_import():
     block = _dual_import_block_source("clear_inherited_members_cache")
     assert "raise _dual_second_exc from _dual_first_exc" in block

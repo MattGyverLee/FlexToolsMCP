@@ -83085,7 +83085,7 @@
             }
           ],
           "raises": [],
-          "return_type": "",
+          "return_type": "None",
           "returns": "",
           "signature": "ApplySyncableProperties(virtual_ordering, props, ws_map=None, fill_gaps=False)",
           "summary": "Apply ``GetSyncableProperties`` output onto a target virtual ordering.",
@@ -83252,7 +83252,7 @@
             "FP_ParameterError: If the object is not a virtual ordering or is not",
             "present in ``IVirtualOrderingRepository``."
           ],
-          "return_type": "",
+          "return_type": "None",
           "returns": "",
           "signature": "Delete(virtual_ordering_or_hvo)",
           "summary": "Delete a VirtualOrdering from the project.",

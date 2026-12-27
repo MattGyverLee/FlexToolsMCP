@@ -31,7 +31,7 @@ from typing import Optional, Sequence
 if __package__:
     try:
         from .recipe_files import find_scrub_lines, render_draft
-    except ImportError as _recipe_files_first:
+    except (ImportError, ValueError) as _recipe_files_first:
         try:
             from recipe_files import find_scrub_lines, render_draft  # type: ignore
         except ImportError as _recipe_files_second:
@@ -42,7 +42,7 @@ else:
 if __package__:
     try:
         from .server import local_recipes as _local_recipes
-    except ImportError as _local_first:
+    except (ImportError, ValueError) as _local_first:
         try:
             from server import local_recipes as _local_recipes  # type: ignore
         except ImportError as _local_second:
@@ -56,7 +56,7 @@ else:
 if __package__:
     try:
         from .curated_recipes import CURATED_RECIPES as _CURATED
-    except ImportError as _curated_first:
+    except (ImportError, ValueError) as _curated_first:
         try:
             from curated_recipes import CURATED_RECIPES as _CURATED  # type: ignore
         except ImportError as _curated_second:
@@ -89,7 +89,7 @@ def _load_recipe_library():
     if __package__:
         try:
             from .recipe_files import load_recipe_library
-        except ImportError as _recipe_lib_first:
+        except (ImportError, ValueError) as _recipe_lib_first:
             try:
                 from recipe_files import load_recipe_library  # type: ignore
             except ImportError as _recipe_lib_second:

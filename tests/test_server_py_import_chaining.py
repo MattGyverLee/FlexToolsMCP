@@ -2,9 +2,8 @@
 # -*- coding: utf-8 -*-
 """P2: server.py dual-mode import chains ImportErrors (deferred-issues section 3).
 
-Open PRs #405-#409 cover handlers, dispatch, core recipes, and the server
-package tree; this is the lone remaining site in the top-level server entry
-module (liblcm reload -> clear_inherited_members_cache).
+Guards source-contract parity for import ladders in the top-level server entry
+module (liblcm reload, auto-refresh gate, etc.).
 """
 
 import ast
@@ -44,6 +43,11 @@ def test_server_py_chains_call_tool_parse_telemetry_import():
     assert "from server.handlers.parse_telemetry import log_parse_op" in block
     assert "raise _parse_telemetry_second from _parse_telemetry_first" in block
     assert "if __package__" not in block
+
+
+def test_server_py_chains_try_refresh_once_auto_refresh_enabled_import():
+    block = _dual_import_block_source("auto_refresh_on_load_enabled")
+    assert "raise _refresh_enabled_second from _refresh_enabled_first" in block
 
 
 def test_dual_import_fallback_chains_when_both_fail():

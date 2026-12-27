@@ -66,8 +66,14 @@ Check = Dict[str, Any]
 
 
 def _recipes_module():
-    from .. import recipes
-    return recipes
+    try:
+        from .. import recipes as _recipes
+    except (ImportError, ValueError) as first_exc:
+        try:
+            from server import recipes as _recipes
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+    return _recipes
 
 
 class _Ctx:

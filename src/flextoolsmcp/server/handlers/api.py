@@ -61,7 +61,6 @@ try:
 except ImportError:
     from server.kernel import get_api_index, session_state
     from server.index_payload_safety import index_data_provenance, sanitize_index_entity_block
-    from response_utils import build_response_with_context, error_response, json_response
     from server.response_keys import (
         # Basic fields
         KEY_STATUS,
@@ -100,13 +99,13 @@ except ImportError:
     )
 
 try:
-    from ...response_utils import build_response_with_context, json_response
+    from ...response_utils import build_response_with_context, error_response, json_response
 except (ImportError, ValueError) as first_exc:  # noqa: F841
     try:
-        from response_utils import build_response_with_context, json_response
+        from response_utils import build_response_with_context, error_response, json_response
     except ImportError as second_exc:
         try:
-            from server.response_utils import build_response_with_context, json_response
+            from server.response_utils import build_response_with_context, error_response, json_response
         except ImportError as third_exc:
             raise third_exc from second_exc
 

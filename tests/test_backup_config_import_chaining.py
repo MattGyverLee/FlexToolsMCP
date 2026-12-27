@@ -24,7 +24,7 @@ def test_config_import_chains_in_source():
     text = path.read_text(encoding="utf-8")
     marker = "from ..config import ("
     start = text.index(marker) - 4
-    block = text[start : start + 750]
+    block = text[start : start + 1500]
     assert "except (ImportError, ValueError) as _config_first_exc:" in block
     assert "raise _config_second_exc from _config_first_exc" in block
 

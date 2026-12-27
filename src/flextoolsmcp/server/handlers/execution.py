@@ -177,7 +177,7 @@ except ImportError as first_exc:
 # Issue #55 (Rung 2): automatic pre-write backup.
 try:
     from ..backup import perform_pre_write_backup
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.backup import perform_pre_write_backup
 

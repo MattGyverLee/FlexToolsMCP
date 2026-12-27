@@ -134,7 +134,7 @@ try:
         build_writeability_payload, build_write_certification_payload,
         compute_is_mutating_script,
     )
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.validators import (
             detect_polymorphic_error, detect_flexicon_internal_attribute_error,

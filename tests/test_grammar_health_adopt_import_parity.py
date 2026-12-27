@@ -4,7 +4,6 @@
 
 from pathlib import Path
 
-import pytest
 
 from flextoolsmcp.server.handlers import grammar_health as gh_mod
 

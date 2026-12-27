@@ -235,34 +235,28 @@ _INTERFACE_RE = re.compile(r"^I[A-Z]\w+$")
 
 def _accessor_map() -> Dict[str, str]:
     try:
+        from . import validators as _v  # type: ignore
+    except ImportError as first_exc:
         try:
-            from . import validators as _v  # type: ignore
-        except ImportError as first_exc:
-            try:
-                import validators as _v  # type: ignore
-            except ImportError as second_exc:
-                raise second_exc from first_exc
+            import validators as _v  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+    try:
+        from . import kernel as _k  # type: ignore
+    except ImportError as first_exc:
+        try:
+            import kernel as _k  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
+    api_index = None
+    try:
+        api_index = _k.get_api_index()
+    except Exception:
         api_index = None
-        try:
-            try:
-                from . import kernel as _k  # type: ignore
-            except ImportError as first_exc:
-                try:
-                    import kernel as _k  # type: ignore
-                except ImportError as second_exc:
-                    raise second_exc from first_exc
-            try:
-                api_index = _k.get_api_index()
-            except Exception:
-                api_index = None
-        except Exception:
-            api_index = None
-        try:
-            m = _v._accessor_to_ops_map(api_index)
-            if isinstance(m, dict) and m:
-                return m
-        except Exception:
-            pass
+    try:
+        m = _v._accessor_to_ops_map(api_index)
+        if isinstance(m, dict) and m:
+            return m
     except Exception:
         pass
     return {}

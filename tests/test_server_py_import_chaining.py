@@ -26,6 +26,21 @@ def _dual_import_block_source(marker: str) -> str:
     raise AssertionError(f"{marker!r} import block not found")
 
 
+def _server_py_section_after(marker: str, length: int = 900) -> str:
+    text = SERVER_PY.read_text(encoding="utf-8")
+    start = text.index(marker)
+    return text[start : start + length]
+def test_server_py_main_chains_env_startup_imports():
+    block = _server_py_section_after(
+        "Issue #141: load repo-root .env on server startup",
+        length=1200,
+    )
+    assert "raise _env_cfg_second_exc from _env_cfg_first_exc" in block
+    assert "raise _proj_root_second_exc from _proj_root_first_exc" in block
+    before_load = block.split("load_project_env(get_project_root())")[0]
+    assert "if __package__:" not in before_load
+
+
 def _call_tool_parse_telemetry_block_source() -> str:
     text = SERVER_PY.read_text(encoding="utf-8")
     marker = "from .server.handlers.parse_telemetry import log_parse_op"

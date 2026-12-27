@@ -255,12 +255,15 @@ async def handle_list_skeletons(
         # failure and the only signal is the error JSON in the MCP response.
         try:
             from ..kernel import get_operations_logger
-        except (ImportError, ValueError):
-            from server.kernel import get_operations_logger
+        except (ImportError, ValueError) as first_exc:
+            try:
+                from server.kernel import get_operations_logger
+            except ImportError as second_exc:
+                raise second_exc from first_exc
         op_logger = get_operations_logger()
         if op_logger:
             op_logger.error(
-                f"handle_list_skeletons: list_all_skeletons(limit={limit}) failed: {exc}",
+                f"handle_list_skeletons: list_local_recipes(limit={limit}) failed: {exc}",
                 exc_info=True,
             )
         # Issue #243 / batch-2 contract hygiene: legacy alias still must emit
@@ -337,12 +340,17 @@ def _list_full_row(recipe_id: str, recipe: dict) -> dict:
     try:
         try:
             from ..recipes import local_recipe_how_to_run, recipe_how_to_run
-        except ImportError:
-            from server.recipes import local_recipe_how_to_run, recipe_how_to_run
+        except ImportError as first_exc:
+            try:
+                from server.recipes import local_recipe_how_to_run, recipe_how_to_run
+            except ImportError as second_exc:
+                raise second_exc from first_exc
         if label == "local":
             row["how_to_run"] = local_recipe_how_to_run(recipe_id, requires_write)
         else:
             row["how_to_run"] = recipe_how_to_run(recipe_id, requires_write)
+    except ImportError:
+        raise
     except Exception:
         pass
     if recipe.get("origin") is not None:
@@ -355,12 +363,12 @@ def _list_full_row(recipe_id: str, recipe: dict) -> dict:
 def _list_all_merged() -> dict:
     """All recipes keyed by id: shipped first, then local (no overwrite)."""
     try:
+        from ...curated_recipes import CURATED_RECIPES as _shipped
+    except ImportError as first_exc:
         try:
-            from ...curated_recipes import CURATED_RECIPES as _shipped
-        except ImportError:
             from curated_recipes import CURATED_RECIPES as _shipped
-    except ImportError:
-        _shipped = {}
+        except ImportError as second_exc:
+            raise second_exc from first_exc
     merged = dict(_shipped or {})
     try:
         local_rows = local_recipes.load_local_recipes()
@@ -427,10 +435,15 @@ async def handle_list_recipes(args) -> list[TextContent]:
         try:
             try:
                 from ..recipes import rank_recipes as _rank
-            except ImportError:
-                from server.recipes import rank_recipes as _rank
+            except ImportError as first_exc:
+                try:
+                    from server.recipes import rank_recipes as _rank
+                except ImportError as second_exc:
+                    raise second_exc from first_exc
             ranked = _rank(str(query), recipes=dict(merged))
             ordered_ids = [r["id"] for r in ranked]
+        except ImportError:
+            raise
         except Exception:
             ordered_ids = []
         # Ranked order; unknown ids (should not happen) appended in default order.

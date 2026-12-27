@@ -404,7 +404,13 @@ def _try_refresh_once(library_key: str, api_prefix: str, lib_dir: Path) -> bool:
     visible to the subsequent lookup (the cache stores negative results too).
     """
     if __package__:
-        from .file_utils import auto_refresh_on_load_enabled
+        try:
+            from .file_utils import auto_refresh_on_load_enabled
+        except ImportError as _refresh_enabled_first:
+            try:
+                from file_utils import auto_refresh_on_load_enabled
+            except ImportError as _refresh_enabled_second:
+                raise _refresh_enabled_second from _refresh_enabled_first
     else:
         from file_utils import auto_refresh_on_load_enabled
     if not auto_refresh_on_load_enabled():
@@ -1581,10 +1587,13 @@ async def main():
     # Issue #218: prune the backup store once at startup (size/age caps),
     # beside the stale-lock sweep. Best-effort; never blocks startup.
     try:
-        if __package__:
+        try:
             from .server.backup import prune_backup_store
-        else:
-            from server.backup import prune_backup_store
+        except ImportError as _prune_first_exc:
+            try:
+                from server.backup import prune_backup_store
+            except ImportError as _prune_second_exc:
+                raise _prune_second_exc from _prune_first_exc
         _startup_prune = prune_backup_store()
         for _removed in _startup_prune.get("removed", []):
             _log_info(f"Backup store startup prune removed {_removed}")

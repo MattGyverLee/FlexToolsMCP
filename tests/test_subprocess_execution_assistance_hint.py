@@ -1,7 +1,7 @@
 """P2: retry-loop assistance for run_module subprocess wrapper failures (#28).
 
-PR #429 wires timeouts and result-marker infra keys; this pins the outer
-``except Exception`` path around subprocess launch (still missing on main).
+PR #429 wires timeouts and result-marker infra keys; degraded subprocess-error
+bodies are covered by ``test_run_module_output`` (issue #729).
 """
 
 from datetime import datetime, timedelta

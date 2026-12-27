@@ -298,7 +298,13 @@ def find_baseline(
     Newest by `created_at` (CP3's R-03 class: never by name or mtime). A
     filing run is never a baseline (module docstring).
     """
-    from ..parse.record import RunRecord, list_run_ids
+    try:
+        from ..parse.record import RunRecord, list_run_ids
+    except ImportError as first_exc:
+        try:
+            from server.parse.record import RunRecord, list_run_ids  # type: ignore
+        except ImportError as second_exc:
+            raise second_exc from first_exc
 
     best: Optional[Baseline] = None
     for run_id in list_run_ids(record_dir):

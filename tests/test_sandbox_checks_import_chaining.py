@@ -5,7 +5,6 @@
 import builtins
 from pathlib import Path
 
-import pytest
 
 from flextoolsmcp.server.handlers.parse import sandbox_checks as sc_mod
 

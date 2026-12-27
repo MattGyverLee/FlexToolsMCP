@@ -376,7 +376,7 @@ except (ImportError, ValueError) as first_exc:
 # fail-open by contract -- see build_advisory_for_success_close()'s docstring.
 try:
     from .diagnostic_report import build_advisory_for_success_close
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers.diagnostic_report import build_advisory_for_success_close
 

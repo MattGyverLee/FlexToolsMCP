@@ -315,7 +315,7 @@ def _scrub_for_storage(code: str, project: Optional[str] = None) -> str:
     if __package__:
         try:
             from .. import recipe_files as _rf  # type: ignore
-        except ImportError as first_exc:
+        except (ImportError, ValueError) as first_exc:
             try:
                 import recipe_files as _rf  # type: ignore
             except ImportError as second_exc:

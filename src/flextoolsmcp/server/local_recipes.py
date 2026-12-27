@@ -95,20 +95,19 @@ def _legacy_candidates() -> List[Path]:
         cands.append(Path(skel_env) / _LEGACY_FILENAME)
     # skeleton_storage default location (best-effort, read-only).
     try:
-        from . import skeleton_storage as _skel  # type: ignore
+        try:
+            from . import skeleton_storage as _skel  # type: ignore
+        except ImportError as first_exc:
+            try:
+                import skeleton_storage as _skel  # type: ignore
+            except ImportError as second_exc:
+                raise second_exc from first_exc
         try:
             cands.append(Path(str(_skel.get_skeleton_path())))
         except Exception:
             pass
-    except Exception:
-        try:
-            import skeleton_storage as _skel2  # type: ignore
-            try:
-                cands.append(Path(str(_skel2.get_skeleton_path())))
-            except Exception:
-                pass
-        except Exception:
-            pass
+    except ImportError:
+        pass
     # Dedupe, preserve order.
     seen = set()
     out: List[Path] = []

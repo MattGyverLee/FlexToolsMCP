@@ -42,7 +42,9 @@ def test_helper_package_tier_catches_valueerror():
     text = _module_text(ih_mod)
     marker = "def safe_import_response_utils_handler"
     block = text[text.index(marker) :]
-    assert "primary_exceptions=(ImportError, ValueError)" in block
+    # #795 factored the tuple into _PACKAGE_IMPORT_EXCEPTIONS.
+    assert "primary_exceptions=_PACKAGE_IMPORT_EXCEPTIONS" in block
+    assert "_PACKAGE_IMPORT_EXCEPTIONS = (ImportError, ValueError)" in text
     assert "from server.response_utils import" in block
 
 

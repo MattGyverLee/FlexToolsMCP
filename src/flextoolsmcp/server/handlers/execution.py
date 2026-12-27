@@ -156,7 +156,7 @@ except (ImportError, ValueError) as first_exc:
 try:
     from .. import write_ladder
     from ..write_ladder import PEER_BACKUP_CAVEAT as _PEER_BACKUP_CAVEAT
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import write_ladder
         from server.write_ladder import PEER_BACKUP_CAVEAT as _PEER_BACKUP_CAVEAT
@@ -167,10 +167,9 @@ except ImportError as first_exc:
 # project (specs/_archive/exclusive-access-gate).
 try:
     from .. import exclusive_access
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import exclusive_access
-
 
     except ImportError as second_exc:
         raise second_exc from first_exc
@@ -377,7 +376,7 @@ except (ImportError, ValueError) as first_exc:
 # fail-open by contract -- see build_advisory_for_success_close()'s docstring.
 try:
     from .diagnostic_report import build_advisory_for_success_close
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers.diagnostic_report import build_advisory_for_success_close
 

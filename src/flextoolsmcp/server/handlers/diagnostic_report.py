@@ -41,7 +41,7 @@ json_response, session_state, get_log_dir, get_api_index = safe_import_kernel_de
 
 try:
     from ..kernel import get_operations_logger, get_current_session_log_path
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.kernel import get_operations_logger, get_current_session_log_path
 
@@ -78,7 +78,7 @@ except (ImportError, ValueError) as first_exc:
 
 try:
     from .op_telemetry import _load_jsonl_records, group_records_by_intent, is_run_module_record
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers.op_telemetry import (
             _load_jsonl_records, group_records_by_intent, is_run_module_record,
@@ -93,7 +93,7 @@ try:
     from ..diagnostic import reconstruct, render, sensitivity, transports as transports_mod
     from ..diagnostic import signature as signature_mod
     from ..diagnostic import triggers, offered_store
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.diagnostic import reconstruct, render, sensitivity, transports as transports_mod
         from server.diagnostic import signature as signature_mod

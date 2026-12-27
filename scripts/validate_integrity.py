@@ -38,16 +38,67 @@ CORE_CLASSES = ["FLExInitialize", "FLExCleanup", "FLExProject"]
 # ── Shared AST Helpers ─────────────────────────────────────────────
 
 class ImportChecker(ast.NodeVisitor):
-    """AST visitor that checks import statements resolve correctly."""
+    """AST visitor that checks import statements resolve correctly.
+
+    A relative import is guarded when it sits in the body of an
+    ``if __package__:`` block, or in the body of a ``try:`` whose handler
+    catches ImportError (the dual-mode ladder: script mode raises
+    ImportError on the relative import and the handler falls back to the
+    bare-module import). A relative import in a handler/orelse/finally
+    block is not guarded by that try.
+    """
+
+    _GUARD_EXCEPTIONS = {"ImportError", "ModuleNotFoundError", "ValueError", "Exception"}
 
     def __init__(self, filepath):
         self.filepath = filepath
         self.src_dir = os.path.dirname(filepath)
         self.errors = []
+        self._guard_depth = 0
+
+    def _visit_body(self, stmts, guarded):
+        if guarded:
+            self._guard_depth += 1
+        for stmt in stmts:
+            self.visit(stmt)
+        if guarded:
+            self._guard_depth -= 1
+
+    def visit_If(self, node):
+        guarded = "__package__" in ast.dump(node.test)
+        self.visit(node.test)
+        self._visit_body(node.body, guarded)
+        self._visit_body(node.orelse, False)
+
+    def visit_Try(self, node):
+        guarded = any(self._handler_catches_import(h) for h in node.handlers)
+        self._visit_body(node.body, guarded)
+        for handler in node.handlers:
+            self._visit_body(handler.body, False)
+        self._visit_body(node.orelse, False)
+        self._visit_body(node.finalbody, False)
+
+    # Python 3.11+ TryStar (except*) has the same shape.
+    visit_TryStar = visit_Try
+
+    def _handler_catches_import(self, handler):
+        if handler.type is None:
+            return True
+        names = {
+            n.id for n in ast.walk(handler.type) if isinstance(n, ast.Name)
+        } | {
+            n.attr for n in ast.walk(handler.type) if isinstance(n, ast.Attribute)
+        }
+        return bool(names & self._GUARD_EXCEPTIONS)
 
     def visit_ImportFrom(self, node):
-        if node.level > 0 and node.module:
-            self._check_guarded_relative(node)
+        if node.level > 0 and node.module and self._guard_depth == 0:
+            module_name = "." * node.level + (node.module or "")
+            self.errors.append(
+                f"  Line {node.lineno}: relative import `from {module_name} import ...` "
+                f"is not guarded by `if __package__:` or a try/except ImportError "
+                f"ladder — will fail when run as a script"
+            )
 
         if node.level == 0 and node.module in LOCAL_MODULES:
             module_file = os.path.join(self.src_dir, node.module + ".py")
@@ -58,35 +109,6 @@ class ImportChecker(ast.NodeVisitor):
                 )
 
         self.generic_visit(node)
-
-    def _check_guarded_relative(self, node):
-        """Verify that a relative import is inside an `if __package__:` guard."""
-        with open(self.filepath) as f:
-            lines = f.readlines()
-
-        import_line = node.lineno - 1  # Convert to 0-indexed
-        found_guard = False
-
-        import_indent = len(lines[import_line]) - len(lines[import_line].lstrip())
-
-        for i in range(import_line - 1, max(0, import_line - 50), -1):
-            line = lines[i].strip()
-            line_indent = len(lines[i]) - len(lines[i].lstrip())
-
-            if "__package__" in line and line.startswith("if") and line_indent < import_indent:
-                found_guard = True
-                break
-
-            if line and not line.startswith("#") and line_indent == 0 and "if __package__" not in line:
-                break
-
-        if not found_guard:
-            module_name = "." * node.level + (node.module or "")
-            self.errors.append(
-                f"  Line {node.lineno}: relative import `from {module_name} import ...` "
-                f"is not guarded by `if __package__:` — will fail when run as a script"
-            )
-
 
 def extract_set_from_ast(source, var_name):
     """Extract a set literal assigned to var_name from Python source."""

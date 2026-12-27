@@ -71,7 +71,7 @@ from mcp.server import Server  # noqa: F401 -- re-exported via the server packag
 _mcp_import_done = _time_module.time()
 
 _local_imports_begin = _time_module.time()
-if __package__:
+try:
     from .server.kernel import (
         get_operations_logger,
         session_state,
@@ -94,35 +94,38 @@ if __package__:
     from .server.startup_notices import record_index_refresh_failure
     from .response_utils import error_response
     from . import curated_deprecations
-else:
-    from server.kernel import (
-        get_operations_logger,
-        session_state,
-    )
-    from server.progress import (
-        build_progress_reporter,
-        get_progress_reporter,
-        reset_progress_reporter,
-        set_progress_reporter,
-    )
-    from server.tool_definitions import TOOLS as TOOL_DEFINITIONS
-    from server.tool_definitions import COLD_START_SAFE_TOOLS, SERVER_INSTRUCTIONS
-    from server.dispatch import get_tool_handler
-    from server.versioning import (
-        detect_installed_library_version,
-        find_versioned_api_file,
-        find_latest_versioned_api_file,
-        clear_file_discovery_cache,
-    )
-    from server.startup_notices import record_index_refresh_failure
+except ImportError as _local_imports_first_exc:
     try:
-        from response_utils import error_response
-    except ImportError as _script_bare_exc:
+        from server.kernel import (
+            get_operations_logger,
+            session_state,
+        )
+        from server.progress import (
+            build_progress_reporter,
+            get_progress_reporter,
+            reset_progress_reporter,
+            set_progress_reporter,
+        )
+        from server.tool_definitions import TOOLS as TOOL_DEFINITIONS
+        from server.tool_definitions import COLD_START_SAFE_TOOLS, SERVER_INSTRUCTIONS
+        from server.dispatch import get_tool_handler
+        from server.versioning import (
+            detect_installed_library_version,
+            find_versioned_api_file,
+            find_latest_versioned_api_file,
+            clear_file_discovery_cache,
+        )
+        from server.startup_notices import record_index_refresh_failure
         try:
-            from server.response_utils import error_response
-        except ImportError as _script_server_exc:
-            raise _script_server_exc from _script_bare_exc
-    import curated_deprecations
+            from response_utils import error_response
+        except ImportError as _script_bare_exc:
+            try:
+                from server.response_utils import error_response
+            except ImportError as _script_server_exc:
+                raise _script_server_exc from _script_bare_exc
+        import curated_deprecations
+    except ImportError as _local_imports_second_exc:
+        raise _local_imports_second_exc from _local_imports_first_exc
 _local_imports_done = _time_module.time()
 
 # Safe logging helper that works even before initialization
@@ -789,10 +792,13 @@ def get_index_dir() -> Path:
     checkouts and a user-writable overlay (~/.flextoolsmcp/index, seeded from
     the bundled index) for installed wheels.
     """
-    if __package__:
+    try:
         from .file_utils import get_index_dir as _impl
-    else:
-        from file_utils import get_index_dir as _impl
+    except ImportError as _index_dir_first_exc:
+        try:
+            from file_utils import get_index_dir as _impl
+        except ImportError as _index_dir_second_exc:
+            raise _index_dir_second_exc from _index_dir_first_exc
     return _impl()
 
 def get_installed_liblcm_version() -> Optional[str]:
@@ -1099,10 +1105,13 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
             # Issue #311: never seed the session with a non-name such as
             # "``" -- normalize the same way the handlers do.
             if cold_project_name:
-                if __package__:
+                try:
                     from .server.project_discovery import normalize_project_name
-                else:
-                    from server.project_discovery import normalize_project_name
+                except ImportError as _normalize_first:
+                    try:
+                        from server.project_discovery import normalize_project_name
+                    except ImportError as _normalize_second:
+                        raise _normalize_second from _normalize_first
                 cold_project_name = normalize_project_name(cold_project_name)
             # Only ever honor write_enabled if the CALLER explicitly passed it
             # on this cold run_module call -- never default to True.
@@ -1267,10 +1276,13 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     # wrapped in its own try/except so a bug in telemetry can never surface
     # as a tool-call failure.
     try:
-        if __package__:
+        try:
             from .server.handlers.parse_telemetry import log_parse_op
-        else:
-            from server.handlers.parse_telemetry import log_parse_op
+        except ImportError as _parse_telemetry_first:
+            try:
+                from server.handlers.parse_telemetry import log_parse_op
+            except ImportError as _parse_telemetry_second:
+                raise _parse_telemetry_second from _parse_telemetry_first
         log_parse_op(name, arguments, result, _time_module.time() - _call_start_time)
     except Exception:
         pass
@@ -1539,12 +1551,20 @@ async def main():
     # did this for CLI refresh, but MCP entry points did not) and warn on
     # obsolete keys such as FLEXLIBS2_PATH that look active but are ignored.
     try:
-        if __package__:
+        try:
             from .env_config import emit_obsolete_env_warnings, load_project_env
+        except ImportError as _env_cfg_first_exc:
+            try:
+                from env_config import emit_obsolete_env_warnings, load_project_env
+            except ImportError as _env_cfg_second_exc:
+                raise _env_cfg_second_exc from _env_cfg_first_exc
+        try:
             from .file_utils import get_project_root
-        else:
-            from env_config import emit_obsolete_env_warnings, load_project_env
-            from file_utils import get_project_root
+        except ImportError as _proj_root_first_exc:
+            try:
+                from file_utils import get_project_root
+            except ImportError as _proj_root_second_exc:
+                raise _proj_root_second_exc from _proj_root_first_exc
         _env_file = load_project_env(get_project_root())
         if _env_file is not None:
             _log_info(f"Loaded configuration from {_env_file}")
@@ -1561,18 +1581,24 @@ async def main():
     _log_info(f"API indexes loaded in {_api_load_elapsed:.2f}s")
 
     # Share api_index with kernel module (used by handlers)
-    if __package__:
+    try:
         from .server.kernel import set_api_index, init_operations_logger
-    else:
-        from server.kernel import set_api_index, init_operations_logger
+    except ImportError as _kernel_wire_first_exc:
+        try:
+            from server.kernel import set_api_index, init_operations_logger
+        except ImportError as _kernel_wire_second_exc:
+            raise _kernel_wire_second_exc from _kernel_wire_first_exc
     set_api_index(api_index)
     init_operations_logger()
 
     # Issue #57 (C): detect stale .fwdata.lock files at startup (log-only, no deletion).
-    if __package__:
+    try:
         from .server.project_discovery import sweep_stale_locks
-    else:
-        from server.project_discovery import sweep_stale_locks
+    except ImportError as _sweep_first_exc:
+        try:
+            from server.project_discovery import sweep_stale_locks
+        except ImportError as _sweep_second_exc:
+            raise _sweep_second_exc from _sweep_first_exc
     sweep_stale_locks()
     # Issue #145: no longer stored on api_index -- flextools_health now calls
     # sweep_stale_locks() itself on every invocation so it always reflects
@@ -1606,10 +1632,13 @@ async def main():
     # only; nothing touches a project) so a reader of the record sees how far
     # it got and how to recover, and a new filing request is not refused.
     try:
-        if __package__:
+        try:
             from .server.filing.claims import sweep_orphaned_filing_runs
-        else:
-            from server.filing.claims import sweep_orphaned_filing_runs
+        except ImportError as _filing_sweep_first_exc:
+            try:
+                from server.filing.claims import sweep_orphaned_filing_runs
+            except ImportError as _filing_sweep_second_exc:
+                raise _filing_sweep_second_exc from _filing_sweep_first_exc
         for _run_id in sweep_orphaned_filing_runs():
             _log_warning(
                 f"Filing run {_run_id} was left mid-run by a previous server "
@@ -1699,10 +1728,13 @@ async def main():
             # a clean exit into a crash -- the kill path inside `aclose`
             # is itself the last resort.
             with contextlib.suppress(Exception):
-                if __package__:
+                try:
                     from .server.handlers.parse import aclose_runner
-                else:
-                    from server.handlers.parse import aclose_runner
+                except ImportError as _aclose_first_exc:
+                    try:
+                        from server.handlers.parse import aclose_runner
+                    except ImportError as _aclose_second_exc:
+                        raise _aclose_second_exc from _aclose_first_exc
                 await aclose_runner()
 
 def run() -> None:

@@ -167,10 +167,9 @@ except ImportError as first_exc:
 # project (specs/_archive/exclusive-access-gate).
 try:
     from .. import exclusive_access
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import exclusive_access
-
 
     except ImportError as second_exc:
         raise second_exc from first_exc

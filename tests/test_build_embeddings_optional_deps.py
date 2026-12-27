@@ -2,7 +2,6 @@
 # -*- coding: utf-8 -*-
 """P2: build_embeddings must import without the optional ML stack (issue #727)."""
 
-import os
 import subprocess
 import sys
 from pathlib import Path

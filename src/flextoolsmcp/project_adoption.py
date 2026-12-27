@@ -17,7 +17,7 @@ def _import_get_operations_logger():
             from .server.kernel import get_operations_logger
         else:
             from server.kernel import get_operations_logger
-    except ImportError as _kernel_first:
+    except (ImportError, ValueError) as _kernel_first:
         try:
             if __package__:
                 from server.kernel import get_operations_logger

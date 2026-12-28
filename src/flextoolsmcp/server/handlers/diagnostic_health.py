@@ -825,5 +825,7 @@ def _server_version() -> str:
             except ImportError as _version_second:
                 raise _version_second from _version_first
         return __version__
+    except (ImportError, ValueError):
+        raise
     except Exception:
         return "unknown"

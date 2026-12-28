@@ -22,11 +22,11 @@ def test_server_version_import_chains_in_source():
     path = Path(dh_mod.__file__)
     text = path.read_text(encoding="utf-8")
     start = text.index("def _server_version")
-    block = text[start : start + 450]
+    block = text[start : start + 550]
     assert "from ... import __version__" in block
     assert "from flextoolsmcp import __version__" in block
     assert "raise _version_second from _version_first" in block
-    assert "except (ImportError, ValueError):\n" not in block
+    assert "except (ImportError, ValueError):\n        raise" in block
 
 
 def test_dual_import_fallback_chains_when_both_fail():

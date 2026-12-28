@@ -507,6 +507,8 @@ def _entity_access_path(library: str, entity_name: str, entity: dict | None) -> 
             except ImportError as second_exc:
                 raise second_exc from first_exc
         accessor_to_ops = _accessor_to_ops_map(get_api_index())
+    except (ImportError, ValueError):
+        raise
     except Exception:
         return None
     for accessor, ops in sorted(accessor_to_ops.items()):

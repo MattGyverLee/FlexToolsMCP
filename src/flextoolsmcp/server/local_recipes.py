@@ -106,7 +106,7 @@ def _legacy_candidates() -> List[Path]:
             cands.append(Path(str(_skel.get_skeleton_path())))
         except Exception:
             pass
-    except ImportError:
+    except (ImportError, ValueError):
         pass
     # Dedupe, preserve order.
     seen = set()
@@ -147,7 +147,7 @@ def _ops_log_candidates() -> List[Path]:
                 cands.append(Path(str(ld)) / "operations.jsonl")
         except Exception:
             pass
-    except ImportError:
+    except (ImportError, ValueError):
         pass
     seen = set()
     out: List[Path] = []

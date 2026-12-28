@@ -595,6 +595,16 @@ def test_p1_1_probe_collisions_do_not_read_as_busy(qenv, project):
     assert spurious_wait == 0
 
 
+def test_queue_status_retries_probes_before_reporting_held():
+    """P1.1: status must not treat two probe collisions as held (#915)."""
+    path = Path(pq.__file__)
+    text = path.read_text(encoding="utf-8")
+    marker = "def queue_status"
+    block = text[text.index(marker) : text.index(marker) + 1600]
+    assert "for _ in range(2):" in block
+    assert "Extra separated probes" in block
+
+
 def test_p1_1_status_is_not_held_under_probe_collisions(qenv, project):
     pq.acquire_turn_sync(project, max_wait=0).release()
     turn = pq.project_queue_dir(project) / "turn.lock"

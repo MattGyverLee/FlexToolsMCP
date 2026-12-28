@@ -20,7 +20,7 @@ from ..models import (
 
 try:
     from .. import local_recipes
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server import local_recipes
     except ImportError as second_exc:
@@ -34,7 +34,7 @@ try:
         KEY_CATEGORIES, KEY_ENTITIES, KEY_COUNTS, KEY_TOTAL_CATEGORIES,
         KEY_API_MODE, KEY_STATUS,
     )
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.response_keys import (
             KEY_NAME, KEY_TYPE, KEY_DESCRIPTION, KEY_SUMMARY, KEY_CATEGORY,
@@ -48,7 +48,7 @@ except ImportError as first_exc:
 
 try:
     from ..kernel import session_state
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.kernel import session_state
     except ImportError as second_exc:
@@ -56,7 +56,7 @@ except ImportError as first_exc:
 
 try:
     from .api import active_sources_for_mode, api_index_or_error, ensure_active_sources_loaded
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers.api import active_sources_for_mode, api_index_or_error, ensure_active_sources_loaded
     except ImportError as second_exc:
@@ -199,7 +199,7 @@ async def handle_list_projects(args: dict) -> list[TextContent]:
     """
     try:
         from ..project_discovery import list_projects, get_last_directory
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.project_discovery import list_projects, get_last_directory
         except ImportError as second_exc:
@@ -340,7 +340,7 @@ def _list_full_row(recipe_id: str, recipe: dict) -> dict:
     try:
         try:
             from ..recipes import local_recipe_how_to_run, recipe_how_to_run
-        except ImportError as first_exc:
+        except (ImportError, ValueError) as first_exc:
             try:
                 from server.recipes import local_recipe_how_to_run, recipe_how_to_run
             except ImportError as second_exc:
@@ -364,7 +364,7 @@ def _list_all_merged() -> dict:
     """All recipes keyed by id: shipped first, then local (no overwrite)."""
     try:
         from ...curated_recipes import CURATED_RECIPES as _shipped
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from curated_recipes import CURATED_RECIPES as _shipped
         except ImportError as second_exc:
@@ -435,7 +435,7 @@ async def handle_list_recipes(args) -> list[TextContent]:
         try:
             try:
                 from ..recipes import rank_recipes as _rank
-            except ImportError as first_exc:
+            except (ImportError, ValueError) as first_exc:
                 try:
                     from server.recipes import rank_recipes as _rank
                 except ImportError as second_exc:

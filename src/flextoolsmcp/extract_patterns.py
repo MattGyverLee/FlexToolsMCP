@@ -22,7 +22,7 @@ if __package__:
         from .server.versioning import find_latest_versioned_api_file
         from .file_utils import get_project_root, get_index_dir, load_json, save_json
         from .curated_recipes import CURATED_RECIPES
-    except ImportError as _extract_patterns_first:
+    except (ImportError, ValueError) as _extract_patterns_first:
         try:
             from server.versioning import find_latest_versioned_api_file
             from file_utils import get_project_root, get_index_dir, load_json, save_json
@@ -213,7 +213,7 @@ def _recipes_with_params() -> Dict[str, Any]:
     if __package__:
         try:
             from .recipe_files import parse_params
-        except ImportError as _parse_params_first:
+        except (ImportError, ValueError) as _parse_params_first:
             try:
                 from recipe_files import parse_params  # type: ignore
             except ImportError as _parse_params_second:

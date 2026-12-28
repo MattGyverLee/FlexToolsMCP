@@ -23,7 +23,7 @@ def test_script_mode_error_response_block_has_server_fallback_and_chaining():
     text = SERVER_PY.read_text(encoding="utf-8")
     # Module-level imports are a try/except ladder (#753): package tier,
     # then script tier, with error_response keeping its bare/server tiers.
-    marker = "except ImportError as _local_imports_first_exc:"
+    marker = "except (ImportError, ValueError) as _local_imports_first_exc:"
     start = text.index(marker)
     block = text[start : start + 2000]
     assert "try:\n            from response_utils import error_response" in block

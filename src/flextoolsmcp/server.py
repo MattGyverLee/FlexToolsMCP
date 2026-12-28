@@ -94,7 +94,7 @@ try:
     from .server.startup_notices import record_index_refresh_failure
     from .response_utils import error_response
     from . import curated_deprecations
-except ImportError as _local_imports_first_exc:
+except (ImportError, ValueError) as _local_imports_first_exc:
     try:
         from server.kernel import (
             get_operations_logger,
@@ -409,7 +409,7 @@ def _try_refresh_once(library_key: str, api_prefix: str, lib_dir: Path) -> bool:
     if __package__:
         try:
             from .file_utils import auto_refresh_on_load_enabled
-        except ImportError as _refresh_enabled_first:
+        except (ImportError, ValueError) as _refresh_enabled_first:
             try:
                 from file_utils import auto_refresh_on_load_enabled
             except ImportError as _refresh_enabled_second:
@@ -794,7 +794,7 @@ def get_index_dir() -> Path:
     """
     try:
         from .file_utils import get_index_dir as _impl
-    except ImportError as _index_dir_first_exc:
+    except (ImportError, ValueError) as _index_dir_first_exc:
         try:
             from file_utils import get_index_dir as _impl
         except ImportError as _index_dir_second_exc:
@@ -1107,7 +1107,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
             if cold_project_name:
                 try:
                     from .server.project_discovery import normalize_project_name
-                except ImportError as _normalize_first:
+                except (ImportError, ValueError) as _normalize_first:
                     try:
                         from server.project_discovery import normalize_project_name
                     except ImportError as _normalize_second:
@@ -1278,7 +1278,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     try:
         try:
             from .server.handlers.parse_telemetry import log_parse_op
-        except ImportError as _parse_telemetry_first:
+        except (ImportError, ValueError) as _parse_telemetry_first:
             try:
                 from server.handlers.parse_telemetry import log_parse_op
             except ImportError as _parse_telemetry_second:
@@ -1553,14 +1553,14 @@ async def main():
     try:
         try:
             from .env_config import emit_obsolete_env_warnings, load_project_env
-        except ImportError as _env_cfg_first_exc:
+        except (ImportError, ValueError) as _env_cfg_first_exc:
             try:
                 from env_config import emit_obsolete_env_warnings, load_project_env
             except ImportError as _env_cfg_second_exc:
                 raise _env_cfg_second_exc from _env_cfg_first_exc
         try:
             from .file_utils import get_project_root
-        except ImportError as _proj_root_first_exc:
+        except (ImportError, ValueError) as _proj_root_first_exc:
             try:
                 from file_utils import get_project_root
             except ImportError as _proj_root_second_exc:
@@ -1583,7 +1583,7 @@ async def main():
     # Share api_index with kernel module (used by handlers)
     try:
         from .server.kernel import set_api_index, init_operations_logger
-    except ImportError as _kernel_wire_first_exc:
+    except (ImportError, ValueError) as _kernel_wire_first_exc:
         try:
             from server.kernel import set_api_index, init_operations_logger
         except ImportError as _kernel_wire_second_exc:
@@ -1594,7 +1594,7 @@ async def main():
     # Issue #57 (C): detect stale .fwdata.lock files at startup (log-only, no deletion).
     try:
         from .server.project_discovery import sweep_stale_locks
-    except ImportError as _sweep_first_exc:
+    except (ImportError, ValueError) as _sweep_first_exc:
         try:
             from server.project_discovery import sweep_stale_locks
         except ImportError as _sweep_second_exc:
@@ -1615,7 +1615,7 @@ async def main():
     try:
         try:
             from .server.backup import prune_backup_store
-        except ImportError as _prune_first_exc:
+        except (ImportError, ValueError) as _prune_first_exc:
             try:
                 from server.backup import prune_backup_store
             except ImportError as _prune_second_exc:
@@ -1634,7 +1634,7 @@ async def main():
     try:
         try:
             from .server.filing.claims import sweep_orphaned_filing_runs
-        except ImportError as _filing_sweep_first_exc:
+        except (ImportError, ValueError) as _filing_sweep_first_exc:
             try:
                 from server.filing.claims import sweep_orphaned_filing_runs
             except ImportError as _filing_sweep_second_exc:
@@ -1730,7 +1730,7 @@ async def main():
             with contextlib.suppress(Exception):
                 try:
                     from .server.handlers.parse import aclose_runner
-                except ImportError as _aclose_first_exc:
+                except (ImportError, ValueError) as _aclose_first_exc:
                     try:
                         from server.handlers.parse import aclose_runner
                     except ImportError as _aclose_second_exc:

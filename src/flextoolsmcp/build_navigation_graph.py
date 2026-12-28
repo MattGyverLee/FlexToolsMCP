@@ -20,7 +20,7 @@ from typing import Dict, List, Any, Optional
 if __package__:
     try:
         from .file_utils import get_project_root, get_index_dir, load_json, save_json
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from file_utils import get_project_root, get_index_dir, load_json, save_json
         except ImportError as second_exc:

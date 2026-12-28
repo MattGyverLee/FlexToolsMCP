@@ -24,7 +24,7 @@ def test_lazy_import_sites_chain_in_source(anchor: str, script_tier: str):
     text = Path(sandbox_store.__file__).read_text(encoding="utf-8")
     start = text.index(anchor)
     block = text[start : start + 1100]
-    assert "except ImportError as first_exc:" in block
+    assert "except (ImportError, ValueError) as first_exc:" in block
     assert script_tier in block
     assert "raise second_exc from first_exc" in block
 

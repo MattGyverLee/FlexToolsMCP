@@ -73,7 +73,7 @@ def projects_directory() -> Optional[Path]:
     """The FieldWorks projects directory, by the server's own discovery."""
     try:
         from .. import project_discovery
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server import project_discovery  # type: ignore
         except ImportError as second_exc:

@@ -17,7 +17,7 @@ def test_sweep_orphaned_import_chains_in_source():
     text = Path(filing_claims.__file__).read_text(encoding="utf-8")
     start = text.index("def sweep_orphaned_filing_runs")
     block = text[start : start + 1400]
-    assert block.count("except ImportError as first_exc:") >= 2
+    assert block.count("except (ImportError, ValueError) as first_exc:") >= 2
     assert "from server.parse.record import" in block
     assert "from server.parse.stages import" in block
     assert block.count("raise second_exc from first_exc") >= 2

@@ -97,7 +97,7 @@ def _legacy_candidates() -> List[Path]:
     try:
         try:
             from . import skeleton_storage as _skel  # type: ignore
-        except ImportError as first_exc:
+        except (ImportError, ValueError) as first_exc:
             try:
                 import skeleton_storage as _skel  # type: ignore
             except ImportError as second_exc:
@@ -136,7 +136,7 @@ def _ops_log_candidates() -> List[Path]:
     try:
         try:
             from . import kernel as _k  # type: ignore
-        except ImportError as first_exc:
+        except (ImportError, ValueError) as first_exc:
             try:
                 import kernel as _k  # type: ignore
             except ImportError as second_exc:
@@ -241,14 +241,14 @@ _INTERFACE_RE = re.compile(r"^I[A-Z]\w+$")
 def _accessor_map() -> Dict[str, str]:
     try:
         from . import validators as _v  # type: ignore
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             import validators as _v  # type: ignore
         except ImportError as second_exc:
             raise second_exc from first_exc
     try:
         from . import kernel as _k  # type: ignore
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             import kernel as _k  # type: ignore
         except ImportError as second_exc:
@@ -296,7 +296,7 @@ def _entities_from_code(code: str) -> List[str]:
 def _extract_params(code: str) -> List[Dict[str, str]]:
     try:
         from .. import recipe_files as _rf  # type: ignore
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             import recipe_files as _rf  # type: ignore
         except ImportError as second_exc:
@@ -588,7 +588,7 @@ def _code_is_write_shaped(code: str) -> bool:
         return True
     try:
         from . import validators as _v  # type: ignore
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             import validators as _v  # type: ignore
         except ImportError as second_exc:
@@ -602,7 +602,7 @@ def _code_is_write_shaped(code: str) -> bool:
         cud = {}
     try:
         from . import kernel as _k  # type: ignore
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             import kernel as _k  # type: ignore
         except ImportError as second_exc:

@@ -72,7 +72,7 @@ try:
         find_latest_versioned_api_file,
         extract_version_string,
     )
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.versioning import (
             detect_installed_library_version,
@@ -129,7 +129,7 @@ except (ImportError, ValueError) as _backup_first:
 
 try:
     from . import op_telemetry
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers import op_telemetry
 
@@ -774,7 +774,7 @@ async def handle_flextools_health(args: dict) -> List[TextContent]:
 
     try:
         from ..kernel import is_stateless_client_mode
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.kernel import is_stateless_client_mode
 

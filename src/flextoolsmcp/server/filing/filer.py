@@ -89,7 +89,7 @@ class SurfaceProbe:
 def _import_parser_probe_core():
     try:
         from ..parser_probe import WRITE_REQUIRED_MEMBERS, probe_parser_core
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.parser_probe import (  # type: ignore
                 WRITE_REQUIRED_MEMBERS,

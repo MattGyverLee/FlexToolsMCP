@@ -18,7 +18,7 @@ def test_liblcm_scannable_import_chains_in_source():
     text = path.read_text(encoding="utf-8")
     start = text.index("def liblcm_scannable")
     block = text[start : start + 1200]
-    assert "except ImportError as _liblcm_scannable_first:" in block
+    assert "except (ImportError, ValueError) as _liblcm_scannable_first:" in block
     assert "raise _liblcm_scannable_second from _liblcm_scannable_first" in block
     assert "from liblcm_extractor import find_dll_directory" in block
 

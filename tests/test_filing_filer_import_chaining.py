@@ -17,7 +17,7 @@ def test_import_parser_probe_core_chains_in_source():
     text = Path(filer.__file__).read_text(encoding="utf-8")
     start = text.index("def _import_parser_probe_core(")
     block = text[start : start + 650]
-    assert "except ImportError as first_exc:" in block
+    assert "except (ImportError, ValueError) as first_exc:" in block
     assert "from server.parser_probe import" in block
     assert "raise second_exc from first_exc" in block
 

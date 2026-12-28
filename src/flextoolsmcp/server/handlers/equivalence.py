@@ -27,7 +27,7 @@ try:
         KEY_DEPRECATED, KEY_DEPRECATION,
     )
     from ... import curated_deprecations
-except ImportError as _kernel_first_exc:
+except (ImportError, ValueError) as _kernel_first_exc:
     try:
         from server.kernel import get_api_index, session_state
         from server.response_keys import (

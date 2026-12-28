@@ -183,6 +183,14 @@ sorted position, not the top). Changes without an issue go under Other.
   follows. Until 4.14.0 is on PyPI, install Flexicon from its main branch
   first; CI does this through `scripts/ci_install.sh`, except on release tags,
   which still require PyPI to satisfy the floor.
+- **Relative-import ladders catch ValueError everywhere, fenced by a
+  class-wide ratchet**: every package-tier dual-mode import handler under
+  `src/` now catches `(ImportError, ValueError)` -- a relative import with
+  no known parent package raises `ValueError`, which previously skipped the
+  script-tier fallback at the remaining sites. The new
+  `tests/test_ratchet_relative_import_ladders.py` enumerates all such sites
+  by AST and validates each one, replacing the seven per-module
+  `*valueerror_parity*` tests.
 
 ## [2.15.0] - 2026-10-04
 

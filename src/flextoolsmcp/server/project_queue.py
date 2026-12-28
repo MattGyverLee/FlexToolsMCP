@@ -1005,6 +1005,14 @@ def queue_status(project: str, *, fwdata_path: Optional[Any] = None) -> Dict[str
                 # one run of collisions with other probes is not a holder.
                 time.sleep(random.uniform(0.05, 0.10))
                 probe = _try_open_turn(qdir / _TURN_FILE, create=False)
+            if probe is None:
+                for _ in range(2):
+                    # Extra separated probes: sustained failure means a holder;
+                    # brief probe-thread collisions often clear on a later try.
+                    time.sleep(random.uniform(0.05, 0.10))
+                    probe = _try_open_turn(qdir / _TURN_FILE, create=False)
+                    if probe is not None:
+                        break
             if probe is not None:
                 _native_close(probe)
             else:

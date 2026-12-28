@@ -21,6 +21,7 @@ def test_liblcm_scannable_import_chains_in_source():
     assert "except (ImportError, ValueError) as _liblcm_scannable_first:" in block
     assert "raise _liblcm_scannable_second from _liblcm_scannable_first" in block
     assert "from liblcm_extractor import find_dll_directory" in block
+    assert "except (ImportError, ValueError):" in block
 
 
 def test_dual_import_fallback_chains_when_both_fail():

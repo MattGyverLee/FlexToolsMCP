@@ -300,7 +300,7 @@ def liblcm_scannable(dll_path: str | None = None) -> bool:
                     raise _liblcm_scannable_second from _liblcm_scannable_first
         else:
             from liblcm_extractor import find_dll_directory
-    except ImportError:
+    except (ImportError, ValueError):
         return False
 
     try:

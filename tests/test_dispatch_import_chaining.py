@@ -52,6 +52,19 @@ def test_dual_import_fallback_uses_fallback_after_valueerror():
     ) == "ok"
 
 
+def test_dual_import_fallback_chains_valueerror_from_script_tier():
+    with pytest.raises(ValueError) as excinfo:
+        dispatch_mod._dual_import_fallback(
+            lambda: (_ for _ in ()).throw(ImportError("package-mode failed")),
+            lambda: (_ for _ in ()).throw(
+                ValueError("relative import with no known parent package")
+            ),
+        )
+    assert "relative import with no known parent package" in str(excinfo.value)
+    assert excinfo.value.__cause__ is not None
+    assert "package-mode failed" in str(excinfo.value.__cause__)
+
+
 def test_import_handlers_loads_run_module():
     handlers = dispatch_mod._import_handlers()
     assert callable(handlers["handle_run_module"])

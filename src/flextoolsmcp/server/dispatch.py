@@ -63,7 +63,7 @@ def _dual_import_fallback(primary: Callable[[], _T], fallback: Callable[[], _T])
     except (ImportError, ValueError) as first_exc:
         try:
             return fallback()
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
 

@@ -24,7 +24,7 @@ if __package__:
     try:
         from .server.versioning import find_latest_versioned_api_file
         from .file_utils import get_project_root, get_index_dir, load_json, save_json
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.versioning import find_latest_versioned_api_file
             from file_utils import get_project_root, get_index_dir, load_json, save_json

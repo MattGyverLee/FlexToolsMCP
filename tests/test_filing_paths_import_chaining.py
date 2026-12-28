@@ -17,7 +17,7 @@ def test_projects_directory_import_chains_in_source():
     text = Path(filing_paths.__file__).read_text(encoding="utf-8")
     start = text.index("def projects_directory()")
     block = text[start : start + 650]
-    assert "except ImportError as first_exc:" in block
+    assert "except (ImportError, ValueError) as first_exc:" in block
     assert "from server import project_discovery" in block
     assert "raise second_exc from first_exc" in block
 

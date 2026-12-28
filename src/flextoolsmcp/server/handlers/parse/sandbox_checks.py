@@ -172,7 +172,7 @@ def _sandbox_role() -> str:
     try:
         try:
             from ...sandbox import client as sandbox_client
-        except ImportError as first_exc:
+        except (ImportError, ValueError) as first_exc:
             try:
                 from server.sandbox import client as sandbox_client
             except ImportError as second_exc:
@@ -393,7 +393,7 @@ def _sandbox_store():
     """`sandbox.store`, imported at call time (tests stand a fake in)."""
     try:
         from ...sandbox import store as sandbox_store
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.sandbox import store as sandbox_store
         except ImportError as second_exc:

@@ -17,7 +17,7 @@ def test_find_baseline_import_chains_in_source():
     text = Path(filing_gate.__file__).read_text(encoding="utf-8")
     start = text.index("def find_baseline(")
     block = text[start : start + 900]
-    assert "except ImportError as first_exc:" in block
+    assert "except (ImportError, ValueError) as first_exc:" in block
     assert "from server.parse.record import RunRecord, list_run_ids" in block
     assert "raise second_exc from first_exc" in block
 

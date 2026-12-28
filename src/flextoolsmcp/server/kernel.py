@@ -810,7 +810,7 @@ def get_index_dir() -> Path:
     """
     try:
         from ..file_utils import get_index_dir as _impl
-    except ImportError as _index_dir_first_exc:
+    except (ImportError, ValueError) as _index_dir_first_exc:
         try:
             from file_utils import get_index_dir as _impl
         except ImportError as _index_dir_second_exc:

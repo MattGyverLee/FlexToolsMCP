@@ -548,7 +548,7 @@ async def run_script_subprocess(argv: List[str], *, timeout: Optional[float] = N
     """Run the script's argv (stdin closed); its exit code, or None if killed."""
     try:
         from ..subprocess_helpers import _kill_process_tree
-    except ImportError as _subproc_first:
+    except (ImportError, ValueError) as _subproc_first:
         try:
             from server.subprocess_helpers import _kill_process_tree
         except ImportError as _subproc_second:
@@ -647,7 +647,7 @@ async def build_entry(
     """
     try:
         from ..response_models import ParserConfigFailedDetail
-    except ImportError as _models_first:
+    except (ImportError, ValueError) as _models_first:
         try:
             from server.response_models import ParserConfigFailedDetail
         except ImportError as _models_second:

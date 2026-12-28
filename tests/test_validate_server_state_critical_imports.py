@@ -21,7 +21,7 @@ def test_critical_module_probes_chain_import_errors_in_source():
     for fn in ("_probe_casting_helpers_import", "_probe_subprocess_helpers_import"):
         start = text.index(f"def {fn}")
         block = text[start : start + 550]
-        assert "except ImportError as first_exc:" in block
+        assert "except (ImportError, ValueError) as first_exc:" in block
         assert "raise second_exc from first_exc" in block
 
 

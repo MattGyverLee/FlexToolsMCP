@@ -23,7 +23,7 @@ if __package__:
         from .file_utils import get_index_dir
         from .curated_deprecations import apply_to_casting_index
         from .archive_old_versions import max_version_string
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from json_utils import sort_json_arrays
             from file_utils import get_index_dir

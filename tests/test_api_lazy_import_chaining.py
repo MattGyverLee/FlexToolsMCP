@@ -41,7 +41,7 @@ def test_lazy_import_markers_chain_in_source(marker: str):
         idx = text.find(marker, start)
         if idx == -1:
             break
-        block = text[idx : idx + 520]
+        block = text[idx : idx + 700]
         assert "first_exc" in block
         assert "raise second_exc from first_exc" in block
         found += 1

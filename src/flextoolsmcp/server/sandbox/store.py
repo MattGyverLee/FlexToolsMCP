@@ -296,7 +296,7 @@ def project_current_key(project_name: str) -> Optional[str]:
     try:
         from .. import parser_probe
         from ..filing import paths as filing_paths
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server import parser_probe  # type: ignore[no-redef]
             from server.filing import paths as filing_paths  # type: ignore[no-redef]
@@ -521,7 +521,7 @@ def _check_seedable(project_name: str, record) -> Any:
     try:
         from ..parse.record import SPINE_SANDBOX
         from ..parse.stages import RunStage
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.parse.record import SPINE_SANDBOX  # type: ignore[no-redef]
             from server.parse.stages import RunStage  # type: ignore[no-redef]

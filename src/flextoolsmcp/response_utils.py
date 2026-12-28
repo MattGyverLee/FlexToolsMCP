@@ -134,7 +134,7 @@ def _attach_ephemeral_session_notices(data: Dict[str, Any]) -> None:
             try:
                 from .project_adoption import consume_project_adopted_notice
                 from .server.kernel import session_state
-            except ImportError as _notice_first:
+            except (ImportError, ValueError) as _notice_first:
                 try:
                     from project_adoption import consume_project_adopted_notice
                     from server.kernel import session_state
@@ -177,7 +177,7 @@ def build_response_with_context(data: Dict[str, Any], include_session: bool = Tr
             if __package__:
                 try:
                     from .update_check import get_update_notice
-                except ImportError as _update_first:
+                except (ImportError, ValueError) as _update_first:
                     try:
                         from update_check import get_update_notice
                     except ImportError as _update_second:
@@ -201,7 +201,7 @@ def build_response_with_context(data: Dict[str, Any], include_session: bool = Tr
             if __package__:
                 try:
                     from .workspace_check import get_workspace_notice
-                except ImportError as _workspace_first:
+                except (ImportError, ValueError) as _workspace_first:
                     try:
                         from workspace_check import get_workspace_notice
                     except ImportError as _workspace_second:
@@ -221,7 +221,7 @@ def build_response_with_context(data: Dict[str, Any], include_session: bool = Tr
     if __package__:
         try:
             from .server.kernel import session_state
-        except ImportError as _kernel_first:
+        except (ImportError, ValueError) as _kernel_first:
             try:
                 from server.kernel import session_state
             except ImportError as _kernel_second:

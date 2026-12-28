@@ -46,6 +46,13 @@ def test_eligible_entries_import_catches_valueerror_on_package_tier():
     assert "from server.filing.eligibility import eligible_entries" in block
 
 
+def test_eligible_entries_outer_handler_catches_valueerror_in_source():
+    text = Path(wrb_mod.__file__).read_text(encoding="utf-8")
+    marker = "def eligible_entries"
+    block = text[text.index(marker) : text.index(marker) + 1200]
+    assert "except (ImportError, ValueError) as exc:" in block
+
+
 def test_eligible_entries_valueerror_falls_through_to_script_tier():
     def _package():
         raise ValueError("relative import with no known parent package")

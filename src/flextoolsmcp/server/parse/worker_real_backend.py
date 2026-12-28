@@ -1262,7 +1262,7 @@ class _RealBackend(_ParseBackend):
                     from server.filing.eligibility import eligible_entries
                 except ImportError as _dual_second_exc:
                     raise _dual_second_exc from _dual_first_exc
-        except ImportError as exc:
+        except (ImportError, ValueError) as exc:
             _log(f"eligibility import failed: {exc}")
             return {"known": False, "entries": []}
         try:

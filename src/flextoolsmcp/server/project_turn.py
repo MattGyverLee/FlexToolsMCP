@@ -286,7 +286,7 @@ def busy_response(exc: "ProjectBusy", *, op_id: Optional[str] = None,
     """
     try:
         from ..response_utils import error_response
-    except ImportError as _bare_pkg_exc:
+    except (ImportError, ValueError) as _bare_pkg_exc:
         try:
             from response_utils import error_response
         except ImportError as _bare_exc:

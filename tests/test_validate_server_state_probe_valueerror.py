@@ -2,8 +2,6 @@
 # -*- coding: utf-8 -*-
 """P2: validate_server_state must not crash when a critical probe raises ValueError (#907)."""
 
-import pytest
-
 from flextoolsmcp.server import validators as validators_mod
 
 

@@ -388,7 +388,7 @@ def _probe_casting_helpers_import() -> None:
     """Import casting_helpers in package or script mode (deferred-issues section 3)."""
     try:
         from ..casting_helpers import safe_get_property  # noqa: F401
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             import casting_helpers  # noqa: F401
         except ImportError as second_exc:
@@ -399,7 +399,7 @@ def _probe_subprocess_helpers_import() -> None:
     """Import subprocess_helpers in package or script mode (deferred-issues section 3)."""
     try:
         from .subprocess_helpers import child_process_env  # noqa: F401
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.subprocess_helpers import child_process_env  # noqa: F401
         except ImportError as second_exc:
@@ -444,7 +444,7 @@ def validate_server_state() -> dict:
     # Check that kernel state is initialized
     try:
         from .kernel import get_api_index, get_operations_logger, get_pattern_tracker
-    except ImportError as _dual_first_exc:
+    except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.kernel import get_api_index, get_operations_logger, get_pattern_tracker
         except ImportError as _dual_second_exc:
@@ -8375,7 +8375,7 @@ def build_writeability_payload(
 
     try:
         from . import exclusive_access as _exclusive_access
-    except ImportError as _exclusive_first_exc:
+    except (ImportError, ValueError) as _exclusive_first_exc:
         try:
             import exclusive_access as _exclusive_access  # type: ignore
         except ImportError as _exclusive_second_exc:

@@ -110,7 +110,7 @@ except (ImportError, ValueError) as _transports_first:
 
 try:
     from ..constants import API_MODES, API_MODES_DEFAULT, EXECUTION_API_MODE, normalize_api_mode
-except ImportError as first_exc:
+except (ImportError, ValueError) as first_exc:
     try:
         from server.constants import API_MODES, API_MODES_DEFAULT, EXECUTION_API_MODE, normalize_api_mode
 
@@ -652,7 +652,7 @@ async def handle_start(args: dict) -> list[TextContent]:
     # which is the index file label and misreports under fallback_latest.
     try:
         from .diagnostic_health import build_session_api_versions
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from server.handlers.diagnostic_health import build_session_api_versions
         except ImportError as second_exc:
@@ -816,7 +816,7 @@ async def handle_manage_config(args: dict) -> list[TextContent]:
     """
     try:
         from ...config import config_get, config_set, config_delete, config_list
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from config import config_get, config_set, config_delete, config_list
         except ImportError as second_exc:

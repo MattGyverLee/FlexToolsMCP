@@ -21,7 +21,7 @@ from typing import Dict, List, Tuple, TypeVar
 if __package__:
     try:
         from .file_utils import get_index_dir
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from file_utils import get_index_dir
         except ImportError as second_exc:

@@ -18,7 +18,7 @@ if __package__:
     try:
         from .file_utils import get_index_dir, load_json, save_json
         from .server.versioning import find_latest_versioned_api_file
-    except ImportError as first_exc:
+    except (ImportError, ValueError) as first_exc:
         try:
             from file_utils import get_index_dir, load_json, save_json
             from server.versioning import find_latest_versioned_api_file

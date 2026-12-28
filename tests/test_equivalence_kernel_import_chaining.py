@@ -20,7 +20,7 @@ def test_kernel_dual_import_block_chains_in_source():
     marker = "from ..kernel import get_api_index, session_state"
     start = text.index(marker)
     block = text[start : start + 1200]
-    assert "except ImportError as _kernel_first_exc:" in block
+    assert "except (ImportError, ValueError) as _kernel_first_exc:" in block
     assert "raise _kernel_second_exc from _kernel_first_exc" in block
     assert "except ImportError:\n    from server.kernel" not in block
 

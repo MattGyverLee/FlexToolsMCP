@@ -4,8 +4,6 @@
 
 import builtins
 
-import pytest
-
 from flextoolsmcp import refresh as refresh_mod
 
 

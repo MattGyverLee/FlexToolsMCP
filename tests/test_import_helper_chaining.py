@@ -38,3 +38,40 @@ def test_import_with_fallback_uses_fallback_after_import_error():
         lambda: (_ for _ in ()).throw(ImportError("primary")),
         lambda: "fallback",
     ) == "fallback"
+
+
+def test_import_with_fallback_chains_valueerror_when_fallback_fails():
+    with pytest.raises(ValueError) as excinfo:
+        ih._import_with_fallback(
+            lambda: (_ for _ in ()).throw(ValueError("package tier failed")),
+            lambda: (_ for _ in ()).throw(ValueError("script tier failed")),
+            primary_exceptions=(ImportError, ValueError),
+        )
+    assert "script tier failed" in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, ValueError)
+    assert "package tier failed" in str(excinfo.value.__cause__)
+
+
+def test_import_with_fallback_chains_valueerror_after_importerror_on_primary():
+    with pytest.raises(ValueError) as excinfo:
+        ih._import_with_fallback(
+            lambda: (_ for _ in ()).throw(ImportError("package tier failed")),
+            lambda: (_ for _ in ()).throw(ValueError("script tier value error")),
+            primary_exceptions=(ImportError, ValueError),
+        )
+    assert "script tier value error" in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, ImportError)
+    assert "package tier failed" in str(excinfo.value.__cause__)
+
+
+def test_inner_pair_chains_server_valueerror_after_script_importerror():
+    """Nested three-tier ladders call this primitive for script -> server."""
+    with pytest.raises(ValueError) as excinfo:
+        ih._import_with_fallback(
+            lambda: (_ for _ in ()).throw(ImportError("script import failed")),
+            lambda: (_ for _ in ()).throw(ValueError("server value error")),
+            primary_exceptions=ih._PACKAGE_IMPORT_EXCEPTIONS,
+        )
+    assert "server value error" in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, ImportError)
+    assert "script import failed" in str(excinfo.value.__cause__)

@@ -391,7 +391,7 @@ def _probe_casting_helpers_import() -> None:
     except (ImportError, ValueError) as first_exc:
         try:
             import casting_helpers  # noqa: F401
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
 
@@ -402,7 +402,7 @@ def _probe_subprocess_helpers_import() -> None:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.subprocess_helpers import child_process_env  # noqa: F401
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
 

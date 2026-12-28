@@ -40,6 +40,17 @@ def test_package_tier_blocks_catch_valueerror():
         assert "raise" in block and "from" in block
 
 
+def test_script_tier_else_blocks_degrade_on_valueerror():
+    text = Path(recipe_cli_mod.__file__).read_text(encoding="utf-8")
+    for anchor in (
+        "else:\n    try:\n        from server import local_recipes",
+        "else:\n    try:\n        from curated_recipes import CURATED_RECIPES",
+    ):
+        start = text.index(anchor)
+        block = text[start : start + len(anchor) + 220]
+        assert "except (ImportError, ValueError)" in block, anchor
+
+
 def test_valueerror_on_package_tier_falls_through():
     result = _dual_import_fallback(
         lambda: (_ for _ in ()).throw(

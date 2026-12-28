@@ -434,7 +434,7 @@ def validate_server_state() -> dict:
     for module_name, description, probe in critical_modules:
         try:
             probe()
-        except ImportError:
+        except (ImportError, ValueError):
             missing_modules.append(module_name)
             issues.append((
                 "error",

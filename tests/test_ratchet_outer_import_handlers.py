@@ -140,7 +140,7 @@ def _outer_sites() -> list[tuple[str, int, list[set[str]]]]:
             if has_ladder or has_helper or script_else:
                 sites.append(
                     (
-                        str(path.relative_to(REPO)),
+                        path.relative_to(REPO).as_posix(),
                         node.lineno,
                         [_handler_names(h) for h in node.handlers],
                     )

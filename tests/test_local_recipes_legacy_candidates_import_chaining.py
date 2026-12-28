@@ -17,7 +17,7 @@ def test_legacy_candidates_skeleton_import_ladder_in_source():
     assert "from . import skeleton_storage" in block
     assert "import skeleton_storage as _skel" in block
     assert "raise second_exc from first_exc" in block
-    assert "except ImportError:" in block
+    assert "except (ImportError, ValueError):" in block
     ladder_end = block.index("raise second_exc from first_exc") + len(
         "raise second_exc from first_exc"
     )

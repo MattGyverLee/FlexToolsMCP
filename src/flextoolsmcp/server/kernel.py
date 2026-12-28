@@ -855,13 +855,15 @@ def initialize_kernel() -> Tuple[bool, Optional[str]]:
         # script-mode runs use the top-level `server` name.
         try:
             from flextoolsmcp.server import APIIndex
-        except ImportError as _api_index_first_exc:
+        except (ImportError, ValueError) as _api_index_first_exc:
             try:
                 from server import APIIndex  # type: ignore[no-redef]
             except ImportError as _api_index_second_exc:
                 raise _api_index_second_exc from _api_index_first_exc
         api_index = APIIndex.load(get_index_dir())
         operations_logger.info("API indexes loaded successfully")
+    except (ImportError, ValueError):
+        raise
     except Exception as e:
         operations_logger.warning(f"Warning: Could not load API indexes: {e}")
         # Non-fatal error - server can still run with limited functionality

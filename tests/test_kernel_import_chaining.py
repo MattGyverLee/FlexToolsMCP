@@ -29,7 +29,18 @@ def test_kernel_get_index_dir_chains_dual_mode_import():
 
 def test_kernel_initialize_kernel_chains_apiindex_import():
     block = _try_block_source("from flextoolsmcp.server import APIIndex")
+    assert "except (ImportError, ValueError) as _api_index_first_exc:" in block
     assert "raise _api_index_second_exc from _api_index_first_exc" in block
+
+
+def test_kernel_initialize_kernel_reraises_import_layout_before_index_load_warning():
+    text = KERNEL_PY.read_text(encoding="utf-8")
+    start = text.index("def initialize_kernel()")
+    block = text[start : start + 2200]
+    assert "except (ImportError, ValueError):" in block
+    warn_idx = block.index("Warning: Could not load API indexes")
+    reraise_idx = block.rindex("except (ImportError, ValueError):", 0, warn_idx)
+    assert reraise_idx < warn_idx
 
 
 def test_kernel_no_package_gate_on_get_index_dir():

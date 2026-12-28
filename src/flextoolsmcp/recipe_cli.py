@@ -50,7 +50,7 @@ if __package__:
 else:
     try:
         from server import local_recipes as _local_recipes  # type: ignore
-    except ImportError:
+    except (ImportError, ValueError):
         _local_recipes = None  # type: ignore
 
 if __package__:
@@ -64,7 +64,7 @@ if __package__:
 else:
     try:
         from curated_recipes import CURATED_RECIPES as _CURATED  # type: ignore
-    except ImportError:
+    except (ImportError, ValueError):
         _CURATED = {}  # type: ignore
 
 __all__ = ["main", "default_out_dir", "is_kebab_case"]

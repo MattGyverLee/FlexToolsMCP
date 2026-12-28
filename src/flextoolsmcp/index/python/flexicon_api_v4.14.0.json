@@ -8052,7 +8052,7 @@
             "FP_ParameterError: If the item or text is invalid, or if the",
             "text is already linked to this item."
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "AddText(item_or_hvo, text)",
           "summary": "Link a text to an anthropology item.",
@@ -9532,7 +9532,7 @@
             "FP_ParameterError: If the item or text is invalid, or if the",
             "text is not linked to this item."
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "RemoveText(item_or_hvo, text)",
           "summary": "Remove a text link from an anthropology item.",
@@ -10805,7 +10805,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "Tuple[bool, Any]",
           "returns": "",
           "signature": "CompareTo(item1, item2, ops1=None, ops2=None)",
           "summary": "Compare two checks and return detailed differences.",
@@ -12895,7 +12895,7 @@
             "See Also:",
             "GetAnalysesWithConfidence, WfiAnalysisOperations"
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "Never returns normally. ",
           "signature": "GetGlossesWithConfidence(level_or_hvo)",
           "summary": "Not supported: wordform glosses have no confidence field in LCM.",
@@ -16732,14 +16732,14 @@
           "raises": [
             "NotImplementedError: Custom fields are not syncable"
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "CompareTo(item1, item2, ops1=None, ops2=None)",
           "summary": "Compare custom fields - NOT IMPLEMENTED.",
           "usage_hint": null
         },
         {
-          "description": "Create a new custom field.\n",
+          "description": "Create a new custom field (issue #1274).\n\nEvery field type the FLEx Custom Fields dialog can create is\nsupported, including the object-valued shapes that need a\ndestination class: list-backed references and multiparagraph\n``StText``. Pair with ``GetFieldShape`` to replicate a field from\nanother project: read the shape there, pass it back here.\n",
           "example": "            >>> # Create a vernacular multi-string field\n            >>> field_id = project.CustomFields.CreateField(\n            ...     \"LexEntry\",\n            ...     \"Dialect Variant\",\n            ...     \"MultiString\",\n            ...     \"vernacular\"\n            ... )\n\n            >>> # Create an integer field\n            >>> freq_field = project.CustomFields.CreateField(\n            ...     \"LexEntry\",\n            ...     \"Frequency\",\n            ...     \"Integer\"\n            ... )\n\n            >>> # Create a reference to a possibility list\n            >>> region_field = project.CustomFields.CreateField(\n            ...     \"LexSense\",\n            ...     \"Region\",\n            ...     \"ReferenceAtom\"\n            ... )\n\n        Warning:\n            - This operation modifies the project schema\n            - Field creation is permanent and cannot be easily undone\n            - Field names must be unique within a class\n            - Use FLEx UI for complex field setup (lists, etc.)\n\n        Transaction Safety:\n            Custom field creation is a SCHEMA mutation and cannot run inside\n            an open UnitOfWork. In Phase 1 transaction mode (the default),\n            OpenProject() opens a non-undoable envelope that remains open\n            until CloseProject(), so CreateField() will refuse with\n            FP_TransactionError.\n\n            Bypassing this guard with raw LCM (IFwMetaDataCacheManaged.\n            AddCustomField) creates the field in memory only; subsequent\n            SetValue calls appear to succeed but the schema does NOT persist,\n            producing corrupted records on next FLEx UI open. See\n            docs/CUSTOM_FIELDS.md for the recommended workflow.\n",
           "is_classmethod": false,
           "is_mutating": true,
@@ -16776,28 +16776,52 @@
           },
           "parameters": [
             {
-              "default": null,
-              "description": "The class name (e.g., \"LexEntry\", \"LexSense\")",
               "name": "owner_class",
-              "type": "str"
+              "type": "str",
+              "default": null,
+              "description": "The class name (e.g., \"LexEntry\", \"LexSense\", \"LexExampleSentence\", \"MoForm\")"
             },
             {
-              "default": null,
-              "description": "The field name/label",
               "name": "name",
-              "type": "str"
+              "type": "str",
+              "default": null,
+              "description": "The field name/label (max 100 characters; LCM truncates longer names silently, so flexicon refuses them)"
             },
             {
-              "default": null,
-              "description": "Field type: - \"String\": Single-line text (one writing system) - \"MultiString\": Multi-line text (multiple writing systems) - \"MultiUnicode\": Unicode text (multiple writing systems) - \"Integer\": Whole number (e.g., frequency counts) - \"GenDate\": Date with flexible precision - \"ReferenceAtom\": Single-select from predefined list (dropdown menu) - \"ReferenceCollection\": Multi-select from predefined list (checkboxes)",
               "name": "field_type",
-              "type": "str"
+              "type": "str",
+              "default": null,
+              "description": "One of \"String\", \"MultiString\", \"MultiUnicode\", \"Integer\", \"GenDate\", \"ReferenceAtom\" (alias \"ReferenceAtomic\"), \"ReferenceCollection\", \"OwningAtomic\" (alias \"Multiparagraph\")"
             },
             {
-              "default": null,
-              "description": "Writing system type for string fields - \"vernacular\", \"analysis\", or \"all\". Default is \"analysis\" for MultiString, None for String.",
               "name": "ws_type",
-              "type": "str, optional"
+              "type": "str, optional",
+              "default": null,
+              "description": "Writing-system family for text fields: \"analysis\", \"vernacular\", or \"all\" (multi-WS types only), or a selector name such as \"kwsAnalVerns\". Defaults to \"analysis\"."
+            },
+            {
+              "name": "destination_class",
+              "type": "int or str, optional",
+              "default": null,
+              "description": "Destination class id or class name for object-valued types. Defaults to CmPossibility for reference types and StText for OwningAtomic; pass the source project's ``destinationClassId``/``destinationClassName`` when replicating (e.g. a CmPossibility subclass)."
+            },
+            {
+              "name": "list_root",
+              "type": "str or Guid or object, optional",
+              "default": null,
+              "description": "Possibility-list root for reference types: a Guid string (as returned by ``GetFieldShape``'s ``listRootId``), a System.Guid, or a list object with a ``Guid`` attribute. Required for ReferenceAtom/ReferenceCollection, refused otherwise."
+            },
+            {
+              "name": "ws_selector",
+              "type": "int, optional",
+              "default": null,
+              "description": "Exact LCM writing-system selector (``GetFieldShape``'s ``wsSelector``) for text fields. Wins over ``ws_type`` when both are given."
+            },
+            {
+              "name": "help_string",
+              "type": "str, optional",
+              "default": "",
+              "description": "Help/description text shown in FLEx."
             }
           ],
           "raises": [
@@ -16810,8 +16834,8 @@
           ],
           "return_type": "int",
           "returns": "int: The field ID of the newly created field ",
-          "signature": "CreateField(owner_class, name, field_type, ws_type=None)",
-          "summary": "Create a new custom field.",
+          "signature": "CreateField(owner_class, name, field_type, ws_type=None, destination_class=None, list_root=None, ws_selector=None, help_string='')",
+          "summary": "Create a new custom field (issue #1274).",
           "usage_hint": "creation"
         },
         {
@@ -16856,7 +16880,7 @@
             "FP_NullParameterError: If field_id is None",
             "FP_ParameterError: If field_id is invalid or is not a custom field"
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "DeleteField(field_id)",
           "summary": "Delete a custom field from the project.",
@@ -16905,7 +16929,7 @@
           "raises": [
             "NotImplementedError: Always raised - custom fields cannot be duplicated."
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "Duplicate(item_or_hvo, insert_after=True, deep=False)",
           "summary": "Duplicate operation is not applicable for custom fields.",
@@ -17061,7 +17085,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Return schema metadata for a custom field (issue #1369 / umbrella #1274).\n\nConsumers that replicate custom-field definitions across projects need\nthe destination class and list root in addition to the display label\nreturned by ``GetAllFields``.\n",
+          "description": "Return the full schema shape of a custom field (issue #1369 /\numbrella #1274).\n\nEverything ``CreateField`` needs to replicate the field in another\nproject, so consumers never need raw metadata-cache access.\n",
           "example": "            >>> flid = project.CustomFields.FindField(\"LexSense\", \"Region\")\n            >>> if flid:\n            ...     shape = project.CustomFields.GetFieldShape(flid)\n            ...     print(shape[\"destinationClassName\"])\n\n        See Also:\n            GetAllFields, GetFieldType, IsListType",
           "is_classmethod": false,
           "is_mutating": false,
@@ -17132,7 +17156,7 @@
           "return_type": "dict",
           "returns": "dict: Keys ``fieldType`` (``CellarPropertyType``), ``writingSystem`` (LCM WS selector from ``GetFieldWs``), ``listRootClassId``, ``destinationClassId``, and ``destinationClassName``. List-root and destination-class ids are ``0`` when not applicable. ",
           "signature": "GetFieldShape(field_id)",
-          "summary": "Return schema metadata for a custom field (issue #1369 / umbrella #1274).",
+          "summary": "Return the full schema shape of a custom field (issue #1369 /\numbrella #1274).",
           "usage_hint": "retrieval"
         },
         {
@@ -17316,7 +17340,7 @@
           "raises": [
             "NotImplementedError: Custom fields are not syncable"
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "GetSyncableProperties(item, include_stored_inactive=False)",
           "summary": "Get syncable properties - NOT IMPLEMENTED for custom fields.",
@@ -17620,7 +17644,7 @@
             "FP_NullParameterError: If field_id or name is None",
             "FP_ParameterError: If field_id is invalid or name is empty"
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetFieldName(field_id, name)",
           "summary": "Set/rename the label of a custom field.",
@@ -18190,7 +18214,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "Tuple[bool, Any]",
           "returns": "",
           "signature": "CompareTo(item1, item2, ops1=None, ops2=None)",
           "summary": "Compare two notebook records and return detailed differences.",
@@ -23594,7 +23618,7 @@
           "raises": [
             "FP_ParameterError: Always."
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "AddMediaFile(example_or_hvo, file_path, label=None)",
           "summary": "Withdrawn: always raises FP_ParameterError.",
@@ -24556,7 +24580,7 @@
           "raises": [
             "FP_ParameterError: Always."
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "MoveMediaFile(media, from_example_or_hvo, to_example_or_hvo)",
           "summary": "Withdrawn: always raises FP_ParameterError.",
@@ -24654,7 +24678,7 @@
           "raises": [
             "FP_ParameterError: Always."
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "RemoveMediaFile(example_or_hvo, media_or_hvo)",
           "summary": "Withdrawn: always raises FP_ParameterError.",
@@ -25201,7 +25225,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "BuildGotoURL(objectOrGuid)",
           "summary": "Builds a URL that can be used with `os.",
@@ -25300,7 +25324,7 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "Set[Any]",
           "returns": "",
           "signature": "GetAllAnalysisWSs()",
           "summary": "Returns a set of language tags for all analysis writing systems used\nin this project.",
@@ -25367,7 +25391,7 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "Set[Any]",
           "returns": "",
           "signature": "GetAllVernacularWSs()",
           "summary": "Returns a set of language tags for all vernacular writing systems used\nin this project.",
@@ -25422,7 +25446,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Returns the field value for String, MultiString, Integer,\nList (both single and multiple) fields, and OwningAtomic ``StText``\nmultiparagraph fields (issue #1371 / umbrella #1275).\nRaises `FP_ParameterError` for other field types.\n\nFor OwningAtomic ``StText`` fields the return value is a ``list`` of\nparagraph plain texts (one string per paragraph). ``languageTagOrHandle``\nis ignored for that shape.\n\n`languageTagOrHandle` only applies to MultiStrings; if `None` the\nbest analysis or venacular string is returned.\n",
+          "description": "Returns the field value for String, MultiString, Integer, GenDate,\nList (both single and multiple) fields, and OwningAtomic ``StText``\nmultiparagraph fields (issue #1371 / umbrella #1275).\nRaises `FP_ParameterError` for other field types.\n\nFor OwningAtomic ``StText`` fields the return value is a ``list`` of\nparagraph plain texts (one string per paragraph). ``languageTagOrHandle``\nis ignored for that shape.\n\n`languageTagOrHandle` only applies to MultiStrings; if `None` the\nbest analysis or venacular string is returned.\n",
           "example": "",
           "is_classmethod": false,
           "is_mutating": false,
@@ -25461,7 +25485,7 @@
           "return_type": "Any",
           "returns": "",
           "signature": "GetCustomFieldValue(senseOrEntryOrHvo, fieldID, languageTagOrHandle=None)",
-          "summary": "Returns the field value for String, MultiString, Integer,\nList (both single and multiple) fields, and OwningAtomic ``StText``\nmultiparagraph fields (issue #1371 / umbrella #1275).",
+          "summary": "Returns the field value for String, MultiString, Integer, GenDate,\nList (both single and multiple) fields, and OwningAtomic ``StText``\nmultiparagraph fields (issue #1371 / umbrella #1275).",
           "usage_hint": "retrieval"
         },
         {
@@ -25816,7 +25840,7 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "List[Any]",
           "returns": "",
           "signature": "GetPartsOfSpeech()",
           "summary": "Returns a list of the parts of speech defined in this project.",
@@ -25843,7 +25867,7 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "List[Any]",
           "returns": "",
           "signature": "GetPublications()",
           "summary": "Returns a list of the names of the publications defined in the\nproject.",
@@ -26564,11 +26588,11 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "bool",
           "returns": "",
           "signature": "LexiconFieldIsAnyStringType(fieldID)",
           "summary": "Returns `True` if the given field is any of the string types.",
-          "usage_hint": null
+          "usage_hint": "validation"
         },
         {
           "description": "Returns `True` if the given field is a multi string type\n(MultiUnicode or MultiString)\n\nDelegates to: CustomFields.IsMultiString()",
@@ -26620,11 +26644,11 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "bool",
           "returns": "",
           "signature": "LexiconFieldIsStringType(fieldID)",
           "summary": "Returns `True` if the given field is a simple string type suitable\nfor use with `LexiconAddTagToField()`, otherwise returns `False`.",
-          "usage_hint": null
+          "usage_hint": "validation"
         },
         {
           "description": "Returns a list of the custom fields defined at allomorph level.\nEach item in the list is a tuple of (flid, label)\n\nDelegates to: CustomFields.GetAllFields(\"MoForm\")",
@@ -28968,6 +28992,76 @@
           "signature": "WSUIName(languageTagOrHandle)",
           "summary": "Returns the UI name of the writing system for the given language tag\nor handle.",
           "usage_hint": null
+        },
+        {
+          "name": "LexiconSetFieldGenDate",
+          "signature": "LexiconSetFieldGenDate(senseOrEntryOrHvo, fieldID, value)",
+          "summary": "Sets the GenDate value for the given entry/sense and field ID.",
+          "description": "Sets the GenDate value for the given entry/sense and field ID.\nProvided for use with custom fields (issue #1274/#1275 matrix).\n\n``value`` is a GenDate, a System.DateTime, or a date string\n(\"YYYY-MM-DD\"); ``None`` or \"\" clears the field to the empty\nGenDate.",
+          "usage_hint": null,
+          "parameters": [
+            {
+              "name": "senseOrEntryOrHvo",
+              "type": "",
+              "default": null
+            },
+            {
+              "name": "fieldID",
+              "type": "",
+              "default": null
+            },
+            {
+              "name": "value",
+              "type": "",
+              "default": null
+            }
+          ],
+          "returns": "",
+          "return_type": "Any",
+          "output_behavior": {
+            "success": {
+              "type": "Any"
+            },
+            "empty": null,
+            "failure": [],
+            "notes": []
+          },
+          "raises": [],
+          "example": "",
+          "is_property": false,
+          "is_classmethod": false,
+          "is_staticmethod": false,
+          "is_mutating": true,
+          "lcm_mapping": {
+            "factories_used": [],
+            "repositories_used": [],
+            "properties_accessed": [],
+            "methods_called": [],
+            "utilities_used": [],
+            "mapping_type": "pure_python",
+            "param_usage": {
+              "senseOrEntryOrHvo": [
+                "arg[0] of __ValidatedHvo()"
+              ],
+              "fieldID": [
+                "arg[1] of __ValidatedHvo()",
+                "arg[0] of GetFieldType()",
+                "arg[1] of SetGenDate()"
+              ],
+              "value": [
+                "arg[0] of gendate_from_input()",
+                "arg[0] of isinstance()"
+              ]
+            },
+            "transformations": [
+              {
+                "type": "null_coalesce",
+                "pattern": "or ''",
+                "description": "Returns empty string instead of None"
+              }
+            ],
+            "calls_ensure_write_enabled": true
+          }
         }
       ],
       "name": "FLExProject",
@@ -46335,7 +46429,7 @@
             "FP_ParameterError: If location doesn't exist, coordinates are invalid,",
             "or the LCM model provides no coordinate storage (issue #453)."
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetCoordinates(location_or_hvo, latitude, longitude)",
           "summary": "Set the geographic coordinates of a location.",
@@ -46450,7 +46544,7 @@
             "FP_ParameterError: If location doesn't exist, elevation is invalid,",
             "or the LCM model provides no elevation storage (issue #453)."
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetElevation(location_or_hvo, elevation)",
           "summary": "Set the elevation of a location in meters above sea level.",
@@ -57989,7 +58083,7 @@
             "FP_ReadOnlyError: If project is not opened with write enabled",
             "FP_NullParameterError: If person_or_hvo or note is None"
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "AddNote(person_or_hvo, note, wsHandle=None)",
           "summary": "Add a note to a person (appends to existing notes).",
@@ -59334,7 +59428,7 @@
             "FP_ReadOnlyError: If project is not opened with write enabled",
             "FP_NullParameterError: If person_or_hvo or email is None"
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetEmail(person_or_hvo, email, wsHandle=None)",
           "summary": "Set the email address of a person.",
@@ -59511,7 +59605,7 @@
             "FP_ReadOnlyError: If project is not opened with write enabled",
             "FP_NullParameterError: If person_or_hvo or phone is None"
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetPhone(person_or_hvo, phone, wsHandle=None)",
           "summary": "Set the phone number of a person.",
@@ -65259,7 +65353,7 @@
             "See Also:",
             "WireRule, SetRightContext"
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetLeftContext(rule_or_hvo, context_item)",
           "summary": "Refuses with NotImplementedError.",
@@ -65373,7 +65467,7 @@
             "See Also:",
             "WireRule, SetLeftContext"
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetRightContext(rule_or_hvo, context_item)",
           "summary": "Refuses with NotImplementedError.",
@@ -66533,7 +66627,7 @@
             "FP_NullParameterError: If list_or_hvo is None.",
             "FP_ParameterError: If trying to delete a system list."
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "DeleteList(list_or_hvo)",
           "summary": "Delete a possibility list.",
@@ -67891,7 +67985,7 @@
           "raises": [
             "NotImplementedError: Project settings are not syncable"
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "CompareTo(item1, item2, ops1=None, ops2=None)",
           "summary": "Compare project settings - NOT IMPLEMENTED.",
@@ -67940,7 +68034,7 @@
           "raises": [
             "NotImplementedError: Always raised - project settings cannot be duplicated."
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "Duplicate(item_or_hvo, insert_after=True, deep=False)",
           "summary": "Duplicate operation is not applicable for project settings.",
@@ -68520,7 +68614,7 @@
           "raises": [
             "NotImplementedError: Project settings are not syncable"
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "GetSyncableProperties(item, include_stored_inactive=False)",
           "summary": "Get syncable properties - NOT IMPLEMENTED for project settings.",
@@ -69071,7 +69165,7 @@
             "FP_NullParameterError: If name is None",
             "FP_ParameterError: If name is empty"
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetProjectName(name)",
           "summary": "Set the project name.",
@@ -71955,7 +72049,7 @@
             "FP_NullParameterError: If index_or_hvo or path is None",
             "FP_ParameterError: If path is invalid or index has no entries"
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "ExportToLIFT(index_or_hvo, path)",
           "summary": "Export a reversal index to LIFT format.",
@@ -76772,7 +76866,7 @@
             "FP_ReadOnlyError: If project is not opened with writeEnabled=True.",
             "FP_NullParameterError: If paragraph_or_hvo is None."
           ],
-          "return_type": "None",
+          "return_type": "Any",
           "returns": "The freshly rebuilt SegmentsOS collection (ILcmOwningSequence). ",
           "signature": "ReparseParagraph(paragraph_or_hvo)",
           "summary": "Re-derive segment offsets and wordform analyses for a paragraph by\nreassigning para.",
@@ -81590,7 +81684,7 @@
             "perform. Use GetTextsWithType() instead, or design a",
             "dedicated spec if segment-level typing is genuinely needed."
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "GetSegmentsWithType(type_or_hvo)",
           "summary": "Get all segments that use a specific translation type.",
@@ -83005,7 +83099,7 @@
       ],
       "methods": [
         {
-          "description": "Apply ``GetSyncableProperties`` output onto a target virtual ordering.\n\nReplaces ``ItemsRS`` from ``MemberGuids``, resolving each GUID in the\ntarget project. Missing GUIDs are skipped with a ``[WARN]`` log entry.\n",
+          "description": "Apply ``GetSyncableProperties`` output onto a target virtual ordering.\n\nReplaces ``ItemsRS`` from ``MemberGuids``, resolving each GUID in the\ntarget project. Missing GUIDs are skipped with a ``[WARN]`` log entry\nand returned, so a transfer consumer can report the loss instead of\ndiscovering it from the log.\n",
           "example": "",
           "is_classmethod": false,
           "is_mutating": true,
@@ -83085,7 +83179,7 @@
             }
           ],
           "raises": [],
-          "return_type": "None",
+          "return_type": "list[str]",
           "returns": "",
           "signature": "ApplySyncableProperties(virtual_ordering, props, ws_map=None, fill_gaps=False)",
           "summary": "Apply ``GetSyncableProperties`` output onto a target virtual ordering.",
@@ -83266,7 +83360,7 @@
             "shape": "enumerable_wrapper",
             "yields_lcm_objects": true
           },
-          "description": "Enumerate every VirtualOrdering in the project.\n",
+          "description": "Enumerate VirtualOrderings in the project, optionally filtered.\n",
           "example": "",
           "is_classmethod": false,
           "is_mutating": false,
@@ -83301,12 +83395,25 @@
               "type": "EnumerableWrapper[IVirtualOrdering]"
             }
           },
-          "parameters": [],
+          "parameters": [
+            {
+              "name": "source",
+              "type": "",
+              "default": null,
+              "description": "When given, only orderings whose ``SourceRA`` is this owner object (``ICmObject``) are returned."
+            },
+            {
+              "name": "field",
+              "type": "str",
+              "default": null,
+              "description": "When given, only orderings for this virtual or real field name (for example ``Subentries``) are returned."
+            }
+          ],
           "raises": [],
           "return_type": "EnumerableWrapper[IVirtualOrdering]",
           "returns": "EnumerableWrapper[IVirtualOrdering]: All virtual orderings. ",
-          "signature": "GetAll()",
-          "summary": "Enumerate every VirtualOrdering in the project.",
+          "signature": "GetAll(source=None, field=None)",
+          "summary": "Enumerate VirtualOrderings in the project, optionally filtered.",
           "usage_hint": "retrieval"
         },
         {
@@ -83516,7 +83623,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Export syncable properties for cross-project transfer (issue #1377).\n",
+          "description": "Export syncable properties for cross-project transfer (issue #1377).\n\nThe bag is self-describing: ``Guid``/``SourceGuid`` identify the\nordering and its owner in the source project, so a consumer can\nreproduce the row from the bag alone (remapping GUIDs consumer-side)\nwithout a separate ``GetDescriptor`` call.\n",
           "example": "",
           "is_classmethod": false,
           "is_mutating": false,
@@ -83627,6 +83734,126 @@
           "signature": "__init__(project)",
           "summary": "Initialize VirtualOrderingOperations.",
           "usage_hint": null
+        },
+        {
+          "name": "CreateOrUpdate",
+          "signature": "CreateOrUpdate(source, field, member_guids=None, guid=None)",
+          "summary": "Reproduce a custom ordering on ``source``/``field`` in one call.",
+          "description": "Reproduce a custom ordering on ``source``/``field`` in one call.\n\nThe transfer primitive issue #1276 asks for: if an ordering already\nexists for the pair its ``ItemsRS`` is replaced, otherwise a new\nrow is created first -- the caller does not have to probe with\n``GetByField`` and branch on ``Create`` raising for a duplicate.\nMember GUIDs are resolved in this project; remap them consumer-side\nbefore calling when reproducing from another project.\n",
+          "usage_hint": "creation",
+          "parameters": [
+            {
+              "name": "source",
+              "type": "",
+              "default": null,
+              "description": "Owner object (``ICmObject``) for ``SourceRA``."
+            },
+            {
+              "name": "field",
+              "type": "str",
+              "default": null,
+              "description": "Virtual or real field name (for example ``VisibleComplexFormBackRefs`` or ``Subentries``)."
+            },
+            {
+              "name": "member_guids",
+              "type": "",
+              "default": null,
+              "description": "Ordered member GUID strings for ``ItemsRS``, or None to create/keep the row without touching its sequence. GUIDs missing from this project are skipped with a ``[WARN]`` log entry (see ``ApplySyncableProperties``)."
+            },
+            {
+              "name": "guid",
+              "type": "",
+              "default": null,
+              "description": "Optional GUID for a newly created ordering when reproducing from another project. Ignored (with a ``[WARN]`` log entry) when an ordering already exists, since an existing row's identity cannot be re-pinned."
+            }
+          ],
+          "returns": "IVirtualOrdering: The created or updated virtual ordering. ",
+          "return_type": "IVirtualOrdering",
+          "output_behavior": {
+            "success": {
+              "type": "IVirtualOrdering",
+              "description": "IVirtualOrdering: The created or updated virtual ordering."
+            },
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_ReadOnlyError: If the project is not write-enabled."
+              },
+              {
+                "exception": "FP",
+                "when": "_NullParameterError: If ``source`` or ``field`` is None."
+              },
+              {
+                "exception": "FP",
+                "when": "_ParameterError: If ``field`` is empty or ``member_guids``"
+              }
+            ],
+            "notes": [
+              "Creates new object - requires write access"
+            ]
+          },
+          "raises": [
+            "FP_ReadOnlyError: If the project is not write-enabled.",
+            "FP_NullParameterError: If ``source`` or ``field`` is None.",
+            "FP_ParameterError: If ``field`` is empty or ``member_guids``",
+            "is not a list."
+          ],
+          "example": "",
+          "is_property": false,
+          "is_classmethod": false,
+          "is_staticmethod": false,
+          "is_mutating": true,
+          "lcm_mapping": {
+            "factories_used": [],
+            "repositories_used": [],
+            "properties_accessed": [],
+            "methods_called": [
+              ".Create()"
+            ],
+            "utilities_used": [],
+            "mapping_type": "direct",
+            "param_usage": {
+              "source": [
+                "arg[0] of _Resolve()"
+              ],
+              "member_guids": [
+                "arg[0] of isinstance()",
+                "arg[0] of list()"
+              ],
+              "field": [
+                "arg[0] of str()"
+              ],
+              "guid": [
+                "guid= of Create()",
+                "arg[3] of warning()",
+                "arg[0] of str()"
+              ]
+            },
+            "transformations": [
+              {
+                "type": "default_value",
+                "param": "member_guids",
+                "default": "None"
+              },
+              {
+                "type": "default_value",
+                "param": "guid",
+                "default": "None"
+              },
+              {
+                "type": "type_conversion",
+                "pattern": "str",
+                "description": "Converts to str"
+              },
+              {
+                "type": "type_conversion",
+                "pattern": "list",
+                "description": "Converts to list"
+              }
+            ],
+            "calls_ensure_write_enabled": true
+          }
         }
       ],
       "name": "VirtualOrderingOperations",
@@ -87003,7 +87230,7 @@
             "LexSense path. The exception class signals an unsupported",
             "operation (capability refusal), not a bad argument."
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetGloss(bundle_or_hvo, text, wsHandle=None)",
           "summary": "Sets the gloss (translation, meaning) for a sense in a specific writing system.",
@@ -87266,7 +87493,7 @@
             "FP_ParameterError: Always, on every call, regardless of",
             "argument values or the project's write-enabled state."
           ],
-          "return_type": "None",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "SetMorphType(bundle_or_hvo, morph_type_or_hvo)",
           "summary": "Sets the morpheme type (stem, root, prefix, suffix, infix, affix).",
@@ -88476,7 +88703,7 @@
           "raises": [
             "NotImplementedError: Writing systems are not syncable"
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "CompareTo(item1, item2, ops1=None, ops2=None)",
           "summary": "Compare writing systems - NOT IMPLEMENTED.",
@@ -88656,7 +88883,7 @@
           "raises": [
             "NotImplementedError: Always raised - writing systems cannot be duplicated."
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "Duplicate(item_or_hvo, insert_after=True, deep=False)",
           "summary": "Duplicate operation is not applicable for writing systems.",
@@ -89285,7 +89512,7 @@
           "raises": [
             "NotImplementedError: Writing systems are not syncable"
           ],
-          "return_type": "Any",
+          "return_type": "NoReturn",
           "returns": "",
           "signature": "GetSyncableProperties(item, include_stored_inactive=False)",
           "summary": "Get syncable properties - NOT IMPLEMENTED for writing systems.",

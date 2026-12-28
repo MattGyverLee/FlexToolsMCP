@@ -177,7 +177,7 @@ def _sandbox_role() -> str:
                 from server.sandbox import client as sandbox_client
             except ImportError as second_exc:
                 raise second_exc from first_exc
-    except ImportError:
+    except (ImportError, ValueError):
         return "sandbox"
     return getattr(sandbox_client, "SANDBOX_ROLE", "sandbox")
 

@@ -17,7 +17,7 @@ def test_ops_log_candidates_kernel_import_ladder_in_source():
     assert "from . import kernel" in block
     assert "import kernel as _k" in block
     assert "raise second_exc from first_exc" in block
-    assert "except ImportError:" in block
+    assert "except (ImportError, ValueError):" in block
     # Runtime failures from get_log_dir stay best-effort; imports must not use broad except.
     ladder_end = block.index("raise second_exc from first_exc") + len(
         "raise second_exc from first_exc"

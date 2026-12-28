@@ -5072,6 +5072,8 @@ def detect_unknown_flexicon_imports(
             except ImportError as _dual_second_exc:
                 raise _dual_second_exc from _dual_first_exc
         return check_imports(code_tree, api_index, _accessor_to_ops_map(api_index))
+    except (ImportError, ValueError):
+        raise
     except Exception:  # noqa: BLE001 -- a checker bug must never block a run
         return {"has_unknown": False, "issues": [], "did_you_mean": [], "suggestion": ""}
 
@@ -5087,6 +5089,8 @@ def detect_unknown_import_error(error_msg: str, api_index: Optional[Any] = None)
             except ImportError as _dual_second_exc:
                 raise _dual_second_exc from _dual_first_exc
         return diagnose_import_error(error_msg, api_index, _accessor_to_ops_map(api_index))
+    except (ImportError, ValueError):
+        raise
     except Exception:  # noqa: BLE001 -- enrichment only
         return {"is_unknown_import": False}
 

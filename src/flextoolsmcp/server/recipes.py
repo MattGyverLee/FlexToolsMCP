@@ -106,6 +106,8 @@ def _default_local_records() -> List[Dict[str, Any]]:
         except Exception:
             return []
         return rows if isinstance(rows, list) else []
+    except (ImportError, ValueError):
+        raise
     except Exception:
         return []
 
@@ -689,6 +691,8 @@ def _iter_known_recipes() -> List[Dict[str, Any]]:
     try:
         _local = _import_local_recipes_module()
         rows.extend(_local.load_local_recipes() or [])
+    except (ImportError, ValueError):
+        raise
     except Exception:
         pass
     return rows
@@ -718,6 +722,8 @@ def _known_recipes_with_origin() -> List[tuple]:
         _local = _import_local_recipes_module()
         for row in _local.load_local_recipes() or []:
             rows.append((str(row.get("id") or "local"), "local", row))
+    except (ImportError, ValueError):
+        raise
     except Exception:
         pass
     return rows

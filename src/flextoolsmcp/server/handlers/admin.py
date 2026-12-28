@@ -1134,6 +1134,8 @@ async def handle_refresh_indexes(args: dict) -> list[TextContent]:
                 except ImportError as second_exc:
                     raise second_exc from first_exc
             clear_file_discovery_cache()
+        except (ImportError, ValueError):
+            raise
         except Exception:
             pass
 

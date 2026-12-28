@@ -289,10 +289,10 @@ def busy_response(exc: "ProjectBusy", *, op_id: Optional[str] = None,
     except (ImportError, ValueError) as _bare_pkg_exc:
         try:
             from response_utils import error_response
-        except ImportError as _bare_exc:
+        except (ImportError, ValueError) as _bare_exc:
             try:
                 from server.response_utils import error_response
-            except ImportError as _server_exc:
+            except (ImportError, ValueError) as _server_exc:
                 raise _server_exc from _bare_exc
 
     detail = {k: v for k, v in exc.detail.items() if k != "error_code"}

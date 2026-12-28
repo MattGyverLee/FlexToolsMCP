@@ -37,10 +37,10 @@ try:
 except (ImportError, ValueError) as first_exc:  # noqa: F841
     try:
         from response_utils import build_response_with_context
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         try:
             from server.response_utils import build_response_with_context
-        except ImportError as third_exc:
+        except (ImportError, ValueError) as third_exc:
             raise third_exc from second_exc
 
 # session_state / get_log_dir / get_api_index come from the shared helper;

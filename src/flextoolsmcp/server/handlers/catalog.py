@@ -349,7 +349,7 @@ def _list_full_row(recipe_id: str, recipe: dict) -> dict:
             row["how_to_run"] = local_recipe_how_to_run(recipe_id, requires_write)
         else:
             row["how_to_run"] = recipe_how_to_run(recipe_id, requires_write)
-    except ImportError:
+    except (ImportError, ValueError):
         raise
     except Exception:
         pass
@@ -442,7 +442,7 @@ async def handle_list_recipes(args) -> list[TextContent]:
                     raise second_exc from first_exc
             ranked = _rank(str(query), recipes=dict(merged))
             ordered_ids = [r["id"] for r in ranked]
-        except ImportError:
+        except (ImportError, ValueError):
             raise
         except Exception:
             ordered_ids = []

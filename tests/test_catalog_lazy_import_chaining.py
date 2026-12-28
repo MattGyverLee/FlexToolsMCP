@@ -25,7 +25,9 @@ def test_catalog_lazy_dual_imports_chain_in_source():
     full_row_start = text.index("def _list_full_row")
     full_row_block = text[full_row_start : full_row_start + 900]
     assert "raise second_exc from first_exc" in full_row_block
-    assert "except ImportError:\n        raise" in text[full_row_start : full_row_start + 1200]
+    assert "except (ImportError, ValueError):\n        raise" in text[
+        full_row_start : full_row_start + 1200
+    ]
 
     rank_start = text.index("from ..recipes import rank_recipes")
     rank_block = text[rank_start - 80 : rank_start + 400]

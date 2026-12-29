@@ -84,7 +84,16 @@ from ..parse.worker_protocol import (
     _force_utf8_stdio,
     _log,
 )
+from ..parse.lcm_storer import storer_type_name
 from ..parse.worker_real_backend import _RealBackend, headless_ui_kwargs
+from ..parse.worker_turn import (
+    ENV_STUB_OPEN_SECONDS,
+    ENV_STUB_TURN,
+    STUB_TURN_MODES,
+    TurnWaitEnded,
+    WorkerTurn,
+    WorkerStopping,
+)
 from . import classify, filer, gate, paths
 
 __all__ = ["FilingBackend", "FilingWorker", "FilingRefusal", "main"]
@@ -406,6 +415,12 @@ class FilingBackend(_RealBackend):
             **filing_ui_kwargs(FLExProject),
         )
         self._project = project
+        self._open_epoch += 1
+        # #514 T030: what decides which turn is kept. Filing never detaches;
+        # `shared` is read off the backend in use, exactly as the read
+        # worker reads it (`turn_facts`). Unknown keeps the turn (safe side).
+        self._detached = False
+        self._backend_kind = storer_type_name(project.project)
 
     def release(self) -> None:
         if self._project is not None:
@@ -538,6 +553,11 @@ class FilingBackend(_RealBackend):
         return self.parse_raw(word)
 
     def _check_gate(self, started: float, result: Any) -> None:
+        # #514 T034: the HermitCrab check is repeated at EVERY gate pass,
+        # not only at setup. A parser switched mid-run (the grammar reload
+        # that brings us here) must refuse before another word is filed
+        # under the HermitCrab agent.
+        self.preflight()
         current = {
             "morpher_null": result is None,
             "load": self.load_error_baseline(started),
@@ -624,7 +644,13 @@ class FilingBackend(_RealBackend):
         On the XML backend this HANDS the write to LCM's background commit
         thread; the bytes reach disk later. Interval saves accept that. The
         run's last save does not -- see `final_commit`.
+
+        A closed project is a no-op: setup may have refused before opening
+        (#514: or waited out its turn), and then nothing was filed and there
+        is nothing to save.
         """
+        if self._project is None:
+            return
         self._project.SaveChanges()
         self._last_save = time.monotonic()
 
@@ -641,6 +667,15 @@ class FilingBackend(_RealBackend):
         still held the project's lock.
         """
         self.commit()
+        self.close_strict()
+
+    def close_strict(self) -> None:
+        """Close the project after the last save. Raises on failure.
+
+        Split from `final_commit` for #514 T030 (design D6.6): the worker
+        saves first, then takes the project's turn for this close (sharing
+        ON), so the save never waits on a turn.
+        """
         project = self._project
         if project is not None:
             _maybe_refresh_from_disk(project)
@@ -653,6 +688,13 @@ class FilingBackend(_RealBackend):
 
 class StubFilingBackend(_StubBackend):
     """Files nothing: every word reports `filed`. The offline stub (--stub)."""
+
+    def turn_facts(self) -> Dict[str, Any]:
+        """Filing never detaches; the stub's turn mode says the sharing."""
+        return {
+            "detached": False,
+            "shared": self._turn_mode not in ("attached_unshared", "detached_unshared"),
+        }
 
     def setup(self, run_id: str, setup: Dict[str, Any]) -> None:
         paths.assert_outside_project(Path(setup["record_root"]))
@@ -676,8 +718,12 @@ class StubFilingBackend(_StubBackend):
     def commit(self) -> None:
         return None
 
+    def close_strict(self) -> None:
+        self.release()
+
     def final_commit(self) -> None:
-        return None
+        self.commit()
+        self.close_strict()
 
 
 # ---------------------------------------------------------------------------
@@ -703,6 +749,47 @@ class FilingWorker(ParseWorker):
         """
         return None
 
+    def _refresh_stale_snapshot(self, run_id: Optional[str]) -> None:
+        """Never: the writable open is held for the whole job (#239, #514).
+
+        The read worker reopens a stale snapshot before a new run; a filing
+        worker given a turn must not -- its agent, context and wordform
+        cache are bound to this open.
+        """
+        return None
+
+    def _ensure_filing_open(self, request_id: Any, run_id: Any) -> None:
+        """Open the project for writing, under its turn (#514 T030).
+
+        `ready` is said before the open (design D6.1): the wait for the turn
+        happens here, on `filing_setup`, where the client's queued-time
+        exclusion covers it -- not inside the 60 s startup handshake or the
+        pool lock. Sharing ON the turn is let go after the open and retaken
+        for the close; OFF it is kept for the whole job (D2).
+        """
+        if self._backend.is_open():
+            return
+        if self._turn is None:
+            self._backend.open()
+        else:
+            answered = self._turn.open_project(
+                self, ((request_id, run_id, False),), words=False)
+            if request_id in answered:
+                raise TurnWaitEnded("answered while waiting for the turn")
+        self._index = None
+        self._load_baseline = None
+        self._pass_opened = True
+        self._sync_project_open_id()
+
+    def _filing_commit(self) -> None:
+        """Save, then close under the turn (design D6.6). Raises on failure."""
+        if self._turn is None:
+            self._backend.final_commit()
+            return
+        # The last save first: it never waits for a turn.
+        self._backend.commit()
+        self._turn.close_after_save(self._backend.close_strict)
+
     def handle_message(self, message: Dict[str, Any]) -> None:
         if message.get("type") in self._FILING_CONTROLS:
             self._deadline = time.monotonic() + self._idle_timeout
@@ -722,18 +809,25 @@ class FilingWorker(ParseWorker):
             run_id = message.get("run_id")
             try:
                 if message.get("type") == "filing_setup":
+                    self._ensure_filing_open(request_id, run_id)
                     self._backend.setup(str(run_id), dict(message.get("setup") or {}))
                     self._emit({"type": "filing_ready", "request_id": request_id})
                 else:
                     ok, error = True, None
                     try:
-                        self._backend.final_commit()
+                        self._filing_commit()
                     except Exception as exc:  # noqa: BLE001 -- reported, not raised
                         ok, error = False, f"{type(exc).__name__}: {exc}"
                     self._emit({"type": "filing_committed", "request_id": request_id,
                                 "ok": ok, "error": error})
+            except (TurnWaitEnded, WorkerStopping) as exc:
+                # Answered while waiting for the turn (project_busy at the
+                # 300 s filing limit, or shutdown): exactly one answer each.
+                if request_id not in getattr(exc, "answered_request_ids", set()):
+                    self._report_exception(exc, request_id, run_id)
             except Exception as exc:  # noqa: BLE001 -- marshalled with its detail
-                self._report_exception(exc, request_id, run_id)
+                if request_id not in getattr(exc, "answered_request_ids", set()):
+                    self._report_exception(exc, request_id, run_id)
         super()._drain_controls()
 
     def _send_baseline_once(self, run_id: str) -> None:
@@ -756,22 +850,29 @@ def main(argv: Optional[List[str]] = None) -> int:
     idle_timeout = (args.idle_timeout if args.idle_timeout is not None
                     else _idle_timeout_from_env(DEFAULT_IDLE_TIMEOUT_SECONDS))
 
+    # #514 T030: `ready` BEFORE the open, like the read worker (design
+    # D6.1). The writable open waits for the project's turn on
+    # `filing_setup`; waiting here would sit inside the pool lock and the
+    # 60 s startup handshake, and a filing wait may run to 300 s (D5).
+    turn = WorkerTurn(args.project, kind="filing", write=True)
     if args.stub:
-        backend: Any = StubFilingBackend(parse_seconds=args.parse_delay)
+        stub_turn_mode = os.environ.get(ENV_STUB_TURN) or "attached_shared"
+        if stub_turn_mode not in STUB_TURN_MODES:
+            parser.error(f"{ENV_STUB_TURN} must be one of {STUB_TURN_MODES}")
+        try:
+            open_seconds = float(os.environ.get(ENV_STUB_OPEN_SECONDS) or 0.0)
+        except ValueError:
+            open_seconds = 0.0
+        backend: Any = StubFilingBackend(
+            parse_seconds=args.parse_delay, start_closed=True,
+            open_seconds=open_seconds, turn_mode=stub_turn_mode)
     else:
         backend = FilingBackend(args.project)
-        try:
-            backend.open()
-        except Exception as exc:  # noqa: BLE001 -- reported before `ready`
-            _log(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}")
-            _emit({"type": "error", "request_id": None, "run_id": None,
-                   "error_code": None, "detail": None,
-                   "message": f"Failed to open project {args.project!r} for filing: "
-                              f"{type(exc).__name__}: {exc}"})
-            return 2
 
-    worker = FilingWorker(args.project, backend=backend, idle_timeout=idle_timeout)
-    _emit({"type": "ready", "protocol": PROTOCOL_VERSION, "project": args.project})
+    worker = FilingWorker(args.project, backend=backend, idle_timeout=idle_timeout,
+                          turn=turn)
+    _emit({"type": "ready", "protocol": PROTOCOL_VERSION, "project": args.project,
+           "pid": os.getpid()})
     reader = threading.Thread(target=_reader_thread, args=(worker,),
                               name="filing-worker-stdin", daemon=True)
     reader.start()

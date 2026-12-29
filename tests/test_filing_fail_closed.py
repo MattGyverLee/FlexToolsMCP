@@ -262,8 +262,10 @@ def _hold_with_our_measurement_worker(filing_env):
 async def test_a_lock_held_by_our_idle_measurement_worker_is_released_then_filing_starts(
         filing_env, monkeypatch):
     role = _hold_with_our_measurement_worker(filing_env)
-    # Preview and confirm see the measurement worker's lock; after its release: free.
+    # Preview, the confirmed recompute, and the short turn's re-probe (#514
+    # T031) all see the measurement worker's lock; after its release: free.
     _probe_sequence(monkeypatch, _access("held_by_other", _MEASUREMENT_PID),
+                    _access("held_by_other", _MEASUREMENT_PID),
                     _access("held_by_other", _MEASUREMENT_PID), _access("free"))
     preview = await call(filing_args())
     assert preview["error_code"] == "confirmation_required"

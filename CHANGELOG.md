@@ -139,6 +139,17 @@ sorted position, not the top). Changes without an issue go under Other.
   runs now get the verdict `effect_unconfirmed`, which asks the caller to read
   the value back before re-running. Zero actions on any other mutating script
   still reports `no_observable_effect` (#143).
+- **Filing waits its turn for the project (#514)**: `run_module`, the grammar
+  scan and the parse workers already queued for a project; the worker that
+  files parse results into FieldWorks now does too. With sharing ON it holds
+  the project's turn for its open and again for its close (after its last
+  save, waiting at most 30 s, then closing anyway); with sharing OFF it keeps
+  the turn for the whole job, so other requests get `project_busy` naming the
+  filing run. A confirmed filing takes a short turn for its access check and
+  backup, then repeats its refuse-to-file gate on a freshly opened project --
+  a running parse may be working from an older copy in either sharing mode.
+  The HermitCrab active-parser check is also repeated at every filing gate
+  pass, not only when the run is set up.
 
 ### Added
 

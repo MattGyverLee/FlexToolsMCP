@@ -26740,7 +26740,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetAlternateForm(entry, languageTagOrHandle=None)",
           "summary": "Returns the Alternate form for the entry in the Default Vernacular WS\nor other WS as specified by languageTagOrHandle.",
@@ -26773,7 +26773,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetCitationForm(entry, languageTagOrHandle=None)",
           "summary": "Returns the citation form for `entry` in the default vernacular WS\nor other WS as specified by `languageTagOrHandle`.",
@@ -26998,7 +26998,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetExampleTranslation(translation, languageTagOrHandle=None)",
           "summary": "Returns the translation of an example in the default analysis WS or\nother WS as specified by `languageTagOrHandle`.",
@@ -27036,7 +27036,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetFieldText(senseOrEntryOrHvo, fieldID, languageTagOrHandle=None)",
           "summary": "Return the text value for the given entry/sense and field ID.",
@@ -27101,7 +27101,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetHeadword(entry)",
           "summary": "Returns the headword (lemma, citation form, lexeme) for an entry.",
@@ -27134,7 +27134,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetLexemeForm(entry, languageTagOrHandle=None)",
           "summary": "Returns the lexeme form for `entry` in the default vernacular WS\nor other WS as specified by `languageTagOrHandle`.",
@@ -27427,7 +27427,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetSenseDefinition(sense, languageTagOrHandle=None)",
           "summary": "Returns the definition for the sense in the default analysis WS or\nother WS as specified by `languageTagOrHandle`.",
@@ -27460,7 +27460,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetSenseGloss(sense, languageTagOrHandle=None)",
           "summary": "Returns the gloss for the sense in the default analysis WS or\nother WS as specified by `languageTagOrHandle`.",
@@ -27516,7 +27516,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "Optional[str]",
           "returns": "",
           "signature": "LexiconGetSensePOS(sense)",
           "summary": "Returns the part of speech abbreviation for the sense.",
@@ -41920,7 +41920,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetAnthroNote(sense_or_hvo, wsHandle=None)",
           "summary": "Get the anthropology note of a sense.",
@@ -41958,7 +41958,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetBibliography(sense_or_hvo, wsHandle=None)",
           "summary": "Get the bibliography of a sense.",
@@ -42190,7 +42190,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetDiscourseNote(sense_or_hvo, wsHandle=None)",
           "summary": "Get the discourse note of a sense.",
@@ -42307,7 +42307,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetEncyclopedicInfo(sense_or_hvo, wsHandle=None)",
           "summary": "Get the encyclopedic info of a sense.",
@@ -42433,7 +42433,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetGeneralNote(sense_or_hvo, wsHandle=None)",
           "summary": "Get the general note of a sense.",
@@ -42528,7 +42528,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetGrammarNote(sense_or_hvo, wsHandle=None)",
           "summary": "Get the grammar note of a sense.",
@@ -42680,7 +42680,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetImportResidue(sense_or_hvo)",
           "summary": "Get the import residue of a sense.",
@@ -42953,7 +42953,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetPhonologyNote(sense_or_hvo, wsHandle=None)",
           "summary": "Get the phonology note of a sense.",
@@ -43079,7 +43079,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetRestrictions(sense_or_hvo, wsHandle=None)",
           "summary": "Get the restrictions of a sense.",
@@ -43202,7 +43202,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetScientificName(sense_or_hvo)",
           "summary": "Get the scientific name of a sense.",
@@ -43284,7 +43284,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetSemanticsNote(sense_or_hvo, wsHandle=None)",
           "summary": "Get the semantics note of a sense.",
@@ -43405,7 +43405,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetSocioLinguisticsNote(sense_or_hvo, wsHandle=None)",
           "summary": "Get the socio-linguistics note of a sense.",
@@ -43438,7 +43438,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "GetSource(sense_or_hvo)",
           "summary": "Get the source of a sense.",

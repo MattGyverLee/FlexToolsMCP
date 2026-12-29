@@ -393,7 +393,13 @@ def find_latest_liblcm(liblcm_dir: Path) -> tuple[Path, str] | tuple[None, None]
         return None, None
 
     if __package__:
-        from .archive_old_versions import max_version_string
+        try:
+            from .archive_old_versions import max_version_string
+        except (ImportError, ValueError) as _navgraph_archive_first:
+            try:
+                from archive_old_versions import max_version_string
+            except (ImportError, ValueError) as _navgraph_archive_second:
+                raise _navgraph_archive_second from _navgraph_archive_first
     else:
         from archive_old_versions import max_version_string
 

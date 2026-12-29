@@ -196,12 +196,17 @@ def _refresh_library(
                 print(f"[INFO] Using installed {library_name} from: {library_path}")
             else:
                 raise ImportError(f"{import_name}.__file__ is None")
-        except ImportError:
+        except (ImportError, ValueError):
             library_path = os.environ.get(env_var_name)
             if library_path:
                 print(f"[INFO] {library_name} not installed; using repo path from .env: {library_path}")
             else:
-                install_cmd = "pip install flexlibs" if "stable" in output_prefix else "pip install pyflexicon"
+                # Hint keyed by import name: output_prefix ("flexlibs_api")
+                # carries no library identity to branch on (#972).
+                install_cmd = {
+                    "flexlibs": "pip install flexlibs",
+                    "flexicon": "pip install pyflexicon",
+                }.get(import_name, f"pip install {import_name}")
                 print(f"[ERROR] {library_name} not installed and {env_var_name} not set in .env")
                 print(f"        Install with: {install_cmd}")
                 print(f"        Or uncomment {env_var_name} in .env")
@@ -363,7 +368,13 @@ def apply_categorization() -> bool:
             return True
 
         if __package__:
-            from .archive_old_versions import max_version_string
+            try:
+                from .archive_old_versions import max_version_string
+            except (ImportError, ValueError) as _categorize_archive_first:
+                try:
+                    from archive_old_versions import max_version_string
+                except (ImportError, ValueError) as _categorize_archive_second:
+                    raise _categorize_archive_second from _categorize_archive_first
         else:
             from archive_old_versions import max_version_string
 
@@ -469,6 +480,12 @@ def apply_categorization() -> bool:
 
         return True
 
+    except (ImportError, ValueError) as e:
+        # Both archive_old_versions tiers failed: an import-layout
+        # failure, reported as such -- categorization is best-effort
+        # post-processing, so it degrades to False like any failure.
+        print(f"[ERROR] Categorization failed (import): {e}")
+        return False
     except Exception as e:
         print(f"[ERROR] Categorization failed: {e}")
         return False

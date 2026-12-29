@@ -370,6 +370,11 @@ def check_output_models():
             return True
         print(f"OUTPUT MODEL ERROR: could not import tool_output_validation: {exc}", file=sys.stderr)
         return False
+    except ValueError as exc:
+        # Relative-import ValueError from a broken layout is a first-party
+        # break, not a missing third-party module: report, don't skip.
+        print(f"OUTPUT MODEL ERROR: could not import tool_output_validation: {exc}", file=sys.stderr)
+        return False
 
     ok, errors = run_output_model_validation()
     if ok:
@@ -471,7 +476,7 @@ def _try_import(cls_name):
         if obj is None:
             return None, f"{cls_name} is None"
         return obj, None
-    except (ImportError, AttributeError) as e:
+    except (ImportError, AttributeError, ValueError) as e:
         return None, str(e)
 
 
@@ -502,7 +507,7 @@ def check_flexicon_contract(operations_classes, exception_classes):
     # Import the non-enumerable operations list from server constants
     try:
         from flextoolsmcp.server.constants import NON_ENUMERABLE_OPERATIONS
-    except (ImportError, AttributeError):
+    except (ImportError, AttributeError, ValueError):
         NON_ENUMERABLE_OPERATIONS = {
             "CheckOperations",
             "CustomFieldOperations",

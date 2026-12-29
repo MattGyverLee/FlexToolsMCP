@@ -431,7 +431,13 @@ def find_latest_casting_index(index_dir: Path) -> Optional[Path]:
     if not versions:
         return None
     if __package__:
-        from .archive_old_versions import max_version_string
+        try:
+            from .archive_old_versions import max_version_string
+        except (ImportError, ValueError) as _casting_archive_first:
+            try:
+                from archive_old_versions import max_version_string
+            except (ImportError, ValueError) as _casting_archive_second:
+                raise _casting_archive_second from _casting_archive_first
     else:
         from archive_old_versions import max_version_string
 

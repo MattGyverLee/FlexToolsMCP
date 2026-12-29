@@ -77922,6 +77922,50 @@
           "usage_hint": "retrieval"
         },
         {
+          "description": "Get Louw-Nida classification codes for a semantic domain.\n",
+          "example": "            >>> domain = project.SemanticDomains.Find(\"33\")\n            >>> codes = project.SemanticDomains.GetLouwNidaCodes(domain)\n            >>> print(codes)\n",
+          "is_classmethod": false,
+          "is_mutating": false,
+          "is_property": false,
+          "is_staticmethod": false,
+          "name": "GetLouwNidaCodes",
+          "output_behavior": {
+            "empty": {
+              "description": "Empty string when field is not set",
+              "value": "\"\""
+            },
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_NullParameterError: If domain_or_hvo is None."
+              }
+            ],
+            "notes": [
+              "Flexicon handles '***' placeholder automatically, returns ''"
+            ],
+            "success": {
+              "description": "str: The Louw-Nida codes, or empty string if not set.",
+              "type": "str"
+            }
+          },
+          "parameters": [
+            {
+              "default": null,
+              "description": "The ICmSemanticDomain object or HVO.",
+              "name": "domain_or_hvo",
+              "type": ""
+            }
+          ],
+          "raises": [
+            "FP_NullParameterError: If domain_or_hvo is None."
+          ],
+          "return_type": "str",
+          "returns": "str: The Louw-Nida codes, or empty string if not set. ",
+          "signature": "GetLouwNidaCodes(domain_or_hvo)",
+          "summary": "Get Louw-Nida classification codes for a semantic domain.",
+          "usage_hint": "retrieval"
+        },
+        {
           "description": "Get the name of a semantic domain.\n",
           "example": "            >>> domain = project.SemanticDomains.Find(\"7.2.1\")\n            >>> name = project.SemanticDomains.GetName(domain)\n            >>> print(name)\n            Walk\n\n            >>> # Get name in a specific writing system\n            >>> name_fr = project.SemanticDomains.GetName(domain,\n            ...                                            project.WSHandle('fr'))\n            >>> print(name_fr)\n            Marcher\n",
           "is_classmethod": false,

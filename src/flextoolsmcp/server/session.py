@@ -660,6 +660,9 @@ class SessionState:
         fresh = SessionState()
         for f in fields(self):
             setattr(self, f.name, getattr(fresh, f.name))
+        from flextoolsmcp.server.handlers.parse.run_log import reset_drill_down
+
+        reset_drill_down()
         logger.info("Session state reset to defaults")
 
     def configure(self, **kwargs) -> None:
@@ -724,6 +727,9 @@ class SessionState:
                 f"clearing discovery state."
             )
             self.clear_discovered_apis()
+            from flextoolsmcp.server.handlers.parse.run_log import reset_drill_down
+
+            reset_drill_down()
         self.session_id = incoming_session_id
 
         # Warn on unrecognised kwargs to surface typos (e.g. write_enbled=True).

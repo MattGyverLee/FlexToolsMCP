@@ -6,7 +6,7 @@ if __package__:
     except (ImportError, ValueError) as _first_exc:
         try:
             from server import run
-        except ImportError as _second_exc:
+        except (ImportError, ValueError) as _second_exc:
             raise _second_exc from _first_exc
 else:
     from server import run

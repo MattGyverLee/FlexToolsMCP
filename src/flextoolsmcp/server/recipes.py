@@ -29,7 +29,7 @@ try:
 except (ImportError, ValueError) as _curated_first:  # pragma: no cover - script-mode fallback
     try:
         from curated_recipes import CURATED_RECIPES
-    except ImportError as _curated_second:
+    except (ImportError, ValueError) as _curated_second:
         raise _curated_second from _curated_first
 
 try:
@@ -37,7 +37,7 @@ try:
 except (ImportError, ValueError) as _recipe_files_first:  # pragma: no cover - script-mode fallback
     try:
         from recipe_files import extract_code_terms as _extract_code_terms
-    except ImportError as _recipe_files_second:
+    except (ImportError, ValueError) as _recipe_files_second:
         raise _recipe_files_second from _recipe_files_first
 
 
@@ -93,7 +93,7 @@ def _import_local_recipes_module():
         try:
             from server import local_recipes as _lr  # type: ignore
             return _lr
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
 

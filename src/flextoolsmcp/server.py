@@ -124,7 +124,7 @@ except (ImportError, ValueError) as _local_imports_first_exc:
             except (ImportError, ValueError) as _script_server_exc:
                 raise _script_server_exc from _script_bare_exc
         import curated_deprecations
-    except ImportError as _local_imports_second_exc:
+    except (ImportError, ValueError) as _local_imports_second_exc:
         raise _local_imports_second_exc from _local_imports_first_exc
 _local_imports_done = _time_module.time()
 
@@ -412,7 +412,7 @@ def _try_refresh_once(library_key: str, api_prefix: str, lib_dir: Path) -> bool:
         except (ImportError, ValueError) as _refresh_enabled_first:
             try:
                 from file_utils import auto_refresh_on_load_enabled
-            except ImportError as _refresh_enabled_second:
+            except (ImportError, ValueError) as _refresh_enabled_second:
                 raise _refresh_enabled_second from _refresh_enabled_first
     else:
         from file_utils import auto_refresh_on_load_enabled
@@ -532,7 +532,7 @@ def _load_library_api_index(
                 except ImportError as _dual_first_exc:
                     try:
                         from server.handlers.api import clear_inherited_members_cache
-                    except ImportError as _dual_second_exc:
+                    except (ImportError, ValueError) as _dual_second_exc:
                         raise _dual_second_exc from _dual_first_exc
                 clear_inherited_members_cache()
             extracted_version = _extract_file_version(api_path)
@@ -797,7 +797,7 @@ def get_index_dir() -> Path:
     except (ImportError, ValueError) as _index_dir_first_exc:
         try:
             from file_utils import get_index_dir as _impl
-        except ImportError as _index_dir_second_exc:
+        except (ImportError, ValueError) as _index_dir_second_exc:
             raise _index_dir_second_exc from _index_dir_first_exc
     return _impl()
 
@@ -1110,7 +1110,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
                 except (ImportError, ValueError) as _normalize_first:
                     try:
                         from server.project_discovery import normalize_project_name
-                    except ImportError as _normalize_second:
+                    except (ImportError, ValueError) as _normalize_second:
                         raise _normalize_second from _normalize_first
                 cold_project_name = normalize_project_name(cold_project_name)
             # Only ever honor write_enabled if the CALLER explicitly passed it
@@ -1281,7 +1281,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
         except (ImportError, ValueError) as _parse_telemetry_first:
             try:
                 from server.handlers.parse_telemetry import log_parse_op
-            except ImportError as _parse_telemetry_second:
+            except (ImportError, ValueError) as _parse_telemetry_second:
                 raise _parse_telemetry_second from _parse_telemetry_first
         log_parse_op(name, arguments, result, _time_module.time() - _call_start_time)
     except Exception:
@@ -1556,14 +1556,14 @@ async def main():
         except (ImportError, ValueError) as _env_cfg_first_exc:
             try:
                 from env_config import emit_obsolete_env_warnings, load_project_env
-            except ImportError as _env_cfg_second_exc:
+            except (ImportError, ValueError) as _env_cfg_second_exc:
                 raise _env_cfg_second_exc from _env_cfg_first_exc
         try:
             from .file_utils import get_project_root
         except (ImportError, ValueError) as _proj_root_first_exc:
             try:
                 from file_utils import get_project_root
-            except ImportError as _proj_root_second_exc:
+            except (ImportError, ValueError) as _proj_root_second_exc:
                 raise _proj_root_second_exc from _proj_root_first_exc
         _env_file = load_project_env(get_project_root())
         if _env_file is not None:
@@ -1586,7 +1586,7 @@ async def main():
     except (ImportError, ValueError) as _kernel_wire_first_exc:
         try:
             from server.kernel import set_api_index, init_operations_logger
-        except ImportError as _kernel_wire_second_exc:
+        except (ImportError, ValueError) as _kernel_wire_second_exc:
             raise _kernel_wire_second_exc from _kernel_wire_first_exc
     set_api_index(api_index)
     init_operations_logger()
@@ -1597,7 +1597,7 @@ async def main():
     except (ImportError, ValueError) as _sweep_first_exc:
         try:
             from server.project_discovery import sweep_stale_locks
-        except ImportError as _sweep_second_exc:
+        except (ImportError, ValueError) as _sweep_second_exc:
             raise _sweep_second_exc from _sweep_first_exc
     sweep_stale_locks()
     # Issue #145: no longer stored on api_index -- flextools_health now calls
@@ -1618,7 +1618,7 @@ async def main():
         except (ImportError, ValueError) as _prune_first_exc:
             try:
                 from server.backup import prune_backup_store
-            except ImportError as _prune_second_exc:
+            except (ImportError, ValueError) as _prune_second_exc:
                 raise _prune_second_exc from _prune_first_exc
         _startup_prune = prune_backup_store()
         for _removed in _startup_prune.get("removed", []):
@@ -1637,7 +1637,7 @@ async def main():
         except (ImportError, ValueError) as _filing_sweep_first_exc:
             try:
                 from server.filing.claims import sweep_orphaned_filing_runs
-            except ImportError as _filing_sweep_second_exc:
+            except (ImportError, ValueError) as _filing_sweep_second_exc:
                 raise _filing_sweep_second_exc from _filing_sweep_first_exc
         for _run_id in sweep_orphaned_filing_runs():
             _log_warning(
@@ -1733,7 +1733,7 @@ async def main():
                 except (ImportError, ValueError) as _aclose_first_exc:
                     try:
                         from server.handlers.parse import aclose_runner
-                    except ImportError as _aclose_second_exc:
+                    except (ImportError, ValueError) as _aclose_second_exc:
                         raise _aclose_second_exc from _aclose_first_exc
                 await aclose_runner()
 

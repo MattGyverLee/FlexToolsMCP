@@ -23,7 +23,7 @@ def _import_get_operations_logger():
                 from server.kernel import get_operations_logger
             else:
                 from flextoolsmcp.server.kernel import get_operations_logger
-        except ImportError as _kernel_second:
+        except (ImportError, ValueError) as _kernel_second:
             raise _kernel_second from _kernel_first
     return get_operations_logger
 

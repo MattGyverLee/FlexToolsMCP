@@ -746,7 +746,7 @@ class SandboxClient:
             except (ImportError, ValueError) as first_exc:
                 try:
                     from server import parser_probe  # type: ignore[no-redef]
-                except ImportError as second_exc:
+                except (ImportError, ValueError) as second_exc:
                     raise second_exc from first_exc
 
             try:
@@ -907,7 +907,7 @@ class SandboxClient:
         except (ImportError, ValueError) as first_exc:
             try:
                 from server import parser_probe  # type: ignore[no-redef]
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
 
         generator = self._launch.generate_hc_config_path
@@ -1002,7 +1002,7 @@ class SandboxClient:
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.parse.record import MetaUnreadable  # type: ignore[no-redef]
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
 
         try:

@@ -37,7 +37,7 @@ except (ImportError, ValueError) as _kernel_first_exc:
             KEY_DEPRECATED, KEY_DEPRECATION,
         )
         import curated_deprecations
-    except ImportError as _kernel_second_exc:
+    except (ImportError, ValueError) as _kernel_second_exc:
         raise _kernel_second_exc from _kernel_first_exc
 
 try:

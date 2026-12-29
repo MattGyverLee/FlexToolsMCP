@@ -34,7 +34,7 @@ if __package__:
     except (ImportError, ValueError) as _recipe_files_first:
         try:
             from recipe_files import find_scrub_lines, render_draft  # type: ignore
-        except ImportError as _recipe_files_second:
+        except (ImportError, ValueError) as _recipe_files_second:
             raise _recipe_files_second from _recipe_files_first
 else:
     from recipe_files import find_scrub_lines, render_draft  # type: ignore
@@ -45,7 +45,7 @@ if __package__:
     except (ImportError, ValueError) as _local_first:
         try:
             from server import local_recipes as _local_recipes  # type: ignore
-        except ImportError as _local_second:
+        except (ImportError, ValueError) as _local_second:
             raise _local_second from _local_first
 else:
     try:
@@ -59,7 +59,7 @@ if __package__:
     except (ImportError, ValueError) as _curated_first:
         try:
             from curated_recipes import CURATED_RECIPES as _CURATED  # type: ignore
-        except ImportError as _curated_second:
+        except (ImportError, ValueError) as _curated_second:
             raise _curated_second from _curated_first
 else:
     try:
@@ -92,7 +92,7 @@ def _load_recipe_library():
         except (ImportError, ValueError) as _recipe_lib_first:
             try:
                 from recipe_files import load_recipe_library  # type: ignore
-            except ImportError as _recipe_lib_second:
+            except (ImportError, ValueError) as _recipe_lib_second:
                 raise _recipe_lib_second from _recipe_lib_first
     else:
         from recipe_files import load_recipe_library  # type: ignore

@@ -27,7 +27,7 @@ def _import_with_fallback(
 ) -> _T:
     """Run ``primary`` import; on ``primary_exceptions``, run ``fallback``.
 
-    If the fallback also raises ImportError, re-raise it chained from the
+    If the fallback also fails with ImportError or ValueError, re-raise chained from the
     first so diagnostics show both the package-mode and script-mode failures
     (mcp2-compat QC P2, specs/mcp2-compat/deferred-issues.md §3).
     ``primary_exceptions`` defaults to ImportError only; callers matching the
@@ -39,7 +39,7 @@ def _import_with_fallback(
     except primary_exceptions as first_exc:
         try:
             return fallback()
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
 

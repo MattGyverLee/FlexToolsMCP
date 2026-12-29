@@ -26,7 +26,7 @@ if __package__:
         try:
             from json_utils import sort_json_arrays
             from curated_deprecations import apply_to_api_index, apply_to_bridge
-        except ImportError as _flexicon_analyzer_second:
+        except (ImportError, ValueError) as _flexicon_analyzer_second:
             raise _flexicon_analyzer_second from _flexicon_analyzer_first
 else:
     from json_utils import sort_json_arrays

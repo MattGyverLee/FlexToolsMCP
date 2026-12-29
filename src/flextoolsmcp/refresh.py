@@ -46,7 +46,7 @@ if __package__:
         try:
             from json_utils import sort_json_arrays
             from file_utils import get_project_root, get_index_dir
-        except ImportError as _refresh_utils_second:
+        except (ImportError, ValueError) as _refresh_utils_second:
             raise _refresh_utils_second from _refresh_utils_first
 else:
     from json_utils import sort_json_arrays
@@ -66,7 +66,7 @@ def load_env():
         except (ImportError, ValueError) as _env_config_first:
             try:
                 from env_config import emit_obsolete_env_warnings, load_project_env
-            except ImportError as _env_config_second:
+            except (ImportError, ValueError) as _env_config_second:
                 raise _env_config_second from _env_config_first
     else:
         from env_config import emit_obsolete_env_warnings, load_project_env
@@ -296,7 +296,7 @@ def liblcm_scannable(dll_path: str | None = None) -> bool:
             except (ImportError, ValueError) as _liblcm_scannable_first:
                 try:
                     from liblcm_extractor import find_dll_directory
-                except ImportError as _liblcm_scannable_second:
+                except (ImportError, ValueError) as _liblcm_scannable_second:
                     raise _liblcm_scannable_second from _liblcm_scannable_first
         else:
             from liblcm_extractor import find_dll_directory

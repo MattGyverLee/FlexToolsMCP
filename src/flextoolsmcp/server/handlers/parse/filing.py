@@ -88,7 +88,7 @@ except (ImportError, ValueError) as _dual_first_exc:
             REQUIRE_WRITE_CONFIRMATION_KEY as _REQUIRE_CONFIRMATION_KEY,
             REQUIRE_WRITE_CONFIRMATION_DEFAULT as _REQUIRE_CONFIRMATION_DEFAULT,
         )
-    except ImportError as _dual_second_exc:
+    except (ImportError, ValueError) as _dual_second_exc:
         raise _dual_second_exc from _dual_first_exc
 
 from ... import write_ladder  # noqa: E402 -- grouped with the CP4 section it serves

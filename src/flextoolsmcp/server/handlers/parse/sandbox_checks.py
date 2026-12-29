@@ -175,7 +175,7 @@ def _sandbox_role() -> str:
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.sandbox import client as sandbox_client
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
     except (ImportError, ValueError):
         return "sandbox"
@@ -396,7 +396,7 @@ def _sandbox_store():
     except (ImportError, ValueError) as first_exc:
         try:
             from server.sandbox import store as sandbox_store
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     return sandbox_store

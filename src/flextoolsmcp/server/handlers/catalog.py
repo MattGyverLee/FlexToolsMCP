@@ -23,7 +23,7 @@ try:
 except (ImportError, ValueError) as first_exc:
     try:
         from server import local_recipes
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 
 try:
@@ -43,7 +43,7 @@ except (ImportError, ValueError) as first_exc:
             KEY_CATEGORIES, KEY_ENTITIES, KEY_COUNTS, KEY_TOTAL_CATEGORIES,
             KEY_API_MODE, KEY_STATUS,
         )
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 
 try:
@@ -51,7 +51,7 @@ try:
 except (ImportError, ValueError) as first_exc:
     try:
         from server.kernel import session_state
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 
 try:
@@ -59,7 +59,7 @@ try:
 except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers.api import active_sources_for_mode, api_index_or_error, ensure_active_sources_loaded
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 
 (
@@ -202,7 +202,7 @@ async def handle_list_projects(args: dict) -> list[TextContent]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.project_discovery import list_projects, get_last_directory
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     # Dispatch may pass a Pydantic model or a dict — handle both.
@@ -258,7 +258,7 @@ async def handle_list_skeletons(
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.kernel import get_operations_logger
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         op_logger = get_operations_logger()
         if op_logger:
@@ -343,7 +343,7 @@ def _list_full_row(recipe_id: str, recipe: dict) -> dict:
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.recipes import local_recipe_how_to_run, recipe_how_to_run
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         if label == "local":
             row["how_to_run"] = local_recipe_how_to_run(recipe_id, requires_write)
@@ -367,7 +367,7 @@ def _list_all_merged() -> dict:
     except (ImportError, ValueError) as first_exc:
         try:
             from curated_recipes import CURATED_RECIPES as _shipped
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     merged = dict(_shipped or {})
     try:
@@ -438,7 +438,7 @@ async def handle_list_recipes(args) -> list[TextContent]:
             except (ImportError, ValueError) as first_exc:
                 try:
                     from server.recipes import rank_recipes as _rank
-                except ImportError as second_exc:
+                except (ImportError, ValueError) as second_exc:
                     raise second_exc from first_exc
             ranked = _rank(str(query), recipes=dict(merged))
             ordered_ids = [r["id"] for r in ranked]

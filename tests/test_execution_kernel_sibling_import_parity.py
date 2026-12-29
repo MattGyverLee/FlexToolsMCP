@@ -19,7 +19,7 @@ def test_kernel_sibling_import_chains_in_source():
     text = path.read_text(encoding="utf-8")
     marker = "from ..kernel import (\n        get_pattern_tracker,"
     start = text.index(marker)
-    block = text[start : start + 420]
+    block = text[start : start + 520]
     assert "should_skip_discovery_gates" in block
     assert "except (ImportError, ValueError) as first_exc:" in block
     assert "raise second_exc from first_exc" in block

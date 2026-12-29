@@ -40,7 +40,7 @@ try:
 except (ImportError, ValueError) as _progress_first:
     try:
         from server.progress import get_progress_reporter, progress_heartbeat
-    except ImportError as _progress_second:
+    except (ImportError, ValueError) as _progress_second:
         raise _progress_second from _progress_first
 
 try:
@@ -48,7 +48,7 @@ try:
 except (ImportError, ValueError) as _templates_first:
     try:
         from file_utils import get_bundled_templates_dir
-    except ImportError as _templates_second:
+    except (ImportError, ValueError) as _templates_second:
         raise _templates_second from _templates_first
 
 try:
@@ -56,7 +56,7 @@ try:
 except (ImportError, ValueError) as _workspace_first:
     try:
         from workspace_check import get_workspace_notice, warning_line as _workspace_warning_line
-    except ImportError as _workspace_second:
+    except (ImportError, ValueError) as _workspace_second:
         raise _workspace_second from _workspace_first
 
 
@@ -72,7 +72,7 @@ def _ops_logger():
     except (ImportError, ValueError) as first_exc:
         try:
             from server.kernel import get_operations_logger
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     return get_operations_logger()
 
@@ -89,7 +89,7 @@ except (ImportError, ValueError) as _discovery_first:
             project_not_found_fields,
             resolve_or_explain,
         )
-    except ImportError as _discovery_second:
+    except (ImportError, ValueError) as _discovery_second:
         raise _discovery_second from _discovery_first
 
 try:
@@ -97,7 +97,7 @@ try:
 except (ImportError, ValueError) as _notices_first:
     try:
         from server.startup_notices import get_index_refresh_failures
-    except ImportError as _notices_second:
+    except (ImportError, ValueError) as _notices_second:
         raise _notices_second from _notices_first
 
 try:
@@ -105,7 +105,7 @@ try:
 except (ImportError, ValueError) as _transports_first:
     try:
         from server.diagnostic import transports as _transports
-    except ImportError as _transports_second:
+    except (ImportError, ValueError) as _transports_second:
         raise _transports_second from _transports_first
 
 try:
@@ -114,7 +114,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server.constants import API_MODES, API_MODES_DEFAULT, EXECUTION_API_MODE, normalize_api_mode
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Import kernel dependencies with fallback support
 json_response, session_state, get_log_dir, get_api_index = safe_import_kernel_deps()
@@ -626,7 +626,7 @@ async def handle_start(args: dict) -> list[TextContent]:
             except (ImportError, ValueError) as first_exc:
                 try:
                     from server.kernel import get_operations_logger
-                except ImportError as second_exc:
+                except (ImportError, ValueError) as second_exc:
                     raise second_exc from first_exc
             _autocorrect_logger = get_operations_logger()
             if _autocorrect_logger:
@@ -655,7 +655,7 @@ async def handle_start(args: dict) -> list[TextContent]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.handlers.diagnostic_health import build_session_api_versions
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     api_versions = build_session_api_versions()
 
@@ -685,7 +685,7 @@ async def handle_start(args: dict) -> list[TextContent]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.kernel import get_operations_logger, is_stateless_client_mode
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     _op_logger = get_operations_logger()
     if _op_logger:
@@ -819,7 +819,7 @@ async def handle_manage_config(args: dict) -> list[TextContent]:
     except (ImportError, ValueError) as first_exc:
         try:
             from config import config_get, config_set, config_delete, config_list
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     action = args.get(KEY_ACTION, "list")
     key = args.get(KEY_KEY, "")
@@ -1040,7 +1040,7 @@ def _load_refresh_module():
     except (ImportError, ValueError) as first_exc:
         try:
             import refresh as refresh_module
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     return refresh_module
 
@@ -1131,7 +1131,7 @@ async def handle_refresh_indexes(args: dict) -> list[TextContent]:
             except (ImportError, ValueError) as first_exc:
                 try:
                     from server.versioning import clear_file_discovery_cache
-                except ImportError as second_exc:
+                except (ImportError, ValueError) as second_exc:
                     raise second_exc from first_exc
             clear_file_discovery_cache()
         except (ImportError, ValueError):

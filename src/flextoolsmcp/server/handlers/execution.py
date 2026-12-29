@@ -40,7 +40,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server.subprocess_helpers import run_script_async
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Issue #369 Phase 3: elapsed-time progress heartbeat for long subprocess
 # waits (no-op unless the request supplied a progressToken).
@@ -50,7 +50,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server.progress import progress_heartbeat
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Project access queue (#499): the per-project turn, the LCM mutex wait and the
 # detach code embedded in read runners.
@@ -60,7 +60,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server import project_queue, project_turn, runner_detach
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Issue #302: teardown AbandonedMutexException recovery. The same source is
 # embedded into the generated runner scripts, so it is stdlib-only.
@@ -103,7 +103,7 @@ except (ImportError, ValueError) as first_exc:
             should_skip_discovery_gates,
         )
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Local recipe store (unified-recipes US2): persist whole successful snippets.
 try:
@@ -112,7 +112,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server import local_recipes
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 try:
     from ..constants import EXECUTION_API_MODE
@@ -120,7 +120,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server.constants import EXECUTION_API_MODE
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Import validators with fallback
 try:
@@ -147,7 +147,7 @@ except (ImportError, ValueError) as first_exc:
             compute_is_mutating_script,
         )
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # The write ladder's shared rungs (parser-check CP4, R-07): the access gate,
 # the backup intent and the backup itself, extracted from handle_run_module
@@ -161,7 +161,7 @@ except (ImportError, ValueError) as first_exc:
         from server import write_ladder
         from server.write_ladder import PEER_BACKUP_CAVEAT as _PEER_BACKUP_CAVEAT
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Writing-system / custom-field changes refused while FieldWorks holds the
 # project (specs/_archive/exclusive-access-gate).
@@ -171,7 +171,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server import exclusive_access
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Issue #55 (Rung 2): automatic pre-write backup.
 try:
@@ -180,7 +180,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server.backup import perform_pre_write_backup
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Import response utilities and HeadlessReport with fallback
 try:
@@ -325,7 +325,7 @@ try:
 except (ImportError, ValueError) as first_exc:
     try:
         from config import config_get, AUTO_FIX_ENABLED_KEY, AUTO_FIX_ENABLED_DEFAULT
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 
 # Issue #55 / #369 Phase 5 (S-P0-1): the write-path safety ladder's
@@ -357,7 +357,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers.op_telemetry import _stash_op_start, _write_jsonl_line, compute_jsonl_statistics, stash_merge
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Diagnostic-report CP2: precision casting-recurrence signature (deferred
 # cycle-2 QC P1). Pure function, no transmission -- see
@@ -369,7 +369,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server.diagnostic.triggers import compute_casting_signature
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Diagnostic-report CP3: success-close advisory attach (spec sections 6.2,
 # 6.5, 10). One-way dependency (execution.py -> handlers.diagnostic_report),
@@ -380,7 +380,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server.handlers.diagnostic_report import build_advisory_for_success_close
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # ============================================================
 # Constants (avoid stringly-typed code)
@@ -417,7 +417,7 @@ def _available_projects_payload() -> Dict[str, Any]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.project_discovery import available_projects_payload
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     return available_projects_payload()
 
@@ -1273,7 +1273,7 @@ def _recipes_module():
     except (ImportError, ValueError) as first_exc:
         try:
             from server import recipes as _r
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     return _r
 
@@ -1458,7 +1458,7 @@ def _own_worker_lock_diagnosis(project_name: str, access) -> Optional[Dict[str, 
         try:
             from server.parse import own_worker as _own_worker
             from server.handlers.parse import peek_runner
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     runner = peek_runner()
     role = _own_worker.own_holder_role(runner, project_name, access)
@@ -1586,7 +1586,7 @@ def _diagnose_project_open_error(
                         build_lock_diagnosis,
                         probe_project_access,
                     )
-                except ImportError as second_exc:
+                except (ImportError, ValueError) as second_exc:
                     raise second_exc from first_exc
             access = probe_project_access(project_name)
             holder = access.holder
@@ -1668,7 +1668,7 @@ def _diagnose_project_open_error(
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.project_discovery import list_projects, get_last_directory
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         try:
             discovered_names, _src = list_projects()
@@ -1739,7 +1739,7 @@ def _diagnose_project_open_error(
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.project_discovery import resolve_or_explain
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         _resolved, payload = resolve_or_explain(project_name)
         if payload is not None:
@@ -2415,7 +2415,7 @@ def _read_active_writing_systems(project_name: str) -> Optional[Dict[str, List[s
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.project_discovery import get_project_fwdata_path
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         fwdata = get_project_fwdata_path(project_name)
         active = None
@@ -2553,7 +2553,7 @@ async def _handle_validate_only(
     except (ImportError, ValueError) as first_exc:
         try:
             from server.project_discovery import find_lock_file
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     try:
         _lock_path = find_lock_file(project_name) if project_name else None
@@ -2579,7 +2579,7 @@ async def _handle_validate_only(
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.project_access import probe_project_access
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         _access = probe_project_access(project_name) if project_name else None
         if _access is not None:
@@ -3063,14 +3063,14 @@ async def _release_own_worker_or_refuse(project_name: str, decision, *, op_id: O
     except (ImportError, ValueError) as first_exc:
         try:
             from server.parse import own_worker as _own_worker
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     try:
         from .parse import peek_runner
     except (ImportError, ValueError) as first_exc:
         try:
             from server.handlers.parse import peek_runner
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     runner = peek_runner()
@@ -3173,7 +3173,7 @@ async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list
     except (ImportError, ValueError) as first_exc:
         try:
             from server.project_discovery import normalize_project_name, project_not_found_fields
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     _raw_project_name = args.get("project_name")
     project_name = normalize_project_name(_raw_project_name) or session_state.get_project()
@@ -3248,7 +3248,7 @@ async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list
     except (ImportError, ValueError) as first_exc:
         try:
             from server.project_discovery import resolve_or_explain
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     resolved, _resolve_err = resolve_or_explain(project_name)
     if _resolve_err:
@@ -3268,7 +3268,7 @@ async def _handle_run_module_impl(args: dict, queue_box: Dict[str, Any]) -> list
         except (ImportError, ValueError) as first_exc:
             try:
                 from project_adoption import adopt_resolved_project
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         project_name = adopt_resolved_project(
             session_state,

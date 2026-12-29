@@ -60,7 +60,7 @@ def agent_facts(flex_project: Any, active_engine: Optional[str]) -> Dict[str, An
     except (ImportError, ValueError) as first_exc:
         try:
             from server.parser_probe import probe_hc_agent  # type: ignore
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     return asdict(probe_hc_agent(flex_project.project, active_engine))

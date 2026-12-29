@@ -45,7 +45,7 @@ except (ImportError, ValueError) as first_exc:
     try:
         from server.kernel import get_operations_logger, get_current_session_log_path
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 try:
     from ...response_utils import error_response, build_response_with_context
@@ -73,7 +73,7 @@ except (ImportError, ValueError) as first_exc:
             REPORT_REPO_KEY, REPORT_REPO_DEFAULT,
             REPORT_EMAIL_KEY, REPORT_EMAIL_DEFAULT,
         )
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 
 try:
@@ -84,7 +84,7 @@ except (ImportError, ValueError) as first_exc:
             _load_jsonl_records, group_records_by_intent, is_run_module_record,
         )
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # One-way dependency: handlers/diagnostic_report.py -> diagnostic/* (never
 # the reverse), matching the existing execution.py -> diagnostic.triggers
@@ -100,7 +100,7 @@ except (ImportError, ValueError) as first_exc:
         from server.diagnostic import triggers, offered_store
 
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # Best-effort v1 heuristic (documented limitation, same spirit as CP1's
 # casting_recurrence_signature fallback): pull a "failing symbol" out of the

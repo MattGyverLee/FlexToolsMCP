@@ -92,7 +92,7 @@ if __package__:
                 ENTITY_CATEGORY_INFRASTRUCTURE,
                 ENTITY_PREFIX_TO_CATEGORY,
             )
-        except ImportError as _liblcm_extractor_second:
+        except (ImportError, ValueError) as _liblcm_extractor_second:
             raise _liblcm_extractor_second from _liblcm_extractor_first
 else:
     from json_utils import sort_json_arrays

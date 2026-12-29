@@ -56,7 +56,7 @@ if __package__:
     except (ImportError, ValueError) as _recipe_files_first:
         try:
             from recipe_files import PARAMS_END, PARAMS_START, find_scrub_lines, parse_params
-        except ImportError as _recipe_files_second:
+        except (ImportError, ValueError) as _recipe_files_second:
             raise _recipe_files_second from _recipe_files_first
 else:
     from recipe_files import PARAMS_END, PARAMS_START, find_scrub_lines, parse_params
@@ -89,7 +89,7 @@ if __package__:
                 detect_raw_lcm_access,
                 unprotected_mutation_labels,
             )
-        except ImportError as _validators_second:
+        except (ImportError, ValueError) as _validators_second:
             raise _validators_second from _validators_first
 else:
     from server.validators import (

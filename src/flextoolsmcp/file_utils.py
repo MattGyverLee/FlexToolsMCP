@@ -19,7 +19,7 @@ if __package__:
     except (ImportError, ValueError) as _json_utils_first:
         try:
             from json_utils import sort_json_arrays
-        except ImportError as _json_utils_second:
+        except (ImportError, ValueError) as _json_utils_second:
             raise _json_utils_second from _json_utils_first
 else:
     from json_utils import sort_json_arrays

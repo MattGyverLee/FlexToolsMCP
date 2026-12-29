@@ -44,7 +44,7 @@ try:
 except (ImportError, ValueError) as _dual_first_exc:
     try:
         from server.handlers.op_telemetry import group_records_by_intent
-    except ImportError as _dual_second_exc:
+    except (ImportError, ValueError) as _dual_second_exc:
         raise _dual_second_exc from _dual_first_exc
 
 # ---------------------------------------------------------------------------

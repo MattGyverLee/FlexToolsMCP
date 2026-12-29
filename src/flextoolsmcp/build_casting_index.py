@@ -29,7 +29,7 @@ if __package__:
             from file_utils import get_index_dir
             from curated_deprecations import apply_to_casting_index
             from archive_old_versions import max_version_string
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 else:
     from json_utils import sort_json_arrays

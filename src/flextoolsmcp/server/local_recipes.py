@@ -100,7 +100,7 @@ def _legacy_candidates() -> List[Path]:
         except (ImportError, ValueError) as first_exc:
             try:
                 import skeleton_storage as _skel  # type: ignore
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         try:
             cands.append(Path(str(_skel.get_skeleton_path())))
@@ -139,7 +139,7 @@ def _ops_log_candidates() -> List[Path]:
         except (ImportError, ValueError) as first_exc:
             try:
                 import kernel as _k  # type: ignore
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         try:
             ld = _k.get_log_dir()
@@ -244,14 +244,14 @@ def _accessor_map() -> Dict[str, str]:
     except (ImportError, ValueError) as first_exc:
         try:
             import validators as _v  # type: ignore
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     try:
         from . import kernel as _k  # type: ignore
     except (ImportError, ValueError) as first_exc:
         try:
             import kernel as _k  # type: ignore
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     api_index = None
     try:
@@ -299,7 +299,7 @@ def _extract_params(code: str) -> List[Dict[str, str]]:
     except (ImportError, ValueError) as first_exc:
         try:
             import recipe_files as _rf  # type: ignore
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     try:
         params = _rf.parse_params(code)
@@ -318,7 +318,7 @@ def _scrub_for_storage(code: str, project: Optional[str] = None) -> str:
         except (ImportError, ValueError) as first_exc:
             try:
                 import recipe_files as _rf  # type: ignore
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
     else:
         import recipe_files as _rf  # type: ignore
@@ -591,7 +591,7 @@ def _code_is_write_shaped(code: str) -> bool:
     except (ImportError, ValueError) as first_exc:
         try:
             import validators as _v  # type: ignore
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     cud: Dict[str, Any] = {}
     try:
@@ -605,7 +605,7 @@ def _code_is_write_shaped(code: str) -> bool:
     except (ImportError, ValueError) as first_exc:
         try:
             import kernel as _k  # type: ignore
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     idx = None
     try:

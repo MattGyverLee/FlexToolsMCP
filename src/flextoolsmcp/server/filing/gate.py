@@ -303,7 +303,7 @@ def find_baseline(
     except (ImportError, ValueError) as first_exc:
         try:
             from server.parse.record import RunRecord, list_run_ids  # type: ignore
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     best: Optional[Baseline] = None

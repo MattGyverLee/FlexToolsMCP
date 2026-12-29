@@ -38,3 +38,39 @@ def test_import_with_fallback_uses_fallback_after_import_error():
         lambda: (_ for _ in ()).throw(ImportError("primary")),
         lambda: "fallback",
     ) == "fallback"
+
+
+def test_import_with_fallback_chains_valueerror_on_fallback_failure():
+    with pytest.raises(ValueError) as excinfo:
+        ih._import_with_fallback(
+            lambda: (_ for _ in ()).throw(ImportError("primary")),
+            lambda: (_ for _ in ()).throw(ValueError("fallback")),
+        )
+    assert "fallback" in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, ImportError)
+    assert "primary" in str(excinfo.value.__cause__)
+
+
+def test_nested_import_with_fallback_preserves_inner_chain():
+    def _package():
+        raise ValueError("package tier failed")
+
+    def _script():
+        raise ImportError("script tier failed")
+
+    def _server():
+        raise ValueError("server tier failed")
+
+    with pytest.raises(ValueError) as excinfo:
+        ih._import_with_fallback(
+            _package,
+            lambda: ih._import_with_fallback(
+                _script,
+                _server,
+                primary_exceptions=ih._PACKAGE_IMPORT_EXCEPTIONS,
+            ),
+            primary_exceptions=ih._PACKAGE_IMPORT_EXCEPTIONS,
+        )
+    assert "server tier failed" in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, ImportError)
+    assert "script tier failed" in str(excinfo.value.__cause__)

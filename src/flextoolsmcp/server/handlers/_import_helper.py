@@ -40,6 +40,10 @@ def _import_with_fallback(
         try:
             return fallback()
         except (ImportError, ValueError) as second_exc:
+            # Nested fallbacks (three-tier safe_import_*) already chained
+            # middle→final failures; do not replace that with package→final.
+            if second_exc.__cause__ is not None:
+                raise second_exc
             raise second_exc from first_exc
 
 

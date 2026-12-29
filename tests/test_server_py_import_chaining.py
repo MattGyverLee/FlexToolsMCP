@@ -59,6 +59,7 @@ def test_server_py_main_chains_aclose_runner_import():
 
 def test_server_py_chains_clear_inherited_members_cache_import():
     block = _dual_import_block_source("clear_inherited_members_cache")
+    assert "except (ImportError, ValueError) as _dual_first_exc" in block
     assert "raise _dual_second_exc from _dual_first_exc" in block
 
 

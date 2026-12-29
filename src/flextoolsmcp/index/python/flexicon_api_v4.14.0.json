@@ -25361,7 +25361,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "List[Any]",
           "returns": "",
           "signature": "GetAllSemanticDomains(recursive=True)",
           "summary": "Returns a list of all semantic domains defined in this project.",
@@ -25735,7 +25735,7 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "EnumerableWrapper[Any]",
           "returns": "",
           "signature": "GetLexicalRelationTypes()",
           "summary": "Returns an iterator over `LexRefType` objects, which define a\ntype of lexical relation, such as Part-Whole.",
@@ -25994,7 +25994,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "None",
           "returns": "",
           "signature": "ImportLocalizedLists(language_code, progress=None)",
           "summary": "Deprecated.",
@@ -26022,7 +26022,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "ImportLocalizedListsResult",
           "returns": "",
           "signature": "ImportLocalizedListsForEnabledWS(progress=None)",
           "summary": "Deprecated.",
@@ -26415,7 +26415,7 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "EnumerableWrapper[Any]",
           "returns": "",
           "signature": "LexiconAllEntries()",
           "summary": "Returns an iterator over all entries in the lexicon.",
@@ -26560,7 +26560,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "int",
           "returns": "",
           "signature": "LexiconEntryAnalysesCount(entry)",
           "summary": "Returns a count of the occurrences of the entry in the text corpus.",
@@ -26616,11 +26616,11 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "bool",
           "returns": "",
           "signature": "LexiconFieldIsMultiType(fieldID)",
           "summary": "Returns `True` if the given field is a multi string type\n(MultiUnicode or MultiString)",
-          "usage_hint": null
+          "usage_hint": "validation"
         },
         {
           "description": "Returns `True` if the given field is a simple string type suitable\nfor use with `LexiconAddTagToField()`, otherwise returns `False`.\n\nDelegates to: CustomFields.GetFieldType()",
@@ -26666,7 +26666,7 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "List[Tuple[int, str]]",
           "returns": "",
           "signature": "LexiconGetAllomorphCustomFields()",
           "summary": "Returns a list of the custom fields defined at allomorph level.",
@@ -26888,7 +26888,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "Optional[int]",
           "returns": "",
           "signature": "LexiconGetEntryCustomFieldNamed(fieldName)",
           "summary": "Return the entry-level field ID given its name.",
@@ -26910,11 +26910,11 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "List[Tuple[int, str]]",
           "returns": "",
           "signature": "LexiconGetEntryCustomFields()",
           "summary": "Returns a list of the custom fields defined at entry level.",
-          "usage_hint": null
+          "usage_hint": "enumeration"
         },
         {
           "description": "Returns the example text in the default vernacular WS or\nother WS as specified by `languageTagOrHandle`.\n",
@@ -26943,7 +26943,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetExample(example, languageTagOrHandle=None)",
           "summary": "Returns the example text in the default vernacular WS or\nother WS as specified by `languageTagOrHandle`.",
@@ -26965,11 +26965,11 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "List[Tuple[int, str]]",
           "returns": "",
           "signature": "LexiconGetExampleCustomFields()",
           "summary": "Returns a list of the custom fields defined at example level.",
-          "usage_hint": null
+          "usage_hint": "enumeration"
         },
         {
           "description": "Returns the translation of an example in the default analysis WS or\nother WS as specified by `languageTagOrHandle`.\n\nNOTE: Analysis language translations of example sentences are\nstored as a collection (list). E.g.::\n\nfor translation in example.TranslationsOC:\nprint (project.LexiconGetExampleTranslation(translation))\n",
@@ -27199,7 +27199,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetPronunciation(pronunciation, languageTagOrHandle=None)",
           "summary": "Returns the form for `pronunciation` in the default vernacular WS\nor other WS as specified by `languageTagOrHandle`.",
@@ -27372,7 +27372,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "Optional[int]",
           "returns": "",
           "signature": "LexiconGetSenseCustomFieldNamed(fieldName)",
           "summary": "Return the sense-level field ID given its name.",
@@ -27394,11 +27394,11 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "List[Tuple[int, str]]",
           "returns": "",
           "signature": "LexiconGetSenseCustomFields()",
           "summary": "Returns a list of the custom fields defined at sense level.",
-          "usage_hint": null
+          "usage_hint": "enumeration"
         },
         {
           "description": "Returns the definition for the sense in the default analysis WS or\nother WS as specified by `languageTagOrHandle`.\n",
@@ -27488,7 +27488,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "str",
           "returns": "",
           "signature": "LexiconGetSenseNumber(sense)",
           "summary": "Returns the sense number for the sense.",
@@ -27544,11 +27544,11 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "List[Any]",
           "returns": "",
           "signature": "LexiconGetSenseSemanticDomains(sense)",
           "summary": "Returns a list of semantic domain objects belonging to the sense.",
-          "usage_hint": null
+          "usage_hint": "enumeration"
         },
         {
           "description": "Get the variant type of a variant entry reference.\n",
@@ -27598,7 +27598,7 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "int",
           "returns": "",
           "signature": "LexiconNumberOfEntries()",
           "summary": "Returns the count of lexicon entries",
@@ -27658,7 +27658,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "int",
           "returns": "",
           "signature": "LexiconSenseAnalysesCount(sense)",
           "summary": "Returns a count of the occurrences of the sense in the text corpus.",
@@ -27743,7 +27743,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "None",
           "returns": "",
           "signature": "LexiconSetExample(example, newString, languageTagOrHandle=None)",
           "summary": "Set the default vernacular string for `example`:\n- `newString` is the new string value.",
@@ -27954,7 +27954,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "None",
           "returns": "",
           "signature": "LexiconSetLexemeForm(entry, form, languageTagOrHandle=None)",
           "summary": "Set the lexeme form for `entry`:\n- `form` is the new lexeme form string.",
@@ -28065,7 +28065,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "None",
           "returns": "",
           "signature": "LexiconSetMorphType(entry, morph_type_or_name)",
           "summary": "Set the morph type of a lexical entry.",

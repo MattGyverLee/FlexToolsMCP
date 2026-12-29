@@ -61,7 +61,7 @@ except (ImportError, ValueError) as _config_first_exc:
             BACKUP_BEFORE_WRITE_DEFAULT,
             config_get as _default_config_get,
         )
-    except ImportError as _config_second_exc:
+    except (ImportError, ValueError) as _config_second_exc:
         raise _config_second_exc from _config_first_exc
 
 __all__ = [

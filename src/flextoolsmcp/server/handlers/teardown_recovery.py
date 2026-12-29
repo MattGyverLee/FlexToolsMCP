@@ -224,7 +224,7 @@ def ws_repo_mutex_names():
             try:
                 clr.AddReference("SIL.WritingSystems")
                 from SIL.WritingSystems import GlobalWritingSystemRepository as _G
-            except ImportError as _ws_second:
+            except (ImportError, ValueError) as _ws_second:
                 raise _ws_second from _ws_first
         vpath = _G.CurrentVersionPath(_G.DefaultBasePath)
         if vpath:

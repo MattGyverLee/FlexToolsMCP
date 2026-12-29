@@ -112,7 +112,7 @@ def _child_env() -> dict:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.subprocess_helpers import child_process_env
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     return child_process_env()
 

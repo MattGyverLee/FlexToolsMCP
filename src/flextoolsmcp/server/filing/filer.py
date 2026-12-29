@@ -95,7 +95,7 @@ def _import_parser_probe_core():
                 WRITE_REQUIRED_MEMBERS,
                 probe_parser_core,
             )
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     return WRITE_REQUIRED_MEMBERS, probe_parser_core
 

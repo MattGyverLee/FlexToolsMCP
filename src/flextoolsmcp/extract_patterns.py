@@ -27,7 +27,7 @@ if __package__:
             from server.versioning import find_latest_versioned_api_file
             from file_utils import get_project_root, get_index_dir, load_json, save_json
             from curated_recipes import CURATED_RECIPES
-        except ImportError as _extract_patterns_second:
+        except (ImportError, ValueError) as _extract_patterns_second:
             raise _extract_patterns_second from _extract_patterns_first
 else:
     from server.versioning import find_latest_versioned_api_file
@@ -216,7 +216,7 @@ def _recipes_with_params() -> Dict[str, Any]:
         except (ImportError, ValueError) as _parse_params_first:
             try:
                 from recipe_files import parse_params  # type: ignore
-            except ImportError as _parse_params_second:
+            except (ImportError, ValueError) as _parse_params_second:
                 raise _parse_params_second from _parse_params_first
     else:
         from recipe_files import parse_params  # type: ignore
@@ -327,7 +327,7 @@ def mine_operations_log(log_dir: Path) -> Dict[str, Any]:
         except (ImportError, ValueError) as _op_telemetry_first:
             try:
                 from server.handlers.op_telemetry import _load_jsonl_records
-            except ImportError as _op_telemetry_second:
+            except (ImportError, ValueError) as _op_telemetry_second:
                 raise _op_telemetry_second from _op_telemetry_first
     else:
         from server.handlers.op_telemetry import _load_jsonl_records
@@ -435,7 +435,7 @@ def main():
             except (ImportError, ValueError) as _log_dir_first:
                 try:
                     from server.kernel import get_log_dir
-                except ImportError as _log_dir_second:
+                except (ImportError, ValueError) as _log_dir_second:
                     raise _log_dir_second from _log_dir_first
         else:
             from server.kernel import get_log_dir

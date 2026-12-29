@@ -35,7 +35,7 @@ if __package__:
     except (ImportError, ValueError) as _curated_dep_first:
         try:
             from curated_deprecations import CURATED_DEPRECATIONS
-        except ImportError as _curated_dep_second:
+        except (ImportError, ValueError) as _curated_dep_second:
             raise _curated_dep_second from _curated_dep_first
 else:
     from curated_deprecations import CURATED_DEPRECATIONS
@@ -653,7 +653,7 @@ if __package__:
     except (ImportError, ValueError) as _recipe_files_first:
         try:
             from recipe_files import load_recipe_library, merge_recipes
-        except ImportError as _recipe_files_second:
+        except (ImportError, ValueError) as _recipe_files_second:
             raise _recipe_files_second from _recipe_files_first
 else:
     from recipe_files import load_recipe_library, merge_recipes

@@ -16,16 +16,14 @@ fails to import even though a working tier exists. This replaces the
 per-module inner-tier slice PRs (#939/#941/#943/#945 and peers).
 
 Rows are enumerated from source by AST: every handler of an inner-tier
-import ``try`` (nested in the handler of an outer import ``try``) that
-either falls through to a further tier or closes a ladder of three or
-more tiers. Each such handler must catch ``ValueError`` alongside
-``ImportError``; the final tier re-raises chained, so catching
-``ValueError`` there only preserves diagnostics, never masks.
-
-Residual, deliberately out of scope: the final tier of a two-tier ladder
-has no further fallback, so a ``ValueError`` there already propagates --
-only the ``raise ... from ...`` chaining is lost. Extending the rule to
-those sites is a separate class decision, not silently assumed here.
+import ``try`` (nested in the handler of an outer import ``try``).
+Each such handler must catch ``ValueError`` alongside ``ImportError``.
+Where a further tier exists, that keeps the fallback reachable; where
+the handler closes the ladder -- including the final tier of a two-tier
+ladder, extended to the whole class in #946's resolution -- it re-raises
+chained, so catching ``ValueError`` only preserves the
+``raise ... from ...`` diagnostics, never masks. This replaces the
+per-module chaining slice PRs (#950/#952/#954/#956/#958 and peers).
 """
 
 import ast
@@ -72,6 +70,17 @@ def _ladder_depth(node: ast.Try, parents: dict) -> int:
     return depth
 
 
+def _nested_in_handler(node: ast.Try, parents: dict) -> bool:
+    parent = parents.get(node)
+    while parent is not None:
+        if isinstance(parent, ast.ExceptHandler):
+            return True
+        if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return False
+        parent = parents.get(parent)
+    return False
+
+
 def _inner_tier_sites() -> list[tuple[str, int, set[str]]]:
     """(relative path, handler line, caught names) per fenced inner tier."""
     sites = []
@@ -82,24 +91,31 @@ def _inner_tier_sites() -> list[tuple[str, int, set[str]]]:
             for child in ast.iter_child_nodes(node):
                 parents[child] = node
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Try) or not _has_import(node.body):
+            if not isinstance(node, ast.Try):
                 continue
             depth = _ladder_depth(node, parents)
-            if depth == 0:
-                continue
             for handler in node.handlers:
-                falls_through = any(
-                    isinstance(s, ast.Try) and _has_import(s.body)
+                # Helper-call ladders (_dual_import_fallback,
+                # _import_with_fallback) have no import statement in the
+                # try body; their final tier is the chained re-raise
+                # nested in the outer handler.
+                chained_final = any(
+                    isinstance(s, ast.Raise) and s.cause is not None
                     for s in handler.body
                 )
-                if falls_through or depth >= 2:
-                    sites.append(
-                        (
-                            path.relative_to(REPO).as_posix(),
-                            handler.lineno,
-                            _handler_names(handler),
-                        )
+                if depth == 0 and not (
+                    chained_final and _nested_in_handler(node, parents)
+                ):
+                    continue
+                if depth == 0 and not _has_import(node.body) and not chained_final:
+                    continue
+                sites.append(
+                    (
+                        path.relative_to(REPO).as_posix(),
+                        handler.lineno,
+                        _handler_names(handler),
                     )
+                )
     return sites
 
 
@@ -122,7 +138,8 @@ def test_inner_tier_handler_catches_valueerror(path, line, names):
     assert not _violates(names), (
         f"{site} catches {sorted(names)} on an inner tier of an import "
         "ladder; executing the bare module can raise ValueError from its "
-        "own relative imports, so the next tier is unreachable. Change "
+        "own relative imports, so the next tier is unreachable (or, on "
+        "a final tier, the raise loses its chain). Change "
         "the handler to 'except (ImportError, ValueError)', or add the "
         "site to ALLOWLIST in this file with a reason."
     )

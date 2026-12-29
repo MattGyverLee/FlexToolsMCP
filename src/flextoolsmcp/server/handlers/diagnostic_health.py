@@ -52,7 +52,7 @@ try:
 except (ImportError, ValueError) as _file_utils_first:
     try:
         from file_utils import get_index_dir
-    except ImportError as _file_utils_second:
+    except (ImportError, ValueError) as _file_utils_second:
         raise _file_utils_second from _file_utils_first
 
 try:
@@ -60,7 +60,7 @@ try:
 except (ImportError, ValueError) as _workspace_first:
     try:
         from workspace_check import get_workspace_notice, warning_line as workspace_warning_line
-    except ImportError as _workspace_second:
+    except (ImportError, ValueError) as _workspace_second:
         raise _workspace_second from _workspace_first
 
 try:
@@ -83,14 +83,14 @@ except (ImportError, ValueError) as first_exc:
             extract_version_string,
         )
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 try:
     from ..project_access import probe_project_access
 except (ImportError, ValueError) as _project_access_first:
     try:
         from server.project_access import probe_project_access
-    except ImportError as _project_access_second:
+    except (ImportError, ValueError) as _project_access_second:
         raise _project_access_second from _project_access_first
 
 try:
@@ -98,7 +98,7 @@ try:
 except (ImportError, ValueError) as _project_queue_first:
     try:
         from server.project_queue import lcm_mutex_health_snapshot
-    except ImportError as _project_queue_second:
+    except (ImportError, ValueError) as _project_queue_second:
         raise _project_queue_second from _project_queue_first
 
 try:
@@ -116,7 +116,7 @@ except (ImportError, ValueError) as _parser_first:
             ParserDetector,
         )
         from server.project_discovery import sweep_stale_locks
-    except ImportError as _parser_second:
+    except (ImportError, ValueError) as _parser_second:
         raise _parser_second from _parser_first
 
 try:
@@ -124,7 +124,7 @@ try:
 except (ImportError, ValueError) as _backup_first:
     try:
         from server.backup import backup_store_summary
-    except ImportError as _backup_second:
+    except (ImportError, ValueError) as _backup_second:
         raise _backup_second from _backup_first
 
 try:
@@ -134,7 +134,7 @@ except (ImportError, ValueError) as first_exc:
         from server.handlers import op_telemetry
 
 
-    except ImportError as second_exc:
+    except (ImportError, ValueError) as second_exc:
         raise second_exc from first_exc
 # ============================================================
 # Library detection (mirrors server.py's get_installed_*_version() helpers --
@@ -778,7 +778,7 @@ async def handle_flextools_health(args: dict) -> List[TextContent]:
         try:
             from server.kernel import is_stateless_client_mode
 
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     result: Dict[str, Any] = {
         # TOOL-CONTRACT success envelope (issue #54): status is stamped here;
@@ -822,7 +822,7 @@ def _server_version() -> str:
         except (ImportError, ValueError) as _version_first:
             try:
                 from flextoolsmcp import __version__
-            except ImportError as _version_second:
+            except (ImportError, ValueError) as _version_second:
                 raise _version_second from _version_first
         return __version__
     except (ImportError, ValueError):

@@ -284,7 +284,7 @@ async def handle_flextools_grammar_health(args: dict) -> List[TextContent]:
         except (ImportError, ValueError) as _adopt_first:
             try:
                 from project_adoption import adopt_resolved_project
-            except ImportError as _adopt_second:
+            except (ImportError, ValueError) as _adopt_second:
                 raise _adopt_second from _adopt_first
         project_name = adopt_resolved_project(
             session_state,

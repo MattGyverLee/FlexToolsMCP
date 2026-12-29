@@ -43,7 +43,7 @@ except (ImportError, ValueError) as _dual_first_exc:
             not_cmpossibility_type_for_receiver_name,
             not_cmpossibility_warning,
         )
-    except ImportError as _dual_second_exc:
+    except (ImportError, ValueError) as _dual_second_exc:
         raise _dual_second_exc from _dual_first_exc
 
 
@@ -391,7 +391,7 @@ def _probe_casting_helpers_import() -> None:
     except (ImportError, ValueError) as first_exc:
         try:
             import casting_helpers  # noqa: F401
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
 
@@ -402,7 +402,7 @@ def _probe_subprocess_helpers_import() -> None:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.subprocess_helpers import child_process_env  # noqa: F401
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
 
@@ -447,7 +447,7 @@ def validate_server_state() -> dict:
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.kernel import get_api_index, get_operations_logger, get_pattern_tracker
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
 
     # Check API index
@@ -1848,7 +1848,7 @@ def detect_deprecated_members(
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from curated_deprecations import iter_deprecated_uses, deprecation_record
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
 
     if tree is None:
@@ -2259,7 +2259,7 @@ def build_deprecated_member_rejection(check: dict) -> dict:
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from curated_deprecations import fix_steps
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
 
     findings = check.get("findings") or []
@@ -2944,7 +2944,7 @@ def _misplaced_member_issue(
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from curated_deprecations import misplaced_member
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
     for iface in interfaces:
         info = misplaced_member(iface, attr)
@@ -5069,7 +5069,7 @@ def detect_unknown_flexicon_imports(
         except (ImportError, ValueError) as _dual_first_exc:
             try:
                 from server.flexicon_imports import check_imports
-            except ImportError as _dual_second_exc:
+            except (ImportError, ValueError) as _dual_second_exc:
                 raise _dual_second_exc from _dual_first_exc
         return check_imports(code_tree, api_index, _accessor_to_ops_map(api_index))
     except (ImportError, ValueError):
@@ -5086,7 +5086,7 @@ def detect_unknown_import_error(error_msg: str, api_index: Optional[Any] = None)
         except (ImportError, ValueError) as _dual_first_exc:
             try:
                 from server.flexicon_imports import diagnose_import_error
-            except ImportError as _dual_second_exc:
+            except (ImportError, ValueError) as _dual_second_exc:
                 raise _dual_second_exc from _dual_first_exc
         return diagnose_import_error(error_msg, api_index, _accessor_to_ops_map(api_index))
     except (ImportError, ValueError):
@@ -8382,7 +8382,7 @@ def build_writeability_payload(
     except (ImportError, ValueError) as _exclusive_first_exc:
         try:
             import exclusive_access as _exclusive_access  # type: ignore
-        except ImportError as _exclusive_second_exc:
+        except (ImportError, ValueError) as _exclusive_second_exc:
             raise _exclusive_second_exc from _exclusive_first_exc
 
     if tree is None:

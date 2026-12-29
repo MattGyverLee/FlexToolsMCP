@@ -73,7 +73,7 @@ except (ImportError, ValueError) as _dual_first_exc:
             KEY_RECIPES_AMBIGUOUS, KEY_RECIPES_HINT, KEY_RECOMMENDED_RECIPE,
             KEY_MCP_TOOLS, KEY_ZERO_RESULT_FALLBACK, KEY_DEPRECATION_REDIRECTS,
         )
-    except ImportError as _dual_second_exc:
+    except (ImportError, ValueError) as _dual_second_exc:
         raise _dual_second_exc from _dual_first_exc
 
 try:

@@ -76,7 +76,7 @@ def projects_directory() -> Optional[Path]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server import project_discovery  # type: ignore
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     found = project_discovery.get_projects_directory()

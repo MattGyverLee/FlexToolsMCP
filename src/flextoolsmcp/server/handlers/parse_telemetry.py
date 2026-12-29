@@ -106,7 +106,7 @@ def _get_log_dir():
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.kernel import get_log_dir
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
     return get_log_dir()
 
@@ -239,7 +239,7 @@ def _log_parse_op_unguarded(
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.handlers.op_telemetry import append_jsonl_record
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
 
     parsed = _extract_response_dict(result) or {}

@@ -37,7 +37,7 @@ try:
 except (ImportError, ValueError) as _dual_first_exc:
     try:
         from project_discovery import get_project_fwdata_path
-    except ImportError as _dual_second_exc:
+    except (ImportError, ValueError) as _dual_second_exc:
         raise _dual_second_exc from _dual_first_exc
 
 try:
@@ -65,7 +65,7 @@ except (ImportError, ValueError) as _config_first_exc:
             BACKUP_MAX_AGE_DAYS_KEY,
             BACKUP_MAX_AGE_DAYS_DEFAULT,
         )
-    except ImportError as _config_second_exc:
+    except (ImportError, ValueError) as _config_second_exc:
         raise _config_second_exc from _config_first_exc
 
 logger = logging.getLogger(__name__)

@@ -390,14 +390,14 @@ def _resolve_project(project_name: Optional[str]):
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.handlers.execution import _available_projects_payload
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
     try:
         from ...project_discovery import normalize_project_name, project_not_found_fields
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.project_discovery import normalize_project_name, project_not_found_fields
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
 
     # Issue #311: a punctuation-only name ("``") is treated as omitted and
@@ -417,7 +417,7 @@ def _resolve_project(project_name: Optional[str]):
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.project_discovery import resolve_or_explain
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
 
     resolved, resolve_err = resolve_or_explain(name)
@@ -434,7 +434,7 @@ def _resolve_project(project_name: Optional[str]):
         except (ImportError, ValueError) as _dual_first_exc:
             try:
                 from project_adoption import adopt_resolved_project
-            except ImportError as _dual_second_exc:
+            except (ImportError, ValueError) as _dual_second_exc:
                 raise _dual_second_exc from _dual_first_exc
         name = adopt_resolved_project(
             session_state,
@@ -450,7 +450,7 @@ def _resolve_project(project_name: Optional[str]):
     except (ImportError, ValueError) as _dual_first_exc:
         try:
             from server.project_queue import on_disk_project_stem
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
     return on_disk_project_stem(name), None
 
@@ -493,7 +493,7 @@ def _probe_access(project_name: Optional[str]):
         except (ImportError, ValueError) as _dual_first_exc:
             try:
                 from server.project_access import probe_project_access
-            except ImportError as _dual_second_exc:
+            except (ImportError, ValueError) as _dual_second_exc:
                 raise _dual_second_exc from _dual_first_exc
         return probe_project_access(project_name)
     except Exception:  # noqa: BLE001 -- an unknown access state is not a failure

@@ -98,7 +98,7 @@ except (ImportError, ValueError) as _api_kernel_first:
             NOT_CMPOSSIBILITY_NAME_COLLISION as _NOT_CMPOSSIBILITY_NAME_COLLISION,
             not_cmpossibility_warning as _not_cmpossibility_warning_impl,
         )
-    except ImportError as _api_kernel_second:
+    except (ImportError, ValueError) as _api_kernel_second:
         raise _api_kernel_second from _api_kernel_first
 
 try:
@@ -117,7 +117,7 @@ try:
 except (ImportError, ValueError) as _curated_first:
     try:
         import curated_deprecations
-    except ImportError as _curated_second:
+    except (ImportError, ValueError) as _curated_second:
         raise _curated_second from _curated_first
 
 # Local recipe store (unified-recipes US2): surface prior-session recipes in find_examples.
@@ -126,7 +126,7 @@ try:
 except (ImportError, ValueError) as _local_recipes_first:
     try:
         from server import local_recipes
-    except ImportError as _local_recipes_second:
+    except (ImportError, ValueError) as _local_recipes_second:
         raise _local_recipes_second from _local_recipes_first
 
 try:
@@ -134,7 +134,7 @@ try:
 except (ImportError, ValueError) as _flexicon_exports_first:
     try:
         from flexicon_analyzer import extract_flexicon_top_level_exports_from_init
-    except ImportError as _flexicon_exports_second:
+    except (ImportError, ValueError) as _flexicon_exports_second:
         raise _flexicon_exports_second from _flexicon_exports_first
 
 # Type note: api_index is initialized by server.py before any handlers are called
@@ -504,7 +504,7 @@ def _entity_access_path(library: str, entity_name: str, entity: dict | None) -> 
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.validators import _accessor_to_ops_map
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         accessor_to_ops = _accessor_to_ops_map(get_api_index())
     except (ImportError, ValueError):
@@ -879,7 +879,7 @@ def paginate_entity(entity: dict, summary_only: bool, method_filter: str, limit:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.constants import OPERATIONS_CLASSES, KNOWN_OPERATIONS
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     result = {
@@ -1104,7 +1104,7 @@ def paginate_entity(entity: dict, summary_only: bool, method_filter: str, limit:
         except (ImportError, ValueError) as first_exc:
             try:
                 from server.validators import annotate_properties_with_casting, build_casting_notes
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         annotated, annotated_count = annotate_properties_with_casting(
             result[KEY_PROPERTIES], casting_index, summary_only=summary_only
@@ -1680,7 +1680,7 @@ async def handle_search_by_capability(args: dict) -> list[TextContent]:
                 find_worked_examples,
                 worked_examples_data_provenance,
             )
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     matched_patterns = annotate_worked_examples_for_response(
@@ -1698,7 +1698,7 @@ async def handle_search_by_capability(args: dict) -> list[TextContent]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.recipes import find_recipe_for_search
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     matched_recipe = find_recipe_for_search(query)
@@ -1717,7 +1717,7 @@ async def handle_search_by_capability(args: dict) -> list[TextContent]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.recipes import search_recipes as _search_recipes
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     _legacy_id = matched_recipe.get("id") if matched_recipe else None
@@ -1740,7 +1740,7 @@ async def handle_search_by_capability(args: dict) -> list[TextContent]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.recipes import recommend_recipe as _recommend_recipe
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
     _recommended = _recommend_recipe(query)
 
@@ -1785,7 +1785,7 @@ async def handle_search_by_capability(args: dict) -> list[TextContent]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.tool_search import find_mcp_tools, build_zero_result_fallback
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     mcp_tool_rows = find_mcp_tools(query)
@@ -1878,7 +1878,7 @@ async def handle_find_examples(args: dict) -> list[TextContent]:
                 find_worked_examples,
                 worked_examples_data_provenance,
             )
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     matched_patterns = annotate_worked_examples_for_response(
@@ -1938,7 +1938,7 @@ async def handle_find_examples(args: dict) -> list[TextContent]:
     except (ImportError, ValueError) as first_exc:
         try:
             from server.recipes import find_recipes_for_examples
-        except ImportError as second_exc:
+        except (ImportError, ValueError) as second_exc:
             raise second_exc from first_exc
 
     matched_recipes = find_recipes_for_examples(

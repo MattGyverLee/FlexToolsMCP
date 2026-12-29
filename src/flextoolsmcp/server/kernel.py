@@ -500,7 +500,7 @@ def _emit_session_header(session_id: str) -> None:
                 detect_installed_library_version,
                 detect_liblcm_version_from_disk,
             )
-        except ImportError as _dual_second_exc:
+        except (ImportError, ValueError) as _dual_second_exc:
             raise _dual_second_exc from _dual_first_exc
 
     def _safe(label: str, fn) -> str:
@@ -813,7 +813,7 @@ def get_index_dir() -> Path:
     except (ImportError, ValueError) as _index_dir_first_exc:
         try:
             from file_utils import get_index_dir as _impl
-        except ImportError as _index_dir_second_exc:
+        except (ImportError, ValueError) as _index_dir_second_exc:
             raise _index_dir_second_exc from _index_dir_first_exc
     return _impl()
 
@@ -858,7 +858,7 @@ def initialize_kernel() -> Tuple[bool, Optional[str]]:
         except (ImportError, ValueError) as _api_index_first_exc:
             try:
                 from server import APIIndex  # type: ignore[no-redef]
-            except ImportError as _api_index_second_exc:
+            except (ImportError, ValueError) as _api_index_second_exc:
                 raise _api_index_second_exc from _api_index_first_exc
         api_index = APIIndex.load(get_index_dir())
         operations_logger.info("API indexes loaded successfully")

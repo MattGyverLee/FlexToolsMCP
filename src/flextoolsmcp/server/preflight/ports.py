@@ -132,7 +132,7 @@ class LiveHost:
         except (ImportError, ValueError) as first_exc:
             try:
                 from server import validators
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         return validators.validate_server_state()
 
@@ -145,7 +145,7 @@ class LiveHost:
         except (ImportError, ValueError) as first_exc:
             try:
                 from server import kernel
-            except ImportError as second_exc:
+            except (ImportError, ValueError) as second_exc:
                 raise second_exc from first_exc
         return kernel.is_stateless_client_mode()
 

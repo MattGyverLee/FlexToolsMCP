@@ -45,6 +45,7 @@ def test_module_level_ladder_catches_valueerror_on_package_tier():
     text = _build_embeddings_text()
     block = text.split("if __package__:")[1].split("else:")[0]
     assert "except (ImportError, ValueError) as _build_embeddings_first:" in block
+    assert "except (ImportError, ValueError) as _build_embeddings_second:" in block
 
 
 def test_get_index_dir_ladder_catches_valueerror_on_package_tier():
@@ -52,6 +53,7 @@ def test_get_index_dir_ladder_catches_valueerror_on_package_tier():
     fn_block = text.split("def get_index_dir()")[1].split("\ndef ")[0]
     inner = fn_block.split("if __package__:")[1].split("else:")[0]
     assert "except (ImportError, ValueError) as _file_utils_first:" in inner
+    assert "except (ImportError, ValueError) as _file_utils_second:" in inner
 
 
 def test_valueerror_on_package_tier_falls_through():
@@ -69,3 +71,21 @@ def test_valueerror_on_package_tier_falls_through():
 def test_recipe_cli_module_imports():
     assert callable(recipe_cli.main)
     assert callable(recipe_cli.is_kebab_case)
+
+
+def test_valueerror_chains_when_script_tier_valueerror_also_fails():
+    """Mirrors build_embeddings inline script-tier ladders (issue #957)."""
+
+    def _ladder():
+        try:
+            raise ValueError("package tier failed")
+        except (ImportError, ValueError) as first_exc:
+            try:
+                raise ValueError("script tier failed")
+            except (ImportError, ValueError) as second_exc:
+                raise second_exc from first_exc
+
+    with pytest.raises(ValueError, match="script tier failed") as excinfo:
+        _ladder()
+    assert isinstance(excinfo.value.__cause__, ValueError)
+    assert "package tier failed" in str(excinfo.value.__cause__)

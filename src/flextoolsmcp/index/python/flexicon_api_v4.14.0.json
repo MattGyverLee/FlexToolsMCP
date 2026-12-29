@@ -28340,7 +28340,7 @@
             }
           ],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "Iterator[Any]",
           "returns": "",
           "signature": "ObjectsIn(repository)",
           "summary": "Returns an iterator over all the objects in `repository`.",
@@ -28777,7 +28777,7 @@
           },
           "parameters": [],
           "raises": [],
-          "return_type": "Any",
+          "return_type": "int",
           "returns": "",
           "signature": "TextsNumberOfTexts()",
           "summary": "Returns the total number of texts in the project.",

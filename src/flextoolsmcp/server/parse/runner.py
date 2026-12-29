@@ -483,15 +483,36 @@ class ParseRunner:
         return await worker.probe_agent(request_id=f"agent:{uuid.uuid4().hex[:12]}")
 
     async def filing_gate(
-        self, project_name: str, *, probe_word: Optional[str], vernacular_ws: Optional[str]
+        self, project_name: str, *, probe_word: Optional[str], vernacular_ws: Optional[str],
+        fresh: bool = False,
     ) -> dict[str, Any]:
-        """The refuse-to-file gate's inputs, from this load (CP4 FR-020..FR-023, FR-039)."""
-        worker = await self._preflight_worker(project_name)
-        return await worker.filing_gate(
-            request_id=f"gate:{uuid.uuid4().hex[:12]}",
-            probe_word=probe_word,
-            vernacular_ws=vernacular_ws,
-        )
+        """The refuse-to-file gate's inputs, from this load (CP4 FR-020..FR-023, FR-039).
+
+        `fresh=True` (#514 T031, design D6.7) asks a short-lived read worker
+        of its own, spawned for this one answer and released after it, so the
+        confirmed call's re-check reads a freshly opened project. The shared
+        worker may be holding an old detached snapshot for a running batch
+        in either sharing mode, and that batch must not be reopened under
+        it; a separate worker is the only fresh open that leaves it alone.
+        Its open waits for the project's turn like any other.
+        """
+        if not fresh:
+            worker = await self._preflight_worker(project_name)
+            return await worker.filing_gate(
+                request_id=f"gate:{uuid.uuid4().hex[:12]}",
+                probe_word=probe_word,
+                vernacular_ws=vernacular_ws,
+            )
+        role = f"filing_gate:{uuid.uuid4().hex[:12]}"
+        worker = await self._pool.get(project_name, role=role)
+        try:
+            return await worker.filing_gate(
+                request_id=f"gate:{uuid.uuid4().hex[:12]}",
+                probe_word=probe_word,
+                vernacular_ws=vernacular_ws,
+            )
+        finally:
+            await self.release_worker(project_name, role=role)
 
     async def filing_preview(
         self, project_name: str, *, words: list[str], vernacular_ws: Optional[str]

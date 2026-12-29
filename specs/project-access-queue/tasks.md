@@ -114,12 +114,12 @@ reviewed, and T097 is seen live. CP3 does not wait for that.**
 
 ## CP4. Filing (cycle 7)
 
-- [ ] T030 Filing worker takes the turn (D2, D6.6)
-- [ ] T031 Confirmed gate's short turn for probe and backup; its re-check on a fresh open, now that
+- [x] T030 Filing worker takes the turn (D2, D6.6)
+- [x] T031 Confirmed gate's short turn for probe and backup; its re-check on a fresh open, now that
   a batch can hold an old snapshot in both sharing modes (D6.7)
-- [ ] T034 Repeat the parser check at each filing gate pass (#500 follow-up); make the
+- [x] T034 Repeat the parser check at each filing gate pass (#500 follow-up); make the
   `test_filing_claims.py` refusal test fail without `preflight()`
-- [ ] T032 No-deadlock test: run_module, try_word, parse_text and filing at once on
+- [x] T032 No-deadlock test: run_module, try_word, parse_text and filing at once on
   one project, both sharing modes, two servers, with an overall time limit
 - [ ] T033 Live filing on Target and a sandbox
 

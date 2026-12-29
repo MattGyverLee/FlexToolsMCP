@@ -37,6 +37,17 @@ only when it could not: an unknown backend, a model version that differs from
 the LCM's, unsaved changes, a failed step. A crashed worker keeps nothing: the turn handle dies with
 the process.
 
+THE FILING WORKER (#514 T030, design D2/D6.6) uses this same class with
+`kind="filing", write=True`. It never detaches: sharing ON it holds the turn
+for its open, lets go while it writes (other opens may proceed), and takes
+the turn again for its close -- after its last save, waiting at most
+`CLOSE_WAIT_LIMIT_SECONDS`, then closing anyway, so a save never depends on
+a turn. Sharing OFF (or unknown) it keeps the turn for the whole job, so
+everyone else gets `project_busy` naming the filing run. A write also
+differs when the queue itself fails after joining: a read goes ahead with a
+warning, a write refuses with `project_busy` (`queue_error`) and opens
+nothing (design D1).
+
 `FLEXTOOLSMCP_PROJECT_QUEUE=off` and `FLEXTOOLSMCP_LCM_MUTEX_CHECK=off` are
 honoured the way `project_turn` honours them. A `QueueError` is a read going
 ahead without the turn, with a warning in the log.
@@ -69,6 +80,10 @@ CONTROL_WAIT_LIMIT_SECONDS = 300.0
 #: A control request sent with `"wait": "run"` waits like a run, without the
 #: limit: the measurement's parameter read IS its open (design D5, D6.4).
 RUN_WAIT = "run"
+
+#: Filing's close turn (design D6.6): after the last save, wait at most this
+#: long for the turn, then close anyway.
+CLOSE_WAIT_LIMIT_SECONDS = 30.0
 
 #: How long `_Probe.wait` sleeps between looks at the worker's state.
 _SLICE_SECONDS = 0.05
@@ -163,7 +178,7 @@ class _Probe:
     def run_ids(self) -> list:
         w = self.worker
         ids = {e.run_id for e in self.entries
-               if e.kind == "word" and not e.answered and e.run_id}
+               if not e.answered and e.run_id}
         try:
             ids.update(key[0] for key in list(w._pending_meta))
         except RuntimeError:  # the reader thread added one mid-copy: next tick
@@ -194,6 +209,10 @@ class _Probe:
                     e.answered = True
                     self.answered.add(e.request_id)
                     self.turn._answer_busy(e.request_id, e.run_id, limit)
+                    if self.turn.write:
+                        # A filing setup that was told project_busy must not
+                        # then open and file anyway when the turn frees.
+                        self.stop_reason = "control_busy"
         # A resolve that only asks "is the index ready?" is never made to wait.
         w._answer_unindexed_resolves()
         # A cancelled run's other words (the reader thread marked them).
@@ -235,8 +254,16 @@ class WorkerTurn:
         emit: Callable[[dict], None] = _emit,
         clock: Callable[[], float] = time.monotonic,
         control_wait_limit: float = CONTROL_WAIT_LIMIT_SECONDS,
+        kind: str = "parse",
+        write: bool = False,
     ) -> None:
         self.project_name = project_name
+        #: Holder kind (`parse` / `filing`) and whether this open writes.
+        #: A write refuses on a queue failure instead of going ahead, keeps
+        #: the turn unless the project is known shared, and retakes it to
+        #: close (see the module docstring).
+        self.kind = kind
+        self.write = write
         #: LCM builds its mutex names from the string it is opened with. The
         #: handlers give the worker the on-disk spelling, so it is used as is.
         self.open_name = project_name
@@ -327,6 +354,16 @@ class WorkerTurn:
         except pq.QueueCancelled:
             self._stopped(probe, start)
         except pq.QueueError as exc:
+            if self.write:
+                # Design D1: the queue failed AFTER joining, so somebody else
+                # may hold the turn. A write stops; nothing is opened.
+                from ..project_turn import ProjectBusy
+
+                raise ProjectBusy(
+                    reason="queue_error", waited_seconds=self._clock() - start,
+                    max_wait_seconds=self.control_wait_limit,
+                    project=self.project_name, error=str(exc),
+                ) from exc
             # A read cannot damage anything: go ahead without the turn.
             _log(f"project queue failed ({exc}); this open goes ahead without its turn")
             return None
@@ -335,7 +372,7 @@ class WorkerTurn:
         if handle.degraded:  # queue off or unavailable: no turn, no mutex wait (D1)
             return None
         try:
-            handle.write_holder("parse", probe.first_run_id(), runner_pid=os.getpid())
+            handle.write_holder(self.kind, probe.first_run_id(), runner_pid=os.getpid())
             self._wait_for_mutexes(probe, on_wait)
         except pq.QueueCancelled:
             handle.release()
@@ -357,7 +394,15 @@ class WorkerTurn:
                 open_name=self.open_name, mutex_checker=_default_mutex_checker())
         except pq.QueueCancelled:
             raise
-        except Exception as exc:  # noqa: BLE001 -- advisory: a read goes ahead
+        except Exception as exc:  # noqa: BLE001 -- advisory for a read only
+            if self.write:
+                from ..project_turn import ProjectBusy
+
+                raise ProjectBusy(
+                    reason=pq.REASON_LCM_MUTEX, waited_seconds=self._waited,
+                    max_wait_seconds=self.control_wait_limit,
+                    project=self.project_name,
+                ) from exc
             _log(f"LCM mutex wait failed ({type(exc).__name__}: {exc}); opening anyway")
             return
         for warning in result.get("warnings") or []:
@@ -375,12 +420,88 @@ class WorkerTurn:
     def _after_open(self, handle: Optional[pq.TurnHandle], probe: _Probe, facts: dict) -> None:
         if handle is None:
             return
-        keep = (not facts.get("detached")) and facts.get("shared") is not True
+        if self.write and not self._backend_open(probe):
+            # The open produced no project (the filing surface probe refused
+            # before opening): there is no job to keep a turn for.
+            self._give_back(handle, probe, "not_opened")
+            return
+        if self.write:
+            # Filing never detaches. Sharing ON: turn for the open only, and
+            # again for the close. OFF or unknown: the whole job (D2).
+            keep = facts.get("shared") is not True
+        else:
+            keep = (not facts.get("detached")) and facts.get("shared") is not True
         if keep:
             with self._lock:
                 self._kept = handle
             return
         self._give_back(handle, probe, "opened")
+
+    @staticmethod
+    def _backend_open(probe: _Probe) -> bool:
+        try:
+            return bool(probe.worker._backend.is_open())
+        except Exception:  # noqa: BLE001 -- unknown counts as open: keep the turn
+            return True
+
+    @property
+    def kept(self) -> bool:
+        """Is a turn being kept until the project closes?"""
+        with self._lock:
+            return self._kept is not None and self._kept.held
+
+    def close_after_save(self, close: Callable[[], None],
+                         max_wait: float = CLOSE_WAIT_LIMIT_SECONDS) -> None:
+        """Close a filing project under its turn (design D2, D6.6).
+
+        The caller has ALREADY saved: the last save never depends on a turn.
+        A kept turn (sharing OFF) is released after the close. Otherwise the
+        turn is retaken for the close, waiting at most `max_wait`; on a
+        timeout or a queue failure the close goes ahead anyway. `close`
+        raising propagates, with any turn taken here released first.
+        """
+        if self.kept or not pq.queue_enabled():
+            try:
+                close()
+            finally:
+                self.project_closed()
+            return
+        handle: Optional[pq.TurnHandle] = None
+        start = self._clock()
+        announced = False
+
+        def _on_wait(info: dict) -> None:
+            nonlocal announced
+            announced = True
+            self._last = dict(info)
+            self._send("queued", None, info=info)
+
+        try:
+            handle = pq.acquire_turn_sync(
+                self.project_name, max_wait=max_wait, on_wait=_on_wait)
+            if handle.warning:
+                _log(handle.warning)
+            if handle.degraded:
+                handle = None
+            else:
+                handle.write_holder(self.kind, None, runner_pid=os.getpid())
+                self._waited = round(self._clock() - start, 3)
+                if announced:
+                    self._send("acquired", None, handle=handle)
+        except Exception as exc:  # noqa: BLE001 -- D6.6: close anyway
+            _log(f"filing close turn not taken ({type(exc).__name__}: {exc}); "
+                 "closing anyway")
+            handle = None
+            if announced:
+                self._waited = round(self._clock() - start, 3)
+                self._send("released", None, reason="close_turn_unavailable")
+        try:
+            close()
+        finally:
+            if handle is not None:
+                handle.release()
+                self._send("released", None, reason="closed")
+            self.project_closed()
 
     def _register_reader(self, facts: dict) -> None:
         """Say "attached, holds no lock" in the registry, once per open (T026, D4).

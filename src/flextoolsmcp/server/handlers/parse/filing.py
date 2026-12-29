@@ -56,8 +56,10 @@ from .summary import (
 #    9  refuse-to-file gate               grammar_load_unclean        FR-020..FR-024
 #   10  CONFIRMATION, bound to plan_id    confirmation_required       FR-005, FR-006
 #   11  access GATE (confirmed call)      project_locked / project_drive_unavailable
-#   12  gate again (confirmed call)       grammar_load_unclean        FR-024
 #   13  backup, best-effort               never refuses               FR-007, FR-008
+#       (11 and 13 under a short server-held turn, #514 T031; released
+#        before 12, whose fresh open needs the turn itself)
+#   12  gate again, fresh open            grammar_load_unclean        FR-024
 #   14  claim, run, run_id                                            FR-003
 #
 # THE RUNG ORDER IS run_module's, LITERALLY (FR-002): write_enabled (3), then
@@ -253,7 +255,8 @@ def _access_block(decision) -> Dict[str, Any]:
 
 
 async def _evaluate_filing_gate(
-    runner, project_name: str, resolved: ResolvedScope, scope_key: str
+    runner, project_name: str, resolved: ResolvedScope, scope_key: str,
+    *, fresh: bool = False,
 ) -> Dict[str, Any]:
     """Rows 9 and 12: the refuse-to-file gate, on THIS load (FR-020..FR-024, FR-039).
 
@@ -263,12 +266,19 @@ async def _evaluate_filing_gate(
     comes back under `status: "refused"` with its response in `refusal`. The
     raw facts and the baseline ride along (`current`, `baseline`) for the
     confirmed call to hand the filing worker as its job-time reference.
+
+    Every gate pass repeats the HermitCrab check (#514 T034): the read
+    worker runs its engine preflight before answering any control, this one
+    included, so a parser switched since the preview refuses here. The
+    confirmed pass (`fresh=True`, T031) reads a freshly opened project, not
+    a running batch's older snapshot.
     """
     from ...filing import gate as filing_gate
 
     try:
         current = await runner.filing_gate(
-            project_name, probe_word=resolved.words[0], vernacular_ws=resolved.vernacular_ws
+            project_name, probe_word=resolved.words[0],
+            vernacular_ws=resolved.vernacular_ws, fresh=fresh,
         )
     except WorkerError as exc:
         return {"status": "refused", "refusal": _worker_error_response(exc)}
@@ -653,84 +663,122 @@ async def _handle_filing_request(
         session_state.issue_filing_plan(project_name, scope_key, plan_id, plan, _now_iso())
         return _confirmation_required(plan, plan_id, request, reason=reason)
 
-    # (11) FR-002 rung 3 / FR-030 -- the access GATE, now that it is confirmed.
-    if held_by_self and not sharing:
-        # L-0: a writable open cannot coexist with our read-only one on a
-        # non-shared project, so the worker is released FIRST and access is
-        # decided on what remains. Anyone else holding it now is a refusal.
-        # On a SHARED project the two coexist (live), so the worker stays.
-        from ...parse.worker_client import SHARED_ROLE
+    # (11)+(13) under a SHORT server-held turn (#514 T031, design D6.7):
+    # the access gate and the backup, and nothing else. No other session's
+    # open can interleave with the probe or the copy. The turn is released
+    # BEFORE the gate re-check (12), which needs a read worker to open the
+    # project -- holding the turn across that open would wait on ourselves.
+    # Filing waits at most 300 s for its turn (design D5); at the limit the
+    # answer is project_busy and nothing was written or backed up.
+    from ... import project_queue, project_turn
 
-        await runner.release_worker(project_name, role=SHARED_ROLE)
-        decision = write_ladder.probe_write_access(project_name)
-    if decision.refusal is not None:
-        # Issue #315: the refusal below says the holder is NOT one of our
-        # workers, so rule out every role here, not just SHARED_ROLE above
-        # (e.g. the measurement worker) -- the same core run_module's write
-        # gate uses. Busy: refuse as ours. Idle: release and re-probe.
-        # Shared project: coexists, as SHARED_ROLE already does at row 8.
-        outcome, role, decision = await settle_own_worker_hold(
-            runner, project_name, decision, write_ladder.probe_write_access
+    open_name, open_name_warning = project_queue.on_disk_project_stem_checked(project_name)
+    try:
+        short_turn = await project_turn.acquire_project_turn(
+            project_name, open_name=open_name, kind="filing", op_id=None,
+            write=True, max_wait=300.0,
         )
-        if outcome == OWN_WORKER_BUSY:
-            message, fields = busy_own_worker_refusal(
-                runner, project_name, role, decision,
-                "re-send the confirmed filing call",
-                message_suffix=" Nothing was written.",
-            )
-            return error_response("project_locked", message, **fields)
-        if outcome == OWN_WORKER_COEXISTS:
+    except project_turn.ProjectBusy as busy:
+        return project_turn.busy_response(
+            busy,
+            warnings=[open_name_warning] if open_name_warning else None,
+        )
+    queue_block = short_turn.queue_block()
+    turn_warnings = ([open_name_warning] if open_name_warning else []) + short_turn.warnings
+    try:
+        # The probe is repeated under the turn: the row-8 verdict may be
+        # minutes old, and another session may have opened since.
+        decision = write_ladder.probe_write_access(project_name)
+        sharing = bool(getattr(decision.access, "sharing_enabled", False))
+        held_by_self = _held_by_own_read_worker(runner, project_name, decision)
+        if held_by_self:
             decision = write_ladder.AccessDecision(
                 project_name=project_name, access=decision.access,
                 verdict=HELD_BY_OWN_READ_WORKER)
-    if decision.refusal is not None:
-        return error_response(
-            "project_locked",
-            f"Project '{project_name}' is held for exclusive access (verdict: "
-            f"{decision.verdict}), and filing writes to it. Nothing was written.",
-            **decision.refusal,
-        )
-    if decision.verdict == "unknown":
-        # #118: run_module proceeds on `unknown`; filing refuses it -- a
-        # disclosed divergence (contracts row 11). Whether FieldWorks holds
-        # the project could not be checked, and a write here cannot be undone.
-        return error_response(
-            "project_drive_unavailable",
-            "The FieldWorks projects directory could not be located, so whether "
-            "FieldWorks holds this project could not be checked. Filing refuses "
-            "rather than write blind. Nothing was written.",
-            attempted_path=None,
-            hint=_access_block(decision)["remedy"],
-        )
 
-    # (12) FR-024 -- the gate again, on the confirmed call. After a self-lock
-    # release this re-opens a read worker; it is released again below (FR-027).
-    again = await _evaluate_filing_gate(runner, project_name, resolved, scope_key)
+        # (11) FR-002 rung 3 / FR-030 -- the access GATE, now confirmed.
+        if held_by_self and not sharing:
+            # L-0: a writable open cannot coexist with our read-only one on a
+            # non-shared project, so the worker is released FIRST and access
+            # is decided on what remains. Anyone else holding it now is a
+            # refusal. On a SHARED project the two coexist (live).
+            from ...parse.worker_client import SHARED_ROLE
+
+            await runner.release_worker(project_name, role=SHARED_ROLE)
+            decision = write_ladder.probe_write_access(project_name)
+        if decision.refusal is not None:
+            # Issue #315: rule out every own-worker role, not just
+            # SHARED_ROLE (e.g. the measurement worker). Busy: refuse as
+            # ours. Idle: release and re-probe. Shared: coexists.
+            outcome, role, decision = await settle_own_worker_hold(
+                runner, project_name, decision, write_ladder.probe_write_access
+            )
+            if outcome == OWN_WORKER_BUSY:
+                message, fields = busy_own_worker_refusal(
+                    runner, project_name, role, decision,
+                    "re-send the confirmed filing call",
+                    message_suffix=" Nothing was written.",
+                )
+                return error_response("project_locked", message, **fields)
+            if outcome == OWN_WORKER_COEXISTS:
+                decision = write_ladder.AccessDecision(
+                    project_name=project_name, access=decision.access,
+                    verdict=HELD_BY_OWN_READ_WORKER)
+        if decision.refusal is not None:
+            return error_response(
+                "project_locked",
+                f"Project '{project_name}' is held for exclusive access (verdict: "
+                f"{decision.verdict}), and filing writes to it. Nothing was written.",
+                **decision.refusal,
+            )
+        if decision.verdict == "unknown":
+            # #118: run_module proceeds on `unknown`; filing refuses it.
+            return error_response(
+                "project_drive_unavailable",
+                "The FieldWorks projects directory could not be located, so whether "
+                "FieldWorks holds this project could not be checked. Filing refuses "
+                "rather than write blind. Nothing was written.",
+                attempted_path=None,
+                hint=_access_block(decision)["remedy"],
+            )
+
+        # FR-042 -- the run record lives outside every project folder.
+        # Refused here, before the backup and before anything is created.
+        from ...parse.record import get_record_dir
+
+        record_root = runner.record_dir or get_record_dir()
+        try:
+            filing_paths.assert_outside_project(record_root)
+        except filing_paths.ArtifactInsideProject as refused:
+            return error_response(
+                "server_state_error",
+                "Filing refused: the run-record directory is inside the FieldWorks "
+                "projects directory. Nothing was written.",
+                server_state="record_dir_inside_project",
+                component="filing",
+                state_description=str(refused),
+            )
+
+        # (13) FR-007 / FR-008 -- the backup, best-effort, before the
+        # writable open, still under the short turn.
+        backup_block, no_recovery = _take_filing_backup(
+            project_name, decision, send_receive)
+        # SC-004: the record holds what was promised beside what happened.
+        backup_block["intent"] = plan["backup"]["outcome"]
+    finally:
+        short_turn.release()
+
+    # (12) FR-024 -- the gate again, on the confirmed call, AFTER the short
+    # turn is released and on a FRESHLY opened project (#514 T031): a parse
+    # batch may be working from an older detached snapshot in either sharing
+    # mode, and "has anything changed?" must not be answered from that copy.
+    # The backup above is already taken if this refuses; it is best-effort,
+    # never refuses, and a spare backup harms nothing.
+    again = await _evaluate_filing_gate(
+        runner, project_name, resolved, scope_key, fresh=True)
     if again.get("status") == "refused":
         return again["refusal"]
     gate_current = again.get("current") or gate_current
-
-    # FR-042 -- the run record lives outside every project folder. Refused
-    # here, before the backup and before anything is created.
-    from ...parse.record import get_record_dir
-
-    record_root = runner.record_dir or get_record_dir()
-    try:
-        filing_paths.assert_outside_project(record_root)
-    except filing_paths.ArtifactInsideProject as refused:
-        return error_response(
-            "server_state_error",
-            "Filing refused: the run-record directory is inside the FieldWorks "
-            "projects directory. Nothing was written.",
-            server_state="record_dir_inside_project",
-            component="filing",
-            state_description=str(refused),
-        )
-
-    # (13) FR-007 / FR-008 -- the backup, best-effort, before the writable open.
-    backup_block, no_recovery = _take_filing_backup(project_name, decision, send_receive)
-    # SC-004: the record holds what was promised beside what happened.
-    backup_block["intent"] = plan["backup"]["outcome"]
 
     # On a non-shared project the read worker is released before the writable
     # open: L-0 showed the two CANNOT hold it at once (FP_FileLockedError;
@@ -822,6 +870,10 @@ async def _handle_filing_request(
     else:
         result["no_recovery_warning"] = no_recovery
         result["backup"] = {"created": False, "reason": backup_block.get("reason")}
+    if queue_block is not None:
+        result["queue"] = queue_block
+    if turn_warnings:
+        result["notes"] = list(result["notes"]) + turn_warnings
     if decision.verdict == "open_shared":
         result["shared_mode_advisory"] = filing_wording.SHARED_MODE_ADVISORY
     elif shared:

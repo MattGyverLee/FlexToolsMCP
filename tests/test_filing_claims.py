@@ -256,3 +256,26 @@ async def test_it_clears_when_setup_refuses_a_non_hc_parser(filing_env):
     status = json.loads((await parse_handler.handle_flextools_parse_status(
         {"run_id": handle.run_id}))[0].text)
     assert "parser_engine_mismatch" in json.dumps(status), status
+
+
+def test_setup_itself_refuses_a_non_hc_parser(tmp_path):
+    """T034: the refusal above must come from the real `preflight()` call.
+
+    Drives `FilingBackend.setup` itself against a project whose active
+    parser is XAmple. Deleting the `self.preflight()` call in `setup`
+    makes this fail: setup would proceed past the check to the record
+    root and the agent lookup instead of refusing here.
+    """
+    from types import SimpleNamespace
+
+    from flextoolsmcp.server.filing.worker_filing import FilingBackend
+    from flextoolsmcp.server.parser_probe import ParserEngineMismatchError
+
+    backend = FilingBackend(PROJECT)
+    backend._project = SimpleNamespace(lp=SimpleNamespace(
+        MorphologicalDataOA=SimpleNamespace(ActiveParser="XAmple")))
+    with pytest.raises(ParserEngineMismatchError) as info:
+        backend.setup("run-x", {"record_root": str(tmp_path / "runs" / "run-x")})
+    assert info.value.detail["error_code"] == "parser_engine_mismatch"
+    assert info.value.detail["configured_engine"] == "XAmple"
+    assert backend._ctx is None, "nothing was bound for filing"

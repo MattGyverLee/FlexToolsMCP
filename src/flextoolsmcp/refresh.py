@@ -201,7 +201,11 @@ def _refresh_library(
             if library_path:
                 print(f"[INFO] {library_name} not installed; using repo path from .env: {library_path}")
             else:
-                install_cmd = "pip install flexlibs" if "stable" in output_prefix else "pip install pyflexicon"
+                install_cmd = (
+                    "pip install flexlibs"
+                    if import_name == "flexlibs"
+                    else "pip install pyflexicon"
+                )
                 print(f"[ERROR] {library_name} not installed and {env_var_name} not set in .env")
                 print(f"        Install with: {install_cmd}")
                 print(f"        Or uncomment {env_var_name} in .env")

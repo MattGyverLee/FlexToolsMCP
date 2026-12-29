@@ -21,6 +21,26 @@ from ._dual_path import alias_dual_path_modules as _alias_dual_path_modules
 # Setup logging
 logger = logging.getLogger(__name__)
 
+# Process-global state whose contract is per-session (not a keyed cache,
+# not once-per-process by design) must reset on session boundaries, or a
+# long-lived MCP server leaks it across sessions (issue #960: the FR-047
+# drill-down budget). Entries are (module, resetter) pairs, imported
+# lazily to avoid import cycles. tests/test_ratchet_session_boundary_resets.py
+# fences this registry: every reset_* whose docstring declares session
+# scope must be registered here.
+_SESSION_SCOPED_RESETTES = (
+    ("flextoolsmcp.server.handlers.parse.run_log", "reset_drill_down"),
+)
+
+
+def _reset_session_scoped_state() -> None:
+    """Reset every registered per-session process-global (see registry)."""
+    import importlib
+
+    for module_name, attr in _SESSION_SCOPED_RESETTES:
+        getattr(importlib.import_module(module_name), attr)()
+
+
 # Pre-compiled regex patterns for operation detail extraction (5-10x faster than re-compiling)
 _STATUS_PATTERN = re.compile(r"\[(OK|WARN|ERROR|INFO)\]\s+(.+)", re.MULTILINE)
 _NAME_PATTERN = re.compile(r"'([^']+)'")
@@ -660,6 +680,7 @@ class SessionState:
         fresh = SessionState()
         for f in fields(self):
             setattr(self, f.name, getattr(fresh, f.name))
+        _reset_session_scoped_state()
         logger.info("Session state reset to defaults")
 
     def configure(self, **kwargs) -> None:
@@ -724,6 +745,7 @@ class SessionState:
                 f"clearing discovery state."
             )
             self.clear_discovered_apis()
+            _reset_session_scoped_state()
         self.session_id = incoming_session_id
 
         # Warn on unrecognised kwargs to surface typos (e.g. write_enbled=True).

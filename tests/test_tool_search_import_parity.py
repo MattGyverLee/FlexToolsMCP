@@ -27,6 +27,7 @@ def test_tools_loader_package_tier_catches_valueerror():
     assert "from .tool_definitions import TOOLS" in block
     assert "except (ImportError, ValueError) as _dual_first_exc" in block
     assert "from server.tool_definitions import TOOLS" in block
+    assert "except (ImportError, ValueError) as _dual_second_exc" in block
 
 
 def test_valueerror_on_package_tier_falls_through():
@@ -55,5 +56,23 @@ def test_valueerror_chains_when_fallback_also_fails():
             primary_exceptions=(ImportError, ValueError),
         )
     assert "script tier failed" in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, ValueError)
+    assert "package tier failed" in str(excinfo.value.__cause__)
+
+
+def test_valueerror_chains_when_script_tier_valueerror_also_fails():
+    """Mirrors tool_search._tools inline ladder (issue #955)."""
+
+    def _ladder():
+        try:
+            raise ValueError("package tier failed")
+        except (ImportError, ValueError) as first_exc:
+            try:
+                raise ValueError("script tier failed")
+            except (ImportError, ValueError) as second_exc:
+                raise second_exc from first_exc
+
+    with pytest.raises(ValueError, match="script tier failed") as excinfo:
+        _ladder()
     assert isinstance(excinfo.value.__cause__, ValueError)
     assert "package tier failed" in str(excinfo.value.__cause__)

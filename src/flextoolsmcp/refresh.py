@@ -196,7 +196,7 @@ def _refresh_library(
                 print(f"[INFO] Using installed {library_name} from: {library_path}")
             else:
                 raise ImportError(f"{import_name}.__file__ is None")
-        except ImportError:
+        except (ImportError, ValueError):
             library_path = os.environ.get(env_var_name)
             if library_path:
                 print(f"[INFO] {library_name} not installed; using repo path from .env: {library_path}")

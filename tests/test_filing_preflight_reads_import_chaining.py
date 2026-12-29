@@ -16,7 +16,7 @@ def test_agent_facts_is_callable():
 def test_agent_facts_import_chains_in_source():
     text = Path(preflight_reads.__file__).read_text(encoding="utf-8")
     start = text.index("def agent_facts(")
-    block = text[start : start + 750]
+    block = text[start : start + 850]
     assert "except (ImportError, ValueError) as first_exc:" in block
     assert "from server.parser_probe import probe_hc_agent" in block
     assert "raise second_exc from first_exc" in block

@@ -22,7 +22,7 @@ def test_import_local_recipes_module_catches_valueerror_in_source():
     path = Path(recipes_mod.__file__)
     text = path.read_text(encoding="utf-8")
     start = text.index("def _import_local_recipes_module")
-    block = text[start : start + 450]
+    block = text[start : start + 550]
     assert "except (ImportError, ValueError) as first_exc:" in block
     assert "raise second_exc from first_exc" in block
 

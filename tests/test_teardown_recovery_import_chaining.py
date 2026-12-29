@@ -22,6 +22,7 @@ def test_ws_import_fallback_chains_in_source():
     path = Path(tr_mod.__file__)
     text = path.read_text(encoding="utf-8")
     assert "raise _ws_second from _ws_first" in text
+    assert "except (ImportError, ValueError) as _ws_first:" in text
 
 
 def test_dual_import_fallback_chains_when_both_fail():

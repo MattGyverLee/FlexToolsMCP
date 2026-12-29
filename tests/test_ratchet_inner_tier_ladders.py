@@ -24,6 +24,17 @@ ladder, extended to the whole class in #946's resolution -- it re-raises
 chained, so catching ``ValueError`` only preserves the
 ``raise ... from ...`` diagnostics, never masks. This replaces the
 per-module chaining slice PRs (#950/#952/#954/#956/#958 and peers).
+
+The same unsound exemption hid the *first* tier: a package-tier
+``from flextoolsmcp... import`` (or a pythonnet ``SIL.*`` import)
+executes the target module, whose relative imports can raise
+``ValueError``; catching only ``ImportError`` there makes the fallback
+tier unreachable (#963/#966). Rows therefore also enumerate every
+depth-0 handler whose body retries an import -- a fallback tier
+exists, so ``ValueError`` must fall through to it. Depth-0 degrade
+handlers with no fallback import (optional third-party imports) stay
+out: absolute third-party imports cannot raise the relative-import
+``ValueError``, and several already pair with ``except Exception``.
 """
 
 import ast
@@ -70,6 +81,15 @@ def _ladder_depth(node: ast.Try, parents: dict) -> int:
     return depth
 
 
+def _has_fallback_import(handler: ast.ExceptHandler) -> bool:
+    """Handler body retries an import (a further ladder tier exists)."""
+    return any(
+        isinstance(n, (ast.Import, ast.ImportFrom))
+        for stmt in handler.body
+        for n in ast.walk(stmt)
+    )
+
+
 def _nested_in_handler(node: ast.Try, parents: dict) -> bool:
     parent = parents.get(node)
     while parent is not None:
@@ -104,7 +124,8 @@ def _inner_tier_sites() -> list[tuple[str, int, set[str]]]:
                     for s in handler.body
                 )
                 if depth == 0 and not (
-                    chained_final and _nested_in_handler(node, parents)
+                    (chained_final and _nested_in_handler(node, parents))
+                    or _has_fallback_import(handler)
                 ):
                     continue
                 if depth == 0 and not _has_import(node.body) and not chained_final:

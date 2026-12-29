@@ -529,7 +529,7 @@ def _load_library_api_index(
                 index.liblcm_entities_epoch += 1
                 try:
                     from flextoolsmcp.server.handlers.api import clear_inherited_members_cache
-                except ImportError as _dual_first_exc:
+                except (ImportError, ValueError) as _dual_first_exc:
                     try:
                         from server.handlers.api import clear_inherited_members_cache
                     except (ImportError, ValueError) as _dual_second_exc:

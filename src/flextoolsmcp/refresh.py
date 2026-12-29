@@ -363,7 +363,13 @@ def apply_categorization() -> bool:
             return True
 
         if __package__:
-            from .archive_old_versions import max_version_string
+            try:
+                from .archive_old_versions import max_version_string
+            except (ImportError, ValueError) as _categorize_archive_first:
+                try:
+                    from archive_old_versions import max_version_string
+                except (ImportError, ValueError) as _categorize_archive_second:
+                    raise _categorize_archive_second from _categorize_archive_first
         else:
             from archive_old_versions import max_version_string
 

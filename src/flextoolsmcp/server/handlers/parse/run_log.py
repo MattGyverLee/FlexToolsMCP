@@ -330,7 +330,13 @@ async def handle_flextools_parse_log(args: dict) -> List[TextContent]:
             ]
         if summary.get("project_changed_since_open"):
             # #500: any run, single word or batch.
-            from ...parse.project_change import PROJECT_CHANGED_WARNING
+            try:
+                from ...parse.project_change import PROJECT_CHANGED_WARNING
+            except (ImportError, ValueError) as _pc_first_exc:
+                try:
+                    from server.parse.project_change import PROJECT_CHANGED_WARNING
+                except (ImportError, ValueError) as _pc_second_exc:
+                    raise _pc_second_exc from _pc_first_exc
 
             summary["warnings"] = list(summary.get("warnings") or []) + [
                 PROJECT_CHANGED_WARNING

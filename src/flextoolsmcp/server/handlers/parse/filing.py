@@ -274,7 +274,13 @@ async def _evaluate_filing_gate(
     confirmed pass (`fresh=True`, T031) reads a freshly opened project, not
     a running batch's older snapshot.
     """
-    from ...filing import gate as filing_gate
+    try:
+        from ...filing import gate as filing_gate
+    except (ImportError, ValueError) as _fg_first_exc:
+        try:
+            from server.filing import gate as filing_gate
+        except (ImportError, ValueError) as _fg_second_exc:
+            raise _fg_second_exc from _fg_first_exc
 
     try:
         current = await runner.filing_gate(

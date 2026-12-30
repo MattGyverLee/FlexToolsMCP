@@ -293,6 +293,7 @@ def busy_response(exc: "ProjectBusy", *, op_id: Optional[str] = None,
             try:
                 from server.response_utils import error_response
             except (ImportError, ValueError) as _server_exc:
+                _bare_exc.__cause__ = _bare_pkg_exc  # preserve first tier in chain
                 raise _server_exc from _bare_exc
 
     detail = {k: v for k, v in exc.detail.items() if k != "error_code"}

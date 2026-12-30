@@ -22,6 +22,7 @@ except (ImportError, ValueError) as first_exc:  # noqa: F841
         try:
             from server.response_utils import build_response_with_context, error_response
         except (ImportError, ValueError) as third_exc:
+            second_exc.__cause__ = first_exc  # preserve first tier in chain
             raise third_exc from second_exc
 
 from .common import (

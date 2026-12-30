@@ -47,39 +47,39 @@ ALLOWLIST: dict[str, str] = {
         "probe_filing_surface is documented 'Never raises'; a dead "
         "probe reports load_failed, import failures included"
     ),
-    "src/flextoolsmcp/server/handlers/execution.py:1573": (
+    "src/flextoolsmcp/server/handlers/execution.py:1574": (
         "CP3 lock diagnosis must never turn a lock error into a "
         "crash; any failure -- import, probe, diagnosis -- degrades "
         "to the generic hint"
     ),
-    "src/flextoolsmcp/server/handlers/execution.py:2412": (
+    "src/flextoolsmcp/server/handlers/execution.py:2413": (
         "active writing-system read is best-effort; a failed read "
         "only defers to the runtime guard"
     ),
-    "src/flextoolsmcp/server/handlers/execution.py:2576": (
+    "src/flextoolsmcp/server/handlers/execution.py:2577": (
         "validate_only project_lock probe is a read-only preflight "
         "report, never allowed to crash on a probe failure"
     ),
-    "src/flextoolsmcp/server/handlers/parse/common.py:490": (
+    "src/flextoolsmcp/server/handlers/parse/common.py:491": (
         "_probe_access is documented 'Never fails the comparison'; "
         "an unknown access state is not a failure"
     ),
-    "src/flextoolsmcp/server.py:520": (
+    "src/flextoolsmcp/server.py:521": (
         "index JSON load failure is logged and the library serves "
         "unloaded; the cache-clear import is part of that load"
     ),
-    "src/flextoolsmcp/server.py:1278": (
+    "src/flextoolsmcp/server.py:1279": (
         "parse telemetry is wrapped so a bug in it can never "
         "surface as a tool-call failure"
     ),
-    "src/flextoolsmcp/server.py:1553": (
+    "src/flextoolsmcp/server.py:1554": (
         "project .env load must never block startup"
     ),
-    "src/flextoolsmcp/server.py:1615": (
+    "src/flextoolsmcp/server.py:1616": (
         "backup-store startup prune is best-effort; never blocks "
         "startup"
     ),
-    "src/flextoolsmcp/server.py:1634": (
+    "src/flextoolsmcp/server.py:1635": (
         "filing-run startup sweep is log-only; never blocks startup"
     ),
 }

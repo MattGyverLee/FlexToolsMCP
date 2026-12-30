@@ -58,7 +58,11 @@ except (ImportError, ValueError) as _response_utils_first:
         try:
             from server.response_utils import build_response_with_context, error_response
         except (ImportError, ValueError) as _response_utils_third:
-            raise _response_utils_third from _response_utils_second
+            try:
+                raise _response_utils_second from _response_utils_first
+            except (ImportError, ValueError) as _chained_second:
+                raise _response_utils_third from _chained_second
+        raise _response_utils_second from _response_utils_first
 
 # json_response / session_state come from the shared kernel helper; the other
 # two returned slots are unused here and intentionally discarded.

@@ -122,6 +122,7 @@ except (ImportError, ValueError) as _local_imports_first_exc:
             try:
                 from server.response_utils import error_response
             except (ImportError, ValueError) as _script_server_exc:
+                _script_bare_exc.__cause__ = _local_imports_first_exc  # preserve first tier in chain
                 raise _script_server_exc from _script_bare_exc
         import curated_deprecations
     except (ImportError, ValueError) as _local_imports_second_exc:

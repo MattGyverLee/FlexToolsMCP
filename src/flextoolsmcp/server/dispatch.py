@@ -64,7 +64,18 @@ def _dual_import_fallback(primary: Callable[[], _T], fallback: Callable[[], _T])
         try:
             return fallback()
         except (ImportError, ValueError) as second_exc:
-            raise second_exc from first_exc
+            # Graft the first tier at the tail of any chain the fallback
+            # already carries (nested three-tier helpers chain
+            # final->middle); `raise second_exc from first_exc` would
+            # replace that inner chain and drop the middle tier.
+            _tail = second_exc
+            _seen = {id(_tail)}
+            while _tail.__cause__ is not None and id(_tail.__cause__) not in _seen:
+                _tail = _tail.__cause__
+                _seen.add(id(_tail))
+            if _tail is not first_exc:
+                _tail.__cause__ = first_exc
+            raise second_exc
 
 
 # ============================================================

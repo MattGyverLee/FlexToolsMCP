@@ -58,6 +58,7 @@ except (ImportError, ValueError) as _response_utils_first:
         try:
             from server.response_utils import build_response_with_context, error_response
         except (ImportError, ValueError) as _response_utils_third:
+            _response_utils_second.__cause__ = _response_utils_first  # preserve first tier in chain
             raise _response_utils_third from _response_utils_second
 
 # json_response / session_state come from the shared kernel helper; the other

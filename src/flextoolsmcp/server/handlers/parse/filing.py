@@ -671,7 +671,13 @@ async def _handle_filing_request(
     # project -- holding the turn across that open would wait on ourselves.
     # Filing waits at most 300 s for its turn (design D5); at the limit the
     # answer is project_busy and nothing was written or backed up.
-    from ... import project_queue, project_turn
+    try:
+        from ... import project_queue, project_turn
+    except (ImportError, ValueError) as _pq_first_exc:
+        try:
+            from server import project_queue, project_turn
+        except (ImportError, ValueError) as _pq_second_exc:
+            raise _pq_second_exc from _pq_first_exc
 
     open_name, open_name_warning = project_queue.on_disk_project_stem_checked(project_name)
     try:

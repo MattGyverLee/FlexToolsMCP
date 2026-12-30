@@ -563,7 +563,13 @@ async def _handle_filing_request(
             "next_step": None,
         }))
     fingerprint = build_fingerprint(resolved, engine)
-    from ...parse.fingerprint import fingerprint_key
+    try:
+        from ...parse.fingerprint import fingerprint_key
+    except (ImportError, ValueError) as _fp_key_first_exc:
+        try:
+            from server.parse.fingerprint import fingerprint_key
+        except (ImportError, ValueError) as _fp_key_second_exc:
+            raise _fp_key_second_exc from _fp_key_first_exc
 
     scope_key = fingerprint_key(fingerprint.to_dict())
 

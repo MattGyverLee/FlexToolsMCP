@@ -33,7 +33,11 @@ except (ImportError, ValueError) as first_exc:  # noqa: F841
         try:
             from server.response_utils import build_response_with_context, error_response
         except (ImportError, ValueError) as third_exc:
-            raise third_exc from second_exc
+            try:
+                raise second_exc from first_exc
+            except (ImportError, ValueError) as chained_second:
+                raise third_exc from chained_second
+        raise second_exc from first_exc
 
 try:
     from ..progress import get_progress_reporter, progress_heartbeat

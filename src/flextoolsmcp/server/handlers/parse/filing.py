@@ -330,7 +330,13 @@ def _write_plan_detail(plan: Dict[str, Any], plan_id: str) -> Dict[str, Any]:
     the preview still stands, it just cannot point at the full lists.
     """
     import os
-    from ...parse.record import get_record_dir
+    try:
+        from ...parse.record import get_record_dir
+    except (ImportError, ValueError) as _plan_rec_first_exc:
+        try:
+            from server.parse.record import get_record_dir
+        except (ImportError, ValueError) as _plan_rec_second_exc:
+            raise _plan_rec_second_exc from _plan_rec_first_exc
 
     try:
         record_root = get_runner().record_dir or get_record_dir()
@@ -745,7 +751,13 @@ async def _handle_filing_request(
 
         # FR-042 -- the run record lives outside every project folder.
         # Refused here, before the backup and before anything is created.
-        from ...parse.record import get_record_dir
+        try:
+            from ...parse.record import get_record_dir
+        except (ImportError, ValueError) as _fp_rec_first_exc:
+            try:
+                from server.parse.record import get_record_dir
+            except (ImportError, ValueError) as _fp_rec_second_exc:
+                raise _fp_rec_second_exc from _fp_rec_first_exc
 
         record_root = runner.record_dir or get_record_dir()
         try:

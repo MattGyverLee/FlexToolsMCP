@@ -703,7 +703,13 @@ async def _handle_filing_request(
             # non-shared project, so the worker is released FIRST and access
             # is decided on what remains. Anyone else holding it now is a
             # refusal. On a SHARED project the two coexist (live).
-            from ...parse.worker_client import SHARED_ROLE
+            try:
+                from ...parse.worker_client import SHARED_ROLE
+            except (ImportError, ValueError) as _l0_sr_first_exc:
+                try:
+                    from server.parse.worker_client import SHARED_ROLE  # type: ignore
+                except (ImportError, ValueError) as _l0_sr_second_exc:
+                    raise _l0_sr_second_exc from _l0_sr_first_exc
 
             await runner.release_worker(project_name, role=SHARED_ROLE)
             decision = write_ladder.probe_write_access(project_name)
@@ -788,7 +794,13 @@ async def _handle_filing_request(
     # reads are refused while the run holds the project.
     shared = sharing or decision.verdict == "open_shared"
     if not shared:
-        from ...parse.worker_client import SHARED_ROLE
+        try:
+            from ...parse.worker_client import SHARED_ROLE
+        except (ImportError, ValueError) as _preopen_sr_first_exc:
+            try:
+                from server.parse.worker_client import SHARED_ROLE  # type: ignore
+            except (ImportError, ValueError) as _preopen_sr_second_exc:
+                raise _preopen_sr_second_exc from _preopen_sr_first_exc
 
         await runner.release_worker(project_name, role=SHARED_ROLE)
 

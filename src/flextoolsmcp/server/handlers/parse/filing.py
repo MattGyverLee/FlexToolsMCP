@@ -808,8 +808,15 @@ async def _handle_filing_request(
             "The filing claim for this project could not be taken. Nothing was written.",
             error_type="FilingClaimUnavailable",
         )
-    from ...filing.client import FILING_ROLE
-    from ...filing.observer import FilingObserver
+    try:
+        from ...filing.client import FILING_ROLE
+        from ...filing.observer import FilingObserver
+    except (ImportError, ValueError) as _fo_first_exc:
+        try:
+            from server.filing.client import FILING_ROLE
+            from server.filing.observer import FilingObserver
+        except (ImportError, ValueError) as _fo_second_exc:
+            raise _fo_second_exc from _fo_first_exc
 
     observer = FilingObserver(
         project_name=project_name,

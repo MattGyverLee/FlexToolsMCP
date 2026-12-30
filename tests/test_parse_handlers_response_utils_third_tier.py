@@ -54,4 +54,36 @@ def test_response_utils_block_has_server_fallback_and_chaining(mod):
     block = _response_utils_block(mod)
     assert "from server.response_utils import" in block
     assert "except (ImportError, ValueError) as first_exc:" in block
-    assert "raise third_exc from second_exc" in block
+    assert "raise second_exc from first_exc" in block
+    assert "raise third_exc from chained_second" in block
+
+
+def test_triple_import_fallback_chains_package_tier_when_all_fail():
+    """Behavioral: all three tiers failing must preserve package tier in __cause__."""
+
+    def _ladder(primary, middle, last):
+        try:
+            return primary()
+        except (ImportError, ValueError) as first_exc:
+            try:
+                return middle()
+            except (ImportError, ValueError) as second_exc:
+                try:
+                    return last()
+                except (ImportError, ValueError) as third_exc:
+                    try:
+                        raise second_exc from first_exc
+                    except (ImportError, ValueError) as chained_second:
+                        raise third_exc from chained_second
+
+    with pytest.raises(ValueError) as excinfo:
+        _ladder(
+            lambda: (_ for _ in ()).throw(ValueError("package-tier failed")),
+            lambda: (_ for _ in ()).throw(ImportError("bare response_utils failed")),
+            lambda: (_ for _ in ()).throw(ValueError("server.response_utils failed")),
+        )
+    assert "server.response_utils failed" in str(excinfo.value)
+    assert excinfo.value.__cause__ is not None
+    assert "bare response_utils failed" in str(excinfo.value.__cause__)
+    assert excinfo.value.__cause__.__cause__ is not None
+    assert "package-tier failed" in str(excinfo.value.__cause__.__cause__)

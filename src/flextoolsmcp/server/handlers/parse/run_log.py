@@ -314,7 +314,13 @@ async def handle_flextools_parse_log(args: dict) -> List[TextContent]:
         summary["run_spine"] = meta.effective_spine if meta is not None else IN_PROCESS_SPINE
         if meta is not None and meta.words_path is not None:
             # A batch run: the US5 report, computed from the artifact alone.
-            from ...signals.report import build_report
+            try:
+                from ...signals.report import build_report
+            except (ImportError, ValueError) as _br_first_exc:
+                try:
+                    from server.signals.report import build_report
+                except (ImportError, ValueError) as _br_second_exc:
+                    raise _br_second_exc from _br_first_exc
 
             summary["report"] = build_report(
                 record.iter_results(),

@@ -142,7 +142,13 @@ def _sandbox_log_section(record, meta, section: str) -> Dict[str, Any]:
 
 def _log_record(run_id: str):
     """The run's on-disk record, or None if no such run exists."""
-    from ...parse.record import RunRecord, is_valid_run_id
+    try:
+        from ...parse.record import RunRecord, is_valid_run_id
+    except (ImportError, ValueError) as _lr_first_exc:
+        try:
+            from server.parse.record import RunRecord, is_valid_run_id
+        except (ImportError, ValueError) as _lr_second_exc:
+            raise _lr_second_exc from _lr_first_exc
 
     if not is_valid_run_id(run_id):
         return None
@@ -153,7 +159,13 @@ def _log_record(run_id: str):
 
 
 def _run_not_found(run_id: str) -> List[TextContent]:
-    from ...parse.record import list_run_ids
+    try:
+        from ...parse.record import list_run_ids
+    except (ImportError, ValueError) as _rnf_first_exc:
+        try:
+            from server.parse.record import list_run_ids
+        except (ImportError, ValueError) as _rnf_second_exc:
+            raise _rnf_second_exc from _rnf_first_exc
 
     runner = common._runner
     known = list(runner.known_run_ids()) if runner is not None else []

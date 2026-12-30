@@ -900,7 +900,13 @@ def _take_filing_backup(project_name: str, decision, send_receive):
     that would land inside the projects directory is not written at all
     (FR-042). Returns `(backup_block, no_recovery_warning_or_None)`.
     """
-    from ... import backup as backup_mod
+    try:
+        from ... import backup as backup_mod
+    except (ImportError, ValueError) as _fb_first_exc:
+        try:
+            from server import backup as backup_mod
+        except (ImportError, ValueError) as _fb_second_exc:
+            raise _fb_second_exc from _fb_first_exc
 
     try:
         filing_paths.assert_outside_project(backup_mod.BACKUP_ROOT)

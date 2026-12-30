@@ -252,7 +252,13 @@ def _drill_down_budget(cap: Optional[int]):
     """The session's budget, created on the first request that names a cap."""
     global _drill_down
     if _drill_down is None and cap is not None:
-        from ...signals.clustering import DrillDownBudget
+        try:
+            from ...signals.clustering import DrillDownBudget
+        except (ImportError, ValueError) as _ddb_first_exc:
+            try:
+                from server.signals.clustering import DrillDownBudget
+            except (ImportError, ValueError) as _ddb_second_exc:
+                raise _ddb_second_exc from _ddb_first_exc
 
         _drill_down = DrillDownBudget(int(cap))
     return _drill_down

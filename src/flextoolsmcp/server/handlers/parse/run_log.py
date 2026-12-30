@@ -523,8 +523,20 @@ async def handle_flextools_parse_diff(args: dict) -> List[TextContent]:
     Read-only. Reads two run records; never reaches a worker or the engine
     check (FR-024).
     """
-    from ...parse.diff import RunNotComparable, compare_runs
-    from ...parse.fingerprint import ScopeMismatch
+    try:
+        from ...parse.diff import RunNotComparable, compare_runs
+    except (ImportError, ValueError) as _pd_first_exc:
+        try:
+            from server.parse.diff import RunNotComparable, compare_runs
+        except (ImportError, ValueError) as _pd_second_exc:
+            raise _pd_second_exc from _pd_first_exc
+    try:
+        from ...parse.fingerprint import ScopeMismatch
+    except (ImportError, ValueError) as _sm_first_exc:
+        try:
+            from server.parse.fingerprint import ScopeMismatch
+        except (ImportError, ValueError) as _sm_second_exc:
+            raise _sm_second_exc from _sm_first_exc
 
     baseline_id = str(args.get("baseline_run_id") or "")
     current_id = str(args.get("current_run_id") or "")

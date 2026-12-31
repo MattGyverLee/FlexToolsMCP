@@ -93,7 +93,13 @@ def _sandbox_fingerprint(plan: _SandboxPlan) -> Dict[str, Any]:
     `vernacular_ws` is not known without opening the project; it is left
     empty rather than guessed (a diff reconciles it -- US6).
     """
-    from ...parse.fingerprint import ScopeFingerprint
+    try:
+        from ...parse.fingerprint import ScopeFingerprint
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.fingerprint import ScopeFingerprint
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     return ScopeFingerprint(
         scope_kind="words",
@@ -128,7 +134,13 @@ def _sandbox_submitted_advisories(plan: _SandboxPlan) -> List[str]:
 
 
 def _sandbox_versions(plan: _SandboxPlan) -> Dict[str, Any]:
-    from ...sandbox import script as sandbox_script
+    try:
+        from ...sandbox import script as sandbox_script
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import script as sandbox_script
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     try:
         hcparse = sandbox_script.read_hcparse_version()
@@ -188,7 +200,13 @@ def _sandbox_origin(project_name: str, name: Optional[str]) -> Dict[str, Any]:
     """
     if name is None:
         return {}
-    from ...sandbox import store as sandbox_store
+    try:
+        from ...sandbox import store as sandbox_store
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import store as sandbox_store
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     origin = sandbox_store.read_origin(project_name, name) or {}
     origin_project = origin.get("project") if isinstance(origin.get("project"), str) else None
@@ -260,7 +278,13 @@ def _with_grammar_scan(rungs: List[Dict[str, Any]], project_name) -> List[Dict[s
 def _sandbox_staleness_fields(plan: _SandboxPlan) -> Dict[str, Any]:
     if plan.staleness is None:
         return {}
-    from ...parse.diff import SHARED_MODE_NOTE
+    try:
+        from ...parse.diff import SHARED_MODE_NOTE
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.diff import SHARED_MODE_NOTE
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     return {"staleness": plan.staleness, "staleness_note": SHARED_MODE_NOTE}
 
@@ -390,9 +414,27 @@ async def _sandbox_create(plan: _SandboxPlan) -> List[TextContent]:
     creates or deletes work folders. No run id exists: a generation failure
     is `parser_config_failed` with `run_id: null` (section 5.2).
     """
-    from ...sandbox import cache as sandbox_cache
-    from ...sandbox import script as sandbox_script
-    from ...sandbox import workdir as sandbox_workdir
+    try:
+        from ...sandbox import cache as sandbox_cache
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import cache as sandbox_cache
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
+    try:
+        from ...sandbox import script as sandbox_script
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import script as sandbox_script
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
+    try:
+        from ...sandbox import workdir as sandbox_workdir
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import workdir as sandbox_workdir
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     request, project_name = plan.request, plan.project_name
     name = request.sandbox
@@ -631,7 +673,13 @@ def _sandbox_seed(plan: _SandboxPlan) -> List[TextContent]:
     a completed sandbox PARSE run of this project (`run_not_seedable`); the
     name is valid and new (`name_invalid` / `corpus_exists`).
     """
-    from ...parse.record import RunRecord
+    try:
+        from ...parse.record import RunRecord
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.record import RunRecord
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     request, project_name = plan.request, plan.project_name
     run_id = request.from_run_id

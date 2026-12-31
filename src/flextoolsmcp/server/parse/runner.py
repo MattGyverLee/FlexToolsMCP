@@ -1162,7 +1162,13 @@ class ParseRunner:
         if self._sandbox_swept:
             return
         self._sandbox_swept = True
-        from ..sandbox import workdir
+        try:
+            from ..sandbox import workdir
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.sandbox import workdir
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         live = [h.run_id for h in self._runs.values() if not h.is_terminal] + [exclude]
         try:
@@ -1313,7 +1319,13 @@ class ParseRunner:
             self._persist_progress(handle)
         elif kind == "load_baseline":
             # Keyed to the fingerprint and stored BESIDE it (FR-023, D-3).
-            from .fingerprint import fingerprint_key
+            try:
+                from .fingerprint import fingerprint_key
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.parse.fingerprint import fingerprint_key
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
 
             baseline = dict(message.get("baseline") or {})
             if handle.scope_fingerprint is not None:

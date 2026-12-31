@@ -965,7 +965,13 @@ def get_pattern_tracker() -> Optional[PatternTracker]:
 
 def _register_kernel_module_aliases() -> None:
     """Collapse dual import spellings for kernel and its SessionState module."""
-    from ._dual_path import alias_dual_path_modules
+    try:
+        from ._dual_path import alias_dual_path_modules
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server._dual_path import alias_dual_path_modules
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     alias_dual_path_modules(
         ("flextoolsmcp.server.kernel", "server.kernel"),

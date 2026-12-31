@@ -143,7 +143,13 @@ FORBIDDEN_WORDS = ("tacit", "unreviewed", "auto_approved", "auto-approved")
 
 
 def _cp3_counter_divergences() -> tuple:
-    from ..parse.record import COUNTER_DIVERGENCES
+    try:
+        from ..parse.record import COUNTER_DIVERGENCES
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.record import COUNTER_DIVERGENCES
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     return tuple(COUNTER_DIVERGENCES)
 

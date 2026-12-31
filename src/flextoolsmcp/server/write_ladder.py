@@ -282,7 +282,13 @@ def backup_intent(
     if once_per_session and _was_backed_up(session_state, project_name, session_key):
         return BackupIntent(outcome="not_expected", reason="already_backed_up_this_session")
     if predict_skips:
-        from .backup import predict_backup_skip
+        try:
+            from .backup import predict_backup_skip
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.backup import predict_backup_skip
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         skip = predict_backup_skip(project_name)
         if skip is not None:
@@ -292,7 +298,13 @@ def backup_intent(
         # Issue #218: disclose what the backup store's size/age caps would
         # evict, so the filing plan's backup block can say what will
         # disappear before the user confirms. Best-effort, never raises.
-        from .backup import predict_prune_eviction
+        try:
+            from .backup import predict_prune_eviction
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.backup import predict_prune_eviction
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         intent.details["prune_eviction"] = predict_prune_eviction(project_name)
     return intent
@@ -322,7 +334,13 @@ def take_backup(
     if once_per_session and _was_backed_up(session_state, project_name, session_key):
         return None
     if perform is None:
-        from .backup import perform_pre_write_backup as perform
+        try:
+            from .backup import perform_pre_write_backup as perform
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.backup import perform_pre_write_backup as perform
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
     try:
         result = perform(project_name, backup_before_write=backup_before_write)
     except Exception as exc:  # noqa: BLE001 -- best-effort; must never raise

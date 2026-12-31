@@ -358,7 +358,13 @@ def _refusal_from_row(row: Dict[str, Any]) -> Dict[str, Any]:
     the caller, and a shared hint would undo the distinction the outcomes
     exist to draw.
     """
-    from ...parse.resolver import Resolution, refusal_detail
+    try:
+        from ...parse.resolver import Resolution, refusal_detail
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.resolver import Resolution, refusal_detail
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     class _Spec:
         headword = row.get("morph") if isinstance(row.get("morph"), str) else None

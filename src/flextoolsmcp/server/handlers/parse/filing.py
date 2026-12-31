@@ -274,7 +274,13 @@ async def _evaluate_filing_gate(
     confirmed pass (`fresh=True`, T031) reads a freshly opened project, not
     a running batch's older snapshot.
     """
-    from ...filing import gate as filing_gate
+    try:
+        from ...filing import gate as filing_gate
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.filing import gate as filing_gate
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     try:
         current = await runner.filing_gate(
@@ -330,7 +336,13 @@ def _write_plan_detail(plan: Dict[str, Any], plan_id: str) -> Dict[str, Any]:
     the preview still stands, it just cannot point at the full lists.
     """
     import os
-    from ...parse.record import get_record_dir
+    try:
+        from ...parse.record import get_record_dir
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.record import get_record_dir
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     try:
         record_root = get_runner().record_dir or get_record_dir()
@@ -563,7 +575,13 @@ async def _handle_filing_request(
             "next_step": None,
         }))
     fingerprint = build_fingerprint(resolved, engine)
-    from ...parse.fingerprint import fingerprint_key
+    try:
+        from ...parse.fingerprint import fingerprint_key
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.fingerprint import fingerprint_key
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     scope_key = fingerprint_key(fingerprint.to_dict())
 
@@ -671,7 +689,13 @@ async def _handle_filing_request(
     # project -- holding the turn across that open would wait on ourselves.
     # Filing waits at most 300 s for its turn (design D5); at the limit the
     # answer is project_busy and nothing was written or backed up.
-    from ... import project_queue, project_turn
+    try:
+        from ... import project_queue, project_turn
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server import project_queue, project_turn
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     open_name, open_name_warning = project_queue.on_disk_project_stem_checked(project_name)
     try:
@@ -703,7 +727,13 @@ async def _handle_filing_request(
             # non-shared project, so the worker is released FIRST and access
             # is decided on what remains. Anyone else holding it now is a
             # refusal. On a SHARED project the two coexist (live).
-            from ...parse.worker_client import SHARED_ROLE
+            try:
+                from ...parse.worker_client import SHARED_ROLE
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.parse.worker_client import SHARED_ROLE
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
 
             await runner.release_worker(project_name, role=SHARED_ROLE)
             decision = write_ladder.probe_write_access(project_name)
@@ -745,7 +775,13 @@ async def _handle_filing_request(
 
         # FR-042 -- the run record lives outside every project folder.
         # Refused here, before the backup and before anything is created.
-        from ...parse.record import get_record_dir
+        try:
+            from ...parse.record import get_record_dir
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.record import get_record_dir
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         record_root = runner.record_dir or get_record_dir()
         try:
@@ -788,7 +824,13 @@ async def _handle_filing_request(
     # reads are refused while the run holds the project.
     shared = sharing or decision.verdict == "open_shared"
     if not shared:
-        from ...parse.worker_client import SHARED_ROLE
+        try:
+            from ...parse.worker_client import SHARED_ROLE
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.worker_client import SHARED_ROLE
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         await runner.release_worker(project_name, role=SHARED_ROLE)
 
@@ -808,8 +850,20 @@ async def _handle_filing_request(
             "The filing claim for this project could not be taken. Nothing was written.",
             error_type="FilingClaimUnavailable",
         )
-    from ...filing.client import FILING_ROLE
-    from ...filing.observer import FilingObserver
+    try:
+        from ...filing.client import FILING_ROLE
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.filing.client import FILING_ROLE
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
+    try:
+        from ...filing.observer import FilingObserver
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.filing.observer import FilingObserver
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     observer = FilingObserver(
         project_name=project_name,
@@ -900,7 +954,13 @@ def _take_filing_backup(project_name: str, decision, send_receive):
     that would land inside the projects directory is not written at all
     (FR-042). Returns `(backup_block, no_recovery_warning_or_None)`.
     """
-    from ... import backup as backup_mod
+    try:
+        from ... import backup as backup_mod
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server import backup as backup_mod
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     try:
         filing_paths.assert_outside_project(backup_mod.BACKUP_ROOT)

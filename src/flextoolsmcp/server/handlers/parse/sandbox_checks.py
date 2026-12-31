@@ -615,7 +615,13 @@ def _sandbox_engine_check(project_name: str) -> Optional[Dict[str, Any]]:
     hint). An unreadable or unlocatable `.fwdata` fails safe to a mismatch
     with the engine module's "could not be read" hint. Creates no file.
     """
-    from ...sandbox import engine as sandbox_engine
+    try:
+        from ...sandbox import engine as sandbox_engine
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import engine as sandbox_engine
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     fwdata = _sandbox_fwdata_path(project_name)
     if fwdata is None:
@@ -675,7 +681,13 @@ def _sandbox_access(plan: _SandboxPlan) -> None:
         # it read, so the run's grammar is not unverifiable.
         return None
     if verdict in SANDBOX_STALENESS_VERDICTS:
-        from ...parse.diff import SHARED_MODE_STALENESS
+        try:
+            from ...parse.diff import SHARED_MODE_STALENESS
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.diff import SHARED_MODE_STALENESS
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         plan.staleness = SHARED_MODE_STALENESS
         plan.project_state["staleness"] = SHARED_MODE_STALENESS
@@ -708,8 +720,20 @@ def _sandbox_space_check(request: ParseSandboxInput, project_name: str) -> Optio
     """
     if not _sandbox_generation_may_run(request):
         return None
-    from ...sandbox import cache as sandbox_cache
-    from ...sandbox import workdir as sandbox_workdir
+    try:
+        from ...sandbox import cache as sandbox_cache
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import cache as sandbox_cache
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
+    try:
+        from ...sandbox import workdir as sandbox_workdir
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import workdir as sandbox_workdir
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     fwdata = _sandbox_fwdata_path(project_name)
     ghc = parser_probe.discover_generate_hc_config()

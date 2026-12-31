@@ -84,7 +84,13 @@ def _batch_block(handle) -> Dict[str, Any]:
         "engine_changed_midjob": handle.engine_changed_midjob,
     }
     if handle.counters is not None:
-        from ...parse.record import COUNTER_DIVERGENCES
+        try:
+            from ...parse.record import COUNTER_DIVERGENCES
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.record import COUNTER_DIVERGENCES
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         block["counters"] = handle.counters.to_dict()
         block["counter_divergences"] = list(COUNTER_DIVERGENCES)

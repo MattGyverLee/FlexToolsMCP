@@ -156,7 +156,13 @@ def _worker_client_class():
     `client` never imports this module at top level (it imports it lazily),
     so there is no import cycle.
     """
-    from . import client as _client_mod
+    try:
+        from . import client as _client_mod
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import client as _client_mod
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     return _client_mod.ParseWorkerClient
 

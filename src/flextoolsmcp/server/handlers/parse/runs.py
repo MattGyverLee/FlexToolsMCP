@@ -366,7 +366,13 @@ async def handle_flextools_parse_cancel(args: dict) -> List[TextContent]:
         returned at once. The run is `cancelled` only when the worker has
         actually stopped, which `flextools_parse_status` reports.
     """
-    from ...parse.runner import RunAlreadyTerminal
+    try:
+        from ...parse.runner import RunAlreadyTerminal
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.runner import RunAlreadyTerminal
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     run_id = str(args.get("run_id") or "")
     runner = get_runner()
@@ -421,7 +427,13 @@ def _sandbox_summary_block(handle, sandbox: Dict[str, Any]) -> Dict[str, Any]:
     """data-model 6.6: counts by outcome (parse) or by classification (test)."""
     if sandbox.get("mode") == "test":
         return _sandbox_test_summary(handle, sandbox)
-    from ...sandbox import classify as sandbox_classify
+    try:
+        from ...sandbox import classify as sandbox_classify
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import classify as sandbox_classify
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     lines = [r for r in (getattr(handle, "results", None) or [])
              if isinstance(r, dict) and isinstance(r.get("parse"), dict)
@@ -442,7 +454,13 @@ def _sandbox_worker_section(sandbox: Dict[str, Any]) -> Dict[str, Any]:
 
 def _sandbox_test_summary(handle, sandbox: Dict[str, Any]) -> Dict[str, Any]:
     """data-model 6.6's test block: classifications, engine_counters, agreement."""
-    from ...sandbox import classify as sandbox_classify
+    try:
+        from ...sandbox import classify as sandbox_classify
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import classify as sandbox_classify
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     lines = [r for r in (getattr(handle, "results", None) or [])
              if isinstance(r, dict) and isinstance(r.get("assertion"), dict)]

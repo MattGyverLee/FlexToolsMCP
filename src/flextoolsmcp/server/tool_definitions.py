@@ -82,7 +82,13 @@ class ToolDef:
         """Get cached schema, or generate and cache it on first call."""
         if self._cached_schema is None:
             # Defer import to avoid circular dependencies
-            from .utils import model_to_tool_schema
+            try:
+                from .utils import model_to_tool_schema
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.utils import model_to_tool_schema
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
             self._cached_schema = model_to_tool_schema(self.input_model)
         return self._cached_schema
 

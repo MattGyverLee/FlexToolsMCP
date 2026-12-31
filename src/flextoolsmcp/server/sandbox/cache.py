@@ -483,7 +483,13 @@ def invalidate(project: str) -> int:
     # worker client, and a cache must never break its caller.
     if count:
         with suppress(Exception):
-            from . import pool as _pool_mod
+            try:
+                from . import pool as _pool_mod
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.sandbox import pool as _pool_mod
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
             _pool_mod.notify_project_invalidated(project)
     return count
 
@@ -534,7 +540,13 @@ def prune(project: str, keep: int = DEFAULT_KEEP) -> List[str]:
     # invalidate() above.
     if deleted:
         with suppress(Exception):
-            from . import pool as _pool_mod
+            try:
+                from . import pool as _pool_mod
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.sandbox import pool as _pool_mod
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
             _pool_mod.notify_keys_pruned(deleted)
     return deleted
 

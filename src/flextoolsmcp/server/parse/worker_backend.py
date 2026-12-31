@@ -401,8 +401,20 @@ class _StubBackend(_ParseBackend):
         Goes through the real ordering helper so the stub cannot disagree
         with production about order-then-truncate (FR-009).
         """
-        from .scope import ScopeRefusal, _order_and_limit
-        from .wordform import wordform_key
+        try:
+            from .scope import ScopeRefusal, _order_and_limit
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.scope import ScopeRefusal, _order_and_limit
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
+        try:
+            from .wordform import wordform_key
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.wordform import wordform_key
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         kind = scope.get("kind")
         limit = scope.get("limit")
@@ -468,8 +480,20 @@ class _StubBackend(_ParseBackend):
         return dict(self.stub_agent)
 
     def filing_preview(self, words: list, vernacular_ws: Optional[str]) -> dict[str, Any]:
-        from ..signals.oracle import SegmentOccurrence
-        from ..filing.projection import attach_segment_use
+        try:
+            from ..signals.oracle import SegmentOccurrence
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.signals.oracle import SegmentOccurrence
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
+        try:
+            from ..filing.projection import attach_segment_use
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.filing.projection import attach_segment_use
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         stored = {w: (list(self.stub_stored[w]) if w in self.stub_stored else None) for w in words}
         in_use = {r["analysis_guid"] for rs in self.stub_stored.values() for r in rs
@@ -504,7 +528,13 @@ class _StubBackend(_ParseBackend):
     )
 
     def parser_parameters(self) -> Optional[dict[str, Any]]:
-        from .measure import summarize_parser_parameters
+        try:
+            from .measure import summarize_parser_parameters
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.measure import summarize_parser_parameters
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         return summarize_parser_parameters(self.STUB_PARSER_PARAMETERS)
 

@@ -366,14 +366,20 @@ def _describe_lock(project_name: str, lock_path: Path) -> tuple:
     # from this module at module load time, so importing it back at this
     # module's top level would be circular. Deferring the import to call
     # time (after both modules are fully loaded) breaks the cycle.
-    from .project_access import (
-        read_lock_holder,
-        _pid_is_alive,
-        _is_fieldworks_process_name,
-        is_project_sharing_enabled,
-        build_access_remedy,
-        ProjectAccess,
-    )
+    try:
+        from .project_access import (
+            read_lock_holder,
+            _pid_is_alive,
+            _is_fieldworks_process_name,
+            is_project_sharing_enabled,
+            build_access_remedy,
+            ProjectAccess,
+        )
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.project_access import read_lock_holder, _pid_is_alive, _is_fieldworks_process_name, is_project_sharing_enabled, build_access_remedy, ProjectAccess
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     holder = read_lock_holder(project_name)
     try:

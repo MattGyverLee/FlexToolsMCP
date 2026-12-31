@@ -167,7 +167,13 @@ class FilingObserver:
         _invalidate_sandbox_cache(self.project_name)
         if not self.recycle_read_worker:
             return
-        from ..parse.worker_client import SHARED_ROLE
+        try:
+            from ..parse.worker_client import SHARED_ROLE
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.worker_client import SHARED_ROLE
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         if runner.read_worker_busy(self.project_name):
             runner.mark_read_worker_stale(self.project_name)

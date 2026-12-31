@@ -182,7 +182,13 @@ def referenced_ids(config_path: PathLike) -> Tuple[Dict[int, str], Set[str]]:
 
 
 def _parameters_text(rt: ET.Element) -> Optional[str]:
-    from . import engine
+    try:
+        from . import engine
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.sandbox import engine
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     return engine._parameters_text(rt)
 

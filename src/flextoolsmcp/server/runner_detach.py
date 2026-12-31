@@ -216,8 +216,20 @@ def build_detach_source() -> str:
     global _cached
     if _cached is not None:
         return _cached
-    from . import project_turn
-    from .parse import lcm_storer
+    try:
+        from . import project_turn
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server import project_turn
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
+    try:
+        from .parse import lcm_storer
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse import lcm_storer
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     parts = [
         "from typing import Any, Optional",

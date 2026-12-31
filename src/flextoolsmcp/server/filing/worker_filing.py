@@ -475,7 +475,13 @@ class FilingBackend(_RealBackend):
         self.preflight()
         record_root = Path(setup["record_root"])
         paths.assert_outside_project(record_root)
-        from ..parse.record import RunRecord
+        try:
+            from ..parse.record import RunRecord
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.record import RunRecord
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         record = RunRecord(run_id, record_dir=record_root.parent)
 
@@ -602,7 +608,13 @@ class FilingBackend(_RealBackend):
             line["human_analyses"] = self._human_analyses(wordform, ws)
         except Exception:  # noqa: BLE001 -- reporting only; never blocks filing
             line["human_analyses"] = []
-        from ..signals.pairing import candidate_pairings
+        try:
+            from ..signals.pairing import candidate_pairings
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.signals.pairing import candidate_pairings
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         try:
             budget = len(candidate_pairings({"wordform": wordform, "parse": line}))

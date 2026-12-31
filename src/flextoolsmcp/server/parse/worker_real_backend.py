@@ -188,7 +188,13 @@ def _startup_version(cache: Any) -> int:
     """`XMLBackendProvider.StartupVersionNumber` (a protected property), by reflection."""
     import System  # type: ignore[import-not-found]
 
-    from .lcm_storer import _get_storer
+    try:
+        from .lcm_storer import _get_storer
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.lcm_storer import _get_storer
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     storer = _get_storer(cache)
     if storer is None:
@@ -667,7 +673,13 @@ class _RealBackend(_ParseBackend):
         for an HC project and an XAmple one, which would make the engine
         refusal untestable.
         """
-        from ..parser_probe import check_active_parser
+        try:
+            from ..parser_probe import check_active_parser
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parser_probe import check_active_parser
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         check_active_parser(self._project.lp, supported_engines=("HC",))
 
@@ -903,8 +915,20 @@ class _RealBackend(_ParseBackend):
         the server would need an open project there, which is the thing
         R-02 forbids. The parse path never pays for this import.
         """
-        from ..models import ParseScope
-        from .scope import resolve_scope
+        try:
+            from ..models import ParseScope
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.models import ParseScope
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
+        try:
+            from .scope import resolve_scope
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.scope import resolve_scope
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         return resolve_scope(self._project, ParseScope(**scope)).model_dump()
 
@@ -1128,7 +1152,13 @@ class _RealBackend(_ParseBackend):
         """
         cached = getattr(self, "_occurrence", None)
         if cached is None:
-            from ..signals.oracle import segment_occurrence
+            try:
+                from ..signals.oracle import segment_occurrence
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.signals.oracle import segment_occurrence
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
 
             try:
                 cached = segment_occurrence(self._iter_segments())
@@ -1158,7 +1188,13 @@ class _RealBackend(_ParseBackend):
 
     def project_state(self) -> dict[str, Any]:
         """The ONE project-state probe (FR-004), for the oracle precondition."""
-        from .project_state import probe_project_state
+        try:
+            from .project_state import probe_project_state
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.project_state import probe_project_state
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         return probe_project_state(self._project).to_dict()
 
@@ -1169,7 +1205,13 @@ class _RealBackend(_ParseBackend):
         through `.lp`, as `active_engine` is; never assigned anywhere in this
         package (FR-055, FR-063).
         """
-        from .measure import summarize_parser_parameters
+        try:
+            from .measure import summarize_parser_parameters
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.measure import summarize_parser_parameters
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         try:
             raw = self._project.lp.MorphologicalDataOA.ParserParameters
@@ -1227,12 +1269,24 @@ class _RealBackend(_ParseBackend):
     # kept out of this package so the read spine stays provably what it was.
 
     def agent_facts(self) -> dict[str, Any]:
-        from ..filing.preflight_reads import agent_facts
+        try:
+            from ..filing.preflight_reads import agent_facts
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.filing.preflight_reads import agent_facts
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         return agent_facts(self._project, self.active_engine())
 
     def filing_preview(self, words: list, vernacular_ws: Optional[str]) -> dict[str, Any]:
-        from ..filing.preflight_reads import preview_facts
+        try:
+            from ..filing.preflight_reads import preview_facts
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.filing.preflight_reads import preview_facts
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         return preview_facts(self, list(words), vernacular_ws)
 

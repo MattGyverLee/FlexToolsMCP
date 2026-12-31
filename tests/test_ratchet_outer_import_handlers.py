@@ -60,9 +60,15 @@ ALLOWLIST: dict[str, str] = {
         "validate_only project_lock probe is a read-only preflight "
         "report, never allowed to crash on a probe failure"
     ),
-    "src/flextoolsmcp/server/handlers/parse/common.py:491": (
+    "src/flextoolsmcp/server/handlers/parse/common.py:497": (
         "_probe_access is documented 'Never fails the comparison'; "
         "an unknown access state is not a failure"
+    ),
+    "src/flextoolsmcp/server/handlers/parse/filing.py:713": (
+        "confirmed-pass probe under the short turn: the outer try "
+        "only converts ArtifactInsideProject and releases the turn in "
+        "finally; a dual-mode ladder failure inside must propagate, "
+        "not degrade"
     ),
     "src/flextoolsmcp/server.py:521": (
         "index JSON load failure is logged and the library serves "

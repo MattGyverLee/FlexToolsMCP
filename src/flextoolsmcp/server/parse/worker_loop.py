@@ -682,7 +682,13 @@ class ParseWorker:
 
     def _ensure_lexicon_index(self) -> None:
         if self._index is None:
-            from .resolver import LexiconIndex
+            try:
+                from .resolver import LexiconIndex
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.parse.resolver import LexiconIndex
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
 
             self._index = LexiconIndex(self._backend.lexicon_rows())
             _log(f"lexicon index built: {len(self._index)} entries")
@@ -695,7 +701,13 @@ class ParseWorker:
         run_id: Optional[str],
     ) -> Optional[tuple[int, ...]]:
         """Resolve morph payloads to HVOs, or refuse with no parse (#512)."""
-        from .resolver import resolve_spec, refusal_detail
+        try:
+            from .resolver import resolve_spec, refusal_detail
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.resolver import resolve_spec, refusal_detail
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         self._ensure_lexicon_index()
         resolved: list[int] = []
@@ -805,7 +817,13 @@ class ParseWorker:
             return
         pending = [m for m in pending if m.get("request_id") not in answered]
 
-        from .resolver import LexiconIndex, resolve_spec
+        try:
+            from .resolver import LexiconIndex, resolve_spec
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse.resolver import LexiconIndex, resolve_spec
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         for message in pending:
             request_id = message.get("request_id")

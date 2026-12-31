@@ -1141,7 +1141,13 @@ def registered_reader_pids(
 
 
 def _default_pid_alive(pid: int) -> bool:
-    from .project_access import _pid_is_alive
+    try:
+        from .project_access import _pid_is_alive
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.project_access import _pid_is_alive
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
     return _pid_is_alive(pid)
 
 

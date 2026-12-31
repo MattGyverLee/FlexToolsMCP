@@ -357,7 +357,14 @@ class WorkerTurn:
             if self.write:
                 # Design D1: the queue failed AFTER joining, so somebody else
                 # may hold the turn. A write stops; nothing is opened.
-                from ..project_turn import ProjectBusy
+                try:
+                    from ..project_turn import ProjectBusy
+                except (ImportError, ValueError) as _dual_first_exc:
+                    try:
+                        from server.project_turn import ProjectBusy
+                    except (ImportError, ValueError) as _dual_second_exc:
+                        _dual_first_exc.__cause__ = exc  # preserve outer tier in chain
+                        raise _dual_second_exc from _dual_first_exc
 
                 raise ProjectBusy(
                     reason="queue_error", waited_seconds=self._clock() - start,
@@ -396,7 +403,14 @@ class WorkerTurn:
             raise
         except Exception as exc:  # noqa: BLE001 -- advisory for a read only
             if self.write:
-                from ..project_turn import ProjectBusy
+                try:
+                    from ..project_turn import ProjectBusy
+                except (ImportError, ValueError) as _dual_first_exc:
+                    try:
+                        from server.project_turn import ProjectBusy
+                    except (ImportError, ValueError) as _dual_second_exc:
+                        _dual_first_exc.__cause__ = exc  # preserve outer tier in chain
+                        raise _dual_second_exc from _dual_first_exc
 
                 raise ProjectBusy(
                     reason=pq.REASON_LCM_MUTEX, waited_seconds=self._waited,
@@ -566,7 +580,13 @@ class WorkerTurn:
         """A control request waited `limit` seconds: `project_busy`, detail as `ProjectBusy`."""
         if request_id is None:
             return
-        from ..project_turn import ProjectBusy
+        try:
+            from ..project_turn import ProjectBusy
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.project_turn import ProjectBusy
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         last = self._last
         busy = ProjectBusy(

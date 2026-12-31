@@ -258,7 +258,13 @@ def _read_once(
 ) -> Tuple[Optional[str], Optional[str], Optional[dict], Optional[dict]]:
     """(active_parser, reason, parameters, hc_parameters); exactly one of the
     first two is None."""
-    from ..parse import measure  # looked up at call time (patchable)
+    try:
+        from ..parse import measure  # looked up at call time (patchable)
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse import measure
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     try:
         raw = _scan(fwdata)
@@ -370,7 +376,13 @@ def check_engine(
     reading = read_engine(fwdata)
     if reading.configured_engine in supported_engines:
         return reading
-    from .. import parser_probe
+    try:
+        from .. import parser_probe
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server import parser_probe
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     supported = list(supported_engines)
     raise parser_probe.ParserEngineMismatchError(

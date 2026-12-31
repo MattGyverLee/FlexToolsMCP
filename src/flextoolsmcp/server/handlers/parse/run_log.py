@@ -142,7 +142,13 @@ def _sandbox_log_section(record, meta, section: str) -> Dict[str, Any]:
 
 def _log_record(run_id: str):
     """The run's on-disk record, or None if no such run exists."""
-    from ...parse.record import RunRecord, is_valid_run_id
+    try:
+        from ...parse.record import RunRecord, is_valid_run_id
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.record import RunRecord, is_valid_run_id
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     if not is_valid_run_id(run_id):
         return None
@@ -153,7 +159,13 @@ def _log_record(run_id: str):
 
 
 def _run_not_found(run_id: str) -> List[TextContent]:
-    from ...parse.record import list_run_ids
+    try:
+        from ...parse.record import list_run_ids
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.record import list_run_ids
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     runner = common._runner
     known = list(runner.known_run_ids()) if runner is not None else []
@@ -252,7 +264,13 @@ def _drill_down_budget(cap: Optional[int]):
     """The session's budget, created on the first request that names a cap."""
     global _drill_down
     if _drill_down is None and cap is not None:
-        from ...signals.clustering import DrillDownBudget
+        try:
+            from ...signals.clustering import DrillDownBudget
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.signals.clustering import DrillDownBudget
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         _drill_down = DrillDownBudget(int(cap))
     return _drill_down
@@ -314,7 +332,13 @@ async def handle_flextools_parse_log(args: dict) -> List[TextContent]:
         summary["run_spine"] = meta.effective_spine if meta is not None else IN_PROCESS_SPINE
         if meta is not None and meta.words_path is not None:
             # A batch run: the US5 report, computed from the artifact alone.
-            from ...signals.report import build_report
+            try:
+                from ...signals.report import build_report
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.signals.report import build_report
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
 
             summary["report"] = build_report(
                 record.iter_results(),
@@ -330,7 +354,13 @@ async def handle_flextools_parse_log(args: dict) -> List[TextContent]:
             ]
         if summary.get("project_changed_since_open"):
             # #500: any run, single word or batch.
-            from ...parse.project_change import PROJECT_CHANGED_WARNING
+            try:
+                from ...parse.project_change import PROJECT_CHANGED_WARNING
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.parse.project_change import PROJECT_CHANGED_WARNING
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
 
             summary["warnings"] = list(summary.get("warnings") or []) + [
                 PROJECT_CHANGED_WARNING
@@ -523,8 +553,20 @@ async def handle_flextools_parse_diff(args: dict) -> List[TextContent]:
     Read-only. Reads two run records; never reaches a worker or the engine
     check (FR-024).
     """
-    from ...parse.diff import RunNotComparable, compare_runs
-    from ...parse.fingerprint import ScopeMismatch
+    try:
+        from ...parse.diff import RunNotComparable, compare_runs
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.diff import RunNotComparable, compare_runs
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
+    try:
+        from ...parse.fingerprint import ScopeMismatch
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse.fingerprint import ScopeMismatch
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     baseline_id = str(args.get("baseline_run_id") or "")
     current_id = str(args.get("current_run_id") or "")

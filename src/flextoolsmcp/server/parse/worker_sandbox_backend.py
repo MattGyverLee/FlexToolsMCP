@@ -131,7 +131,13 @@ class _SandboxBackend(_ParseBackend):
             raise self._failure
         if self._loaded:
             return False
-        from . import hc_engine
+        try:
+            from . import hc_engine
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse import hc_engine
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         try:
             if self._id_map_path:
@@ -183,7 +189,13 @@ class _SandboxBackend(_ParseBackend):
         vernacular_ws: Optional[str] = None,
     ) -> dict[str, Any]:
         """One word, every level answered as `batch` (section 3)."""
-        from . import hc_engine
+        try:
+            from . import hc_engine
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse import hc_engine
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         started = time.perf_counter()
         parse: dict[str, Any] = {
@@ -222,7 +234,13 @@ class _SandboxBackend(_ParseBackend):
 
     def _load_engine(self) -> None:
         """Load FieldWorks' HermitCrab, then the config, then a Morpher."""
-        from . import hc_engine
+        try:
+            from . import hc_engine
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse import hc_engine
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         directory = hc_engine.resolve_engine_dir(self._engine_dir)
         dll = directory / hc_engine.ENGINE_DLL
@@ -311,7 +329,13 @@ class _SandboxBackend(_ParseBackend):
 
     def _parse_raw(self, wordform: str) -> list:
         """`ParseWord`, then each analysis's morphs as `hc_engine.RawMorph`s."""
-        from . import hc_engine
+        try:
+            from . import hc_engine
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse import hc_engine
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         engine = self._engine
         try:
@@ -426,7 +450,13 @@ class _StubSandboxBackend(_SandboxBackend):
         ]
 
     def _parse_raw(self, wordform: str) -> list:
-        from . import hc_engine
+        try:
+            from . import hc_engine
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.parse import hc_engine
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         if self._parse_seconds:
             time.sleep(self._parse_seconds)

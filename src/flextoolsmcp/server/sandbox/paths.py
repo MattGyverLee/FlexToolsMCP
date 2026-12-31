@@ -246,7 +246,13 @@ def work_dir(run_id: str) -> Path:
     Raises `SandboxPathError` for anything `record.new_run_id()` could not
     mint: a caller string never becomes a path component.
     """
-    from ..parse import record
+    try:
+        from ..parse import record
+    except (ImportError, ValueError) as _dual_first_exc:
+        try:
+            from server.parse import record
+        except (ImportError, ValueError) as _dual_second_exc:
+            raise _dual_second_exc from _dual_first_exc
 
     if not record.is_valid_run_id(run_id):
         raise SandboxPathError(f"{run_id!r} is not a server-issued run id")

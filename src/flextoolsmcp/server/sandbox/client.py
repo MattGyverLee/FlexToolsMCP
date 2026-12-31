@@ -425,7 +425,13 @@ class SandboxClient:
         and `--parse-delay` spawn arguments join the key, so a worker is
         never reused for a run that would start it differently.
         """
-        from . import pool as pool_mod
+        try:
+            from . import pool as pool_mod
+        except (ImportError, ValueError) as _dual_first_exc:
+            try:
+                from server.sandbox import pool as pool_mod
+            except (ImportError, ValueError) as _dual_second_exc:
+                raise _dual_second_exc from _dual_first_exc
 
         if self._launch.named:
             return pool_mod.compute_pool_key(
@@ -832,7 +838,13 @@ class SandboxClient:
         but invalid sidecar is never treated as absent.
         """
         if self._launch.named:
-            from . import store
+            try:
+                from . import store
+            except (ImportError, ValueError) as _dual_first_exc:
+                try:
+                    from server.sandbox import store
+                except (ImportError, ValueError) as _dual_second_exc:
+                    raise _dual_second_exc from _dual_first_exc
 
             path = store.sandbox_lcm_ids_path(self.project_name, self._launch.sandbox_name) \
                 if self._launch.sandbox_name else None

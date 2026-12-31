@@ -15791,7 +15791,7 @@
             },
             {
               "default": null,
-              "description": "Currently ignored. ``IConstChartRow.Label`` is a bare ITsString, not an IMultiString, so there is no per-WS slot to select (issue #290). Retained only for backward-compatible call signatures; see the API note below.",
+              "description": "Optional writing system handle. Defaults to analysis WS. ``Label`` is a bare ITsString (one run); when ``ws`` is set, text is returned only if that run's WS matches (otherwise ``\"\"``). Issue #1677.",
               "name": "ws",
               "type": ""
             }
@@ -15841,7 +15841,7 @@
             },
             {
               "default": null,
-              "description": "Currently ignored. ``IConstChartRow.Notes`` is a bare ITsString, not an IMultiString, so there is no per-WS slot to select (issue #290). Retained only for backward-compatible call signatures; see the API note below.",
+              "description": "Optional writing system handle. Defaults to analysis WS. ``Notes`` is a bare ITsString (one run); when ``ws`` is set, text is returned only if that run's WS matches (otherwise ``\"\"``). Issue #1679.",
               "name": "ws",
               "type": ""
             }
@@ -18968,7 +18968,7 @@
           "usage_hint": "validation"
         },
         {
-          "description": "Find a notebook record by its title.\n\nSearches for the first record that exactly matches the given title.\nTitle is a single bare ITsString (no per-WS variants, issue #352);\nthe wsHandle argument is accepted for compatibility but ignored.\n",
+          "description": "Find a notebook record by its title.\n\nSearches for the first record that exactly matches the given title.\nTitle is a single bare ITsString (no per-WS variants, issue #352);\nwsHandle filters on the title run's WS, as in GetTitle.\n",
           "example": "            >>> # Find and display record\n            >>> record = project.DataNotebook.Find(\"Interview 1\")\n            >>> if record:\n            ...     content = project.DataNotebook.GetContent(record)\n            ...     date = project.DataNotebook.GetDateOfEvent(record)\n            ...     print(f\"{content} - {date}\")\n            ... else:\n            ...     print(\"Record not found\")\n\n            >>> # Find and update\n            >>> record = project.DataNotebook.Find(\"Old Title\")\n            >>> if record:\n            ...     project.DataNotebook.SetTitle(record, \"New Title\")\n",
           "is_classmethod": false,
           "is_mutating": false,
@@ -19001,7 +19001,7 @@
             },
             {
               "default": null,
-              "description": "Accepted but ignored (titles have no WS variants).",
+              "description": "Optional writing system handle. Defaults to analysis WS.",
               "name": "wsHandle",
               "type": ""
             }
@@ -26499,7 +26499,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Returns the field value for String, MultiString, Integer, GenDate,\nList (both single and multiple) fields, and OwningAtomic ``StText``\nmultiparagraph fields (issue #1371 / umbrella #1275).\nRaises `FP_ParameterError` for other field types.\n\nFor OwningAtomic ``StText`` fields the return value is a ``list`` of\nparagraph plain texts (one string per paragraph). ``languageTagOrHandle``\nis ignored for that shape.\n\n`languageTagOrHandle` only applies to MultiStrings; if `None` the\nbest analysis or venacular string is returned.\n",
+          "description": "Returns the field value for String, MultiString, Integer, GenDate,\nList (both single and multiple) fields, and OwningAtomic ``StText``\nmultiparagraph fields (issue #1371 / umbrella #1275).\nRaises `FP_ParameterError` for other field types.\n\nFor OwningAtomic ``StText`` fields the return value is a ``list`` of\nparagraph plain texts (one string per paragraph). With an explicit\n``languageTagOrHandle``, only paragraphs whose run WS matches\ncontribute text (others yield \"\"); same for String fields.\n\nFor MultiStrings, if `languageTagOrHandle` is `None` the\nbest analysis or venacular string is returned.\n",
           "example": "",
           "is_classmethod": false,
           "is_mutating": false,
@@ -39920,6 +39920,11 @@
               "description": "Either an ILexEntry object or its HVO",
               "name": "entry_or_hvo",
               "type": ""
+            },
+            {
+              "default": null,
+              "name": "wsHandle",
+              "type": ""
             }
           ],
           "raises": [
@@ -39927,7 +39932,7 @@
           ],
           "return_type": "str",
           "returns": "str: The import residue text (empty string if not set) ",
-          "signature": "GetImportResidue(entry_or_hvo)",
+          "signature": "GetImportResidue(entry_or_hvo, wsHandle=None)",
           "summary": "Get the import residue of a lexical entry.",
           "usage_hint": "retrieval"
         },
@@ -44565,7 +44570,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Get the import residue of a sense.",
+          "description": "Get the import residue of a sense.\n\n``ILexSense.ImportResidue`` is a bare ``ITsString`` (one run). When\n``wsHandle`` is set, text is returned only if that run's WS\nmatches (otherwise ``\"\"``). Issue #1689.",
           "example": "",
           "is_classmethod": false,
           "is_mutating": false,
@@ -44588,12 +44593,17 @@
               "default": null,
               "name": "sense_or_hvo",
               "type": ""
+            },
+            {
+              "default": null,
+              "name": "wsHandle",
+              "type": ""
             }
           ],
           "raises": [],
           "return_type": "str",
           "returns": "",
-          "signature": "GetImportResidue(sense_or_hvo)",
+          "signature": "GetImportResidue(sense_or_hvo, wsHandle=None)",
           "summary": "Get the import residue of a sense.",
           "usage_hint": "retrieval"
         },
@@ -45087,7 +45097,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Get the scientific name of a sense.",
+          "description": "Get the scientific name of a sense.\n\nBare ITsString: when ``wsHandle`` is set, text is returned\nonly if that run's WS matches (otherwise \"\"). Defaults to\nvernacular, matching SetScientificName (WS-honoring ratchet).",
           "example": "",
           "is_classmethod": false,
           "is_mutating": false,
@@ -45110,12 +45120,17 @@
               "default": null,
               "name": "sense_or_hvo",
               "type": ""
+            },
+            {
+              "default": null,
+              "name": "wsHandle",
+              "type": ""
             }
           ],
           "raises": [],
           "return_type": "str",
           "returns": "",
-          "signature": "GetScientificName(sense_or_hvo)",
+          "signature": "GetScientificName(sense_or_hvo, wsHandle=None)",
           "summary": "Get the scientific name of a sense.",
           "usage_hint": "retrieval"
         },
@@ -45323,7 +45338,7 @@
           "usage_hint": "retrieval"
         },
         {
-          "description": "Get the source of a sense.",
+          "description": "Get the source of a sense.\n\n``ILexSense.Source`` is a bare ``ITsString`` (one run). When\n``wsHandle`` is set, text is returned only if that run's WS\nmatches (otherwise ``\"\"``). Issue #1687.",
           "example": "",
           "is_classmethod": false,
           "is_mutating": false,
@@ -45346,12 +45361,17 @@
               "default": null,
               "name": "sense_or_hvo",
               "type": ""
+            },
+            {
+              "default": null,
+              "name": "wsHandle",
+              "type": ""
             }
           ],
           "raises": [],
           "return_type": "str",
           "returns": "",
-          "signature": "GetSource(sense_or_hvo)",
+          "signature": "GetSource(sense_or_hvo, wsHandle=None)",
           "summary": "Get the source of a sense.",
           "usage_hint": "retrieval"
         },
@@ -69725,36 +69745,32 @@
           "is_property": false,
           "is_staticmethod": false,
           "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
             "factories_used": [],
-            "repositories_used": [],
-            "properties_accessed": [],
-            "methods_called": [],
-            "utilities_used": [],
             "mapping_type": "pure_python",
+            "methods_called": [],
             "param_usage": {
               "rule_or_hvo": [
                 "arg[0] of _ValidateParam()",
                 "arg[0] of _Resolve()"
               ]
             },
+            "properties_accessed": [],
+            "repositories_used": [],
             "transformations": [
               {
-                "type": "type_conversion",
+                "description": "Converts to int",
                 "pattern": "int",
-                "description": "Converts to int"
+                "type": "type_conversion"
               }
             ],
-            "calls_ensure_write_enabled": false
+            "utilities_used": []
           },
           "name": "GetStrucChange",
           "output_behavior": {
-            "success": {
-              "type": "str",
-              "description": "str: The StrucChange text, or empty string if not set or the rule is not a metathesis rule."
-            },
             "empty": {
-              "value": "\"\"",
-              "description": "Empty string when field is not set"
+              "description": "Empty string when field is not set",
+              "value": "\"\""
             },
             "failure": [
               {
@@ -69764,14 +69780,23 @@
             ],
             "notes": [
               "Flexicon handles '***' placeholder automatically, returns ''"
-            ]
+            ],
+            "success": {
+              "description": "str: The StrucChange text, or empty string if not set or the rule is not a metathesis rule.",
+              "type": "str"
+            }
           },
           "parameters": [
             {
-              "name": "rule_or_hvo",
-              "type": "",
               "default": null,
-              "description": "The IPhSegmentRule object or HVO."
+              "description": "The IPhSegmentRule object or HVO.",
+              "name": "rule_or_hvo",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "wsHandle",
+              "type": ""
             }
           ],
           "raises": [
@@ -69779,7 +69804,7 @@
           ],
           "return_type": "str",
           "returns": "str: The StrucChange text, or empty string if not set or the rule is not a metathesis rule. ",
-          "signature": "GetStrucChange(rule_or_hvo)",
+          "signature": "GetStrucChange(rule_or_hvo, wsHandle=None)",
           "summary": "Get the structural change of a metathesis rule.",
           "usage_hint": "retrieval"
         },
@@ -74609,41 +74634,37 @@
           "is_property": false,
           "is_staticmethod": false,
           "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
             "factories_used": [],
-            "repositories_used": [],
-            "properties_accessed": [],
-            "methods_called": [],
-            "utilities_used": [],
             "mapping_type": "pure_python",
+            "methods_called": [],
             "param_usage": {
               "pronunciation_or_hvo": [
                 "arg[0] of _ValidateParam()",
                 "arg[0] of _Resolve()"
               ]
             },
+            "properties_accessed": [],
+            "repositories_used": [],
             "transformations": [
               {
-                "type": "type_conversion",
+                "description": "Converts to int",
                 "pattern": "int",
-                "description": "Converts to int"
+                "type": "type_conversion"
               },
               {
-                "type": "type_conversion",
+                "description": "Converts to list",
                 "pattern": "list",
-                "description": "Converts to list"
+                "type": "type_conversion"
               }
             ],
-            "calls_ensure_write_enabled": false
+            "utilities_used": []
           },
           "name": "GetCVPattern",
           "output_behavior": {
-            "success": {
-              "type": "str",
-              "description": "str: The CV pattern, or empty string if not set."
-            },
             "empty": {
-              "value": "\"\"",
-              "description": "Empty string when field is not set"
+              "description": "Empty string when field is not set",
+              "value": "\"\""
             },
             "failure": [
               {
@@ -74653,14 +74674,23 @@
             ],
             "notes": [
               "Flexicon handles '***' placeholder automatically, returns ''"
-            ]
+            ],
+            "success": {
+              "description": "str: The CV pattern, or empty string if not set.",
+              "type": "str"
+            }
           },
           "parameters": [
             {
-              "name": "pronunciation_or_hvo",
-              "type": "",
               "default": null,
-              "description": "The ILexPronunciation object or HVO."
+              "description": "The ILexPronunciation object or HVO.",
+              "name": "pronunciation_or_hvo",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "wsHandle",
+              "type": ""
             }
           ],
           "raises": [
@@ -74668,7 +74698,7 @@
           ],
           "return_type": "str",
           "returns": "str: The CV pattern, or empty string if not set. ",
-          "signature": "GetCVPattern(pronunciation_or_hvo)",
+          "signature": "GetCVPattern(pronunciation_or_hvo, wsHandle=None)",
           "summary": "Get the CV pattern of a pronunciation.",
           "usage_hint": "retrieval"
         },
@@ -74974,41 +75004,37 @@
           "is_property": false,
           "is_staticmethod": false,
           "lcm_mapping": {
+            "calls_ensure_write_enabled": false,
             "factories_used": [],
-            "repositories_used": [],
-            "properties_accessed": [],
-            "methods_called": [],
-            "utilities_used": [],
             "mapping_type": "pure_python",
+            "methods_called": [],
             "param_usage": {
               "pronunciation_or_hvo": [
                 "arg[0] of _ValidateParam()",
                 "arg[0] of _Resolve()"
               ]
             },
+            "properties_accessed": [],
+            "repositories_used": [],
             "transformations": [
               {
-                "type": "type_conversion",
+                "description": "Converts to int",
                 "pattern": "int",
-                "description": "Converts to int"
+                "type": "type_conversion"
               },
               {
-                "type": "type_conversion",
+                "description": "Converts to list",
                 "pattern": "list",
-                "description": "Converts to list"
+                "type": "type_conversion"
               }
             ],
-            "calls_ensure_write_enabled": false
+            "utilities_used": []
           },
           "name": "GetTone",
           "output_behavior": {
-            "success": {
-              "type": "str",
-              "description": "str: The tone, or empty string if not set."
-            },
             "empty": {
-              "value": "\"\"",
-              "description": "Empty string when field is not set"
+              "description": "Empty string when field is not set",
+              "value": "\"\""
             },
             "failure": [
               {
@@ -75018,14 +75044,23 @@
             ],
             "notes": [
               "Flexicon handles '***' placeholder automatically, returns ''"
-            ]
+            ],
+            "success": {
+              "description": "str: The tone, or empty string if not set.",
+              "type": "str"
+            }
           },
           "parameters": [
             {
-              "name": "pronunciation_or_hvo",
-              "type": "",
               "default": null,
-              "description": "The ILexPronunciation object or HVO."
+              "description": "The ILexPronunciation object or HVO.",
+              "name": "pronunciation_or_hvo",
+              "type": ""
+            },
+            {
+              "default": null,
+              "name": "wsHandle",
+              "type": ""
             }
           ],
           "raises": [
@@ -75033,7 +75068,7 @@
           ],
           "return_type": "str",
           "returns": "str: The tone, or empty string if not set. ",
-          "signature": "GetTone(pronunciation_or_hvo)",
+          "signature": "GetTone(pronunciation_or_hvo, wsHandle=None)",
           "summary": "Get the tone of a pronunciation.",
           "usage_hint": "retrieval"
         },
@@ -80037,6 +80072,71 @@
           "usage_hint": null
         },
         {
+          "description": "Mark a Scripture note as unresolved (reopen).\n",
+          "example": "            >>> note = project.ScrNotes.Find(genesis, 0)\n            >>> if project.ScrNotes.IsResolved(note):\n            ...     project.ScrNotes.Unresolve(note)\n            ...     print(\"Note reopened\")\n",
+          "is_classmethod": false,
+          "is_mutating": true,
+          "is_property": false,
+          "is_staticmethod": false,
+          "lcm_mapping": {
+            "calls_ensure_write_enabled": true,
+            "factories_used": [],
+            "mapping_type": "pure_python",
+            "methods_called": [],
+            "param_usage": {
+              "note_or_hvo": [
+                "arg[0] of _ValidateParam()",
+                "arg[0] of _Resolve()"
+              ]
+            },
+            "properties_accessed": [],
+            "repositories_used": [],
+            "transformations": [
+              {
+                "description": "Converts to int",
+                "pattern": "int",
+                "type": "type_conversion"
+              }
+            ],
+            "utilities_used": []
+          },
+          "name": "Unresolve",
+          "output_behavior": {
+            "empty": null,
+            "failure": [
+              {
+                "exception": "FP",
+                "when": "_ReadOnlyError: If project is not opened with write enabled"
+              },
+              {
+                "exception": "FP",
+                "when": "_NullParameterError: If note_or_hvo is None"
+              }
+            ],
+            "notes": [],
+            "success": {
+              "type": "None"
+            }
+          },
+          "parameters": [
+            {
+              "default": null,
+              "description": "Either an IScrScriptureNote object or its HVO",
+              "name": "note_or_hvo",
+              "type": ""
+            }
+          ],
+          "raises": [
+            "FP_ReadOnlyError: If project is not opened with write enabled",
+            "FP_NullParameterError: If note_or_hvo is None"
+          ],
+          "return_type": "None",
+          "returns": "",
+          "signature": "Unresolve(note_or_hvo)",
+          "summary": "Mark a Scripture note as unresolved (reopen).",
+          "usage_hint": null
+        },
+        {
           "description": "Set the text content of a Scripture note.\n",
           "example": "            >>> note = project.ScrNotes.Find(genesis, 0)\n            >>> project.ScrNotes.SetText(\n            ...     note,\n            ...     \"Updated: Consider using 'origin' instead of 'beginning'\"\n            ... )\n\n            >>> # Set in specific writing system\n            >>> project.ScrNotes.SetText(\n            ...     note,\n            ...     \"Vérifier: Utiliser 'commencement' ou 'origine'?\",\n            ...     project.WSHandle('fr')\n            ... )\n",
           "is_classmethod": false,
@@ -81741,6 +81841,11 @@
               "description": "The ISegment object or HVO.",
               "name": "segment_or_hvo",
               "type": ""
+            },
+            {
+              "default": null,
+              "name": "wsHandle",
+              "type": ""
             }
           ],
           "raises": [
@@ -81748,7 +81853,7 @@
           ],
           "return_type": "str",
           "returns": "str: The baseline text, or empty string if not set. ",
-          "signature": "GetBaselineText(segment_or_hvo)",
+          "signature": "GetBaselineText(segment_or_hvo, wsHandle=None)",
           "summary": "Get the baseline text of a segment (the original text in the vernacular language).",
           "usage_hint": "retrieval"
         },
@@ -83643,6 +83748,11 @@
               "description": "The ICmSemanticDomain object or HVO.",
               "name": "domain_or_hvo",
               "type": ""
+            },
+            {
+              "default": null,
+              "name": "wsHandle",
+              "type": ""
             }
           ],
           "raises": [
@@ -83650,7 +83760,7 @@
           ],
           "return_type": "str",
           "returns": "str: The domain number (e.g., \"7.2.1\"), or empty string if not set. ",
-          "signature": "GetNumber(domain_or_hvo)",
+          "signature": "GetNumber(domain_or_hvo, wsHandle=None)",
           "summary": "Get the domain number of a semantic domain.",
           "usage_hint": "retrieval"
         },

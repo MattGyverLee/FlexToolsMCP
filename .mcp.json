@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "flextools-mcp": {
+      "command": "python3",
+      "args": ["-m", "flextoolsmcp"],
+      "env": {
+        "FLEXTOOLSMCP_NO_WORKSPACE_CHECK": "1",
+        "FLEXTOOLSMCP_NO_UPDATE_CHECK": "1",
+        "FLEXTOOLS_STATELESS": "1"
+      }
+    }
+  }
+}

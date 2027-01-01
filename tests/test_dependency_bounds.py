@@ -120,9 +120,9 @@ def _assert_sentence_transformers_requirement(requirement: str, where: str) -> N
         f"{where} sentence-transformers requirement "
         f"'sentence-transformers{requirement}' is missing the >=2.2 floor."
     )
-    assert "<3" in requirement, (
+    assert "<7" in requirement, (
         f"{where} sentence-transformers requirement "
-        f"'sentence-transformers{requirement}' is missing a <3 cap -- "
+        f"'sentence-transformers{requirement}' is missing a <7 cap -- "
         f"uncapped majors can break fresh installs silently "
         f"(see specs/mcp2-compat/deferred-issues.md section 2)."
     )

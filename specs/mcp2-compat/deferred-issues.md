@@ -86,7 +86,7 @@ maintainers take to notice (11 releases, 2.3.1-2.9.0, shipped broken).
 
 Other runtime dependencies in pyproject.toml/requirements.txt are ALSO
 uncapped today and carry the same latent risk:
-- sentence-transformers>=2.2.0
+- sentence-transformers>=2.2.0,<7 (raised 2027-01 per dep-cap-canary #467; 6.3.0 verified)
 - faiss-cpu>=1.7.4
 - pythonnet>=3.0.0
 - pydantic>=2.0.0

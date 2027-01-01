@@ -121,9 +121,11 @@ reviewed, and T097 is seen live. CP3 does not wait for that.**
   `test_filing_claims.py` refusal test fail without `preflight()`
 - [x] T032 No-deadlock test: run_module, try_word, parse_text and filing at once on
   one project, both sharing modes, two servers, with an overall time limit
-- [ ] T033 Live filing on Target and a sandbox
+- [ ] T033 Live filing on Target and a sandbox (person-only; tracked with #515 T042
+  live gate -- not automatable from agents or CI without live FieldWorks)
 
-**Checkpoint: CP4 approved, live gate green.**
+**Checkpoint: CP4 mock/offline gate green (PR #974, `tests/test_filing_queue.py`). Live
+filing (T033) is the human tail before this checkpoint closes.**
 
 ## CP5. Close-out (cycle 8)
 

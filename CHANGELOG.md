@@ -168,6 +168,13 @@ sorted position, not the top). Changes without an issue go under Other.
 
 *(Unreleased changes with no issue link go here; append at the bottom.)*
 
+- **Raised `sentence-transformers` cap to `<7` (#467)**: the monthly
+  dep-cap-canary verified `sentence-transformers==6.3.0` against the full
+  mock suite; the pin moves from `<3` to `>=2.2.0,<7` in `pyproject.toml`,
+  `requirements.txt`, and `tests/test_dependency_bounds.py`. The
+  `pyflexicon>=4.14.0` floor cap is unchanged (4.13.1 remains the latest on
+  PyPI and still fails the floor/index agreement tests).
+
 - **Reindexed against Flexicon 4.13.0** (bundled index 4.12.0 -> 4.13.0:
   125 entities unchanged, 1657 -> 1660 methods -- `InflectionFeatureOperations`
   gains `ExceptionFeatureCreate` / `ExceptionFeatureFind` /

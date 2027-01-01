@@ -215,6 +215,15 @@ Add this to the tool's MCP config (e.g. Claude Desktop's
 }
 ```
 
+**Cursor Cloud Agents on this repository** ship a committed [`.mcp.json`](.mcp.json)
+and [`.cursor/environment.json`](.cursor/environment.json). The environment
+`install` runs [`scripts/cloud_agent_install.sh`](scripts/cloud_agent_install.sh),
+which mirrors CI: editable install, falling back to flexicon `main` when PyPI
+cannot satisfy the declared `pyflexicon` floor. The project MCP entry runs
+`python3 -m flextoolsmcp` (not `uvx`), with workspace-check and stateless flags
+set for sandbox sessions. Rebuild the cloud environment after pulling changes
+to those files.
+
 ### Antigravity
 
 Open the MCP settings (`...` menu -> `MCP Servers` -> `View RAW Config`) and add:

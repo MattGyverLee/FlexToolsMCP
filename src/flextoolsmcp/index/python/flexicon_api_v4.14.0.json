@@ -78612,8 +78612,8 @@
               "type": ""
             },
             {
-              "default": "note",
-              "description": "Annotation type. Defaults to \"note\".",
+              "default": null,
+              "description": "Deprecated, ignored. The ``IScrBookAnnotations`` container has no ``AnnotationTypeRA`` slot in LCM (it is one container per book, keyed by ``CanonicalNum``); note types live on the notes themselves (``ScrNotes.Create(type=...)``). Passing a value emits ``DeprecationWarning``.",
               "name": "type",
               "type": "str, optional"
             }
@@ -78625,7 +78625,7 @@
           ],
           "return_type": "IScrBookAnnotations",
           "returns": "IScrBookAnnotations: The newly created annotations object ",
-          "signature": "Create(book_or_hvo, type='note')",
+          "signature": "Create(book_or_hvo, type=None)",
           "summary": "Create a new Scripture book annotations container.",
           "usage_hint": "creation"
         },

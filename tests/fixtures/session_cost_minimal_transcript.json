@@ -1,0 +1,41 @@
+{
+  "messages": [
+    {"role": "user", "text": "fix the bug"},
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {"tool_name": "read_file", "tool_args": {"target_file": "/agent/repos/FlexToolsMCP/src/a.py"}, "tool_call_id": "r1"}
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "r1",
+      "tool_name": "read_file",
+      "tool_result": {"contents": "AAAA"}
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {"tool_name": "read_file", "tool_args": {"target_file": "/agent/repos/FlexToolsMCP/src/a.py"}, "tool_call_id": "r2"}
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "r2",
+      "tool_name": "read_file",
+      "tool_result": {"contents": "BBBB"}
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {"tool_name": "search_replace", "tool_args": {"path": "src/a.py"}, "tool_call_id": "w1"}
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "w1",
+      "tool_name": "search_replace",
+      "tool_result": {"ok": true}
+    }
+  ]
+}

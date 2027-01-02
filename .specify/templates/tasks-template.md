@@ -266,3 +266,15 @@ With multiple developers:
 - Commit after each task or logical group
 - Stop at any checkpoint to validate story independently
 - Avoid: vague tasks, same file conflicts, cross-story dependencies that break independence
+
+---
+
+## Session handoff (optional, issue #299)
+
+Fill before ending a phase so the next session spends fewer startup tool-calls re-exploring.
+
+- **Branch / PR:** `cursor/issue-…` — link if open
+- **Files touched:** bullet list of paths (not directories)
+- **Read next:** 1–3 symbols or spec headings (e.g. `specs/foo/AS-BUILT.md` §checkpoint)
+- **Blocked on / human:** only if applicable
+- **Do not re-read:** large indexes or archived specs unless a task still points there
